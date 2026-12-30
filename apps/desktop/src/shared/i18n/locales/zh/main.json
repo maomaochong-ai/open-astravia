@@ -80,17 +80,8 @@
 		"menuClose": "关闭桌宠"
 	},
 	"pluginPackage": {
-		"confirmTitle": "安装 Astravia 插件",
-		"confirmMessage": "安装并启用 {{name}} {{version}}？",
-		"confirmDetail": "文件：{{file}}\n插件 ID：{{id}}\n版本：{{version}}\n\n将授予的权限：\n{{permissions}}\n\n将启用的命令：\n{{commands}}\n\n插件代码会在 Astravia 中运行，请只安装你信任的文件。",
-		"none": "无",
-		"install": "安装并启用",
-		"cancel": "取消",
-		"done": "完成",
-		"installedTitle": "插件安装完成",
-		"installedMessage": "{{name}} {{version}} 已安装并启用。",
-		"failedTitle": "无法安装插件",
-		"failedMessage": "{{file}} 不是有效的 Astravia 插件包，或与当前版本不兼容。"
+		"exportTitle": "分享插件",
+		"fileType": "Astravia 插件包"
 	},
 	"providerGateway": {
 		"confirmTitle": "转接模型请求",
@@ -276,5 +267,22 @@
 	},
 	"webhook": {
 		"defaultTitle": "消息推送"
+	},
+	"pluginFileGrant": {
+		"directory": {
+			"read": "选择「{{plugin}}」可以读取的文件夹",
+			"write": "选择「{{plugin}}」可以读取和修改的文件夹"
+		},
+		"file": {
+			"read": "选择「{{plugin}}」可以读取的文件",
+			"write": "选择「{{plugin}}」可以读取和修改的文件"
+		}
+	},
+	"previewConsent": {
+		"folderMessage": "允许预览这个文件夹里的文件？",
+		"fileMessage": "允许预览这个文件？",
+		"detail": "{{path}}\n\n它不在任何项目里。允许后只能在 Astravia 里查看，不能修改或删除；退出 Astravia 后失效。",
+		"allow": "允许",
+		"cancel": "取消"
 	}
 }

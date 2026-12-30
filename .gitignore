@@ -128,6 +128,9 @@ __pycache__/
 # Windows askpass 转发器：由 scripts/build-askpass-forwarder.mjs 编译，二进制不入库。
 apps/desktop/build/askpass/
 
+# 新建在仓库内的 worktree（还会写入 info/exclude，这里兜底避免误提交）。
+/.astravia/worktrees/
+
 # 商业版企业管理后台
 /enterprise-admin/
 /new-bootstrap/

@@ -86,6 +86,11 @@ export interface DesktopConfig {
 	/** 对话里的网址链接默认在哪打开（设置 → 通用）。缺省 builtin，即右侧活动面板的内置浏览器。 */
 	linkOpenTarget?: LinkOpenTarget;
 	language?: LanguagePreference;
+	/**
+	 * 斜杠面板里列出 MCP 服务与工具供引用（设置 → Agent 配置 → 在输入框中引用 MCP）。缺省关。
+	 * 不放进 experimental：那一组由 agent-settings-service 按 capability 键整体改写。
+	 */
+	inputMcpReferences?: boolean;
 	/** 新建会话的默认工作模式（合法值来自 main/agent-modes 模式注册表）。会话创建时固化进会话，改这里只影响之后新建的会话。 */
 	defaultAgentMode?: string;
 	experimental?: ExperimentalConfig;
@@ -549,6 +554,7 @@ function parseDesktopConfig(parsed: Record<string, unknown>, sshHosts: SshHost[]
 		notificationPreferences: normalizeNotificationPreferences(parsed.notificationPreferences),
 		linkOpenTarget: normalizeLinkOpenTarget(parsed.linkOpenTarget),
 		language: isLanguagePreference(parsed.language) ? parsed.language : undefined,
+		inputMcpReferences: parsed.inputMcpReferences === true,
 		experimental: normalizeExperimental(parsed.experimental),
 		proxy: normalizeProxyConfig(parsed.proxy),
 		imageGeneration: normalizeImageGeneration(parsed.imageGeneration),

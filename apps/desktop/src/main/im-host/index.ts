@@ -2,6 +2,7 @@ import { mainT } from "../i18n/index.js";
 import { DEFAULT_IM_CONVERSATION_CWD } from "../ipc/fs.js";
 import { getAppLogger } from "../logger.js";
 import { probeModelProvider } from "../models/probe.js";
+import { electronProxyResolver, resolveSystemProxyEnv } from "../proxy/system-proxy-env.js";
 import { addAllowedUser, generatePairingCode, isAllowlistEmpty, PAIRING_TTL_SECONDS } from "./access-pairing.js";
 import { resolveImGatewayBinary } from "./binary-resolver.js";
 import { getImChannelDescriptor } from "./channels.js";
@@ -48,7 +49,6 @@ import type {
 } from "./host-protocol.js";
 import { LogBuffer } from "./log-buffer.js";
 import { archiveLegacyFiles, detectLegacyImGateway, type LegacyDetection } from "./migration.js";
-import { electronProxyResolver, resolveSidecarProxyEnv } from "./proxy-env.js";
 import { type AutomationDeliveryFailure, type SidecarConfig, SidecarManager } from "./sidecar-manager.js";
 import { detectSignalCli } from "./signal-cli-locator.js";
 import {
@@ -61,6 +61,12 @@ import {
 	saveImState,
 } from "./state-store.js";
 import { type ImBridgeStatus, StatusStore } from "./status-store.js";
+
+/**
+ * Host used to ask Electron which proxy the sidecar should take; its own
+ * targets (Discord, Telegram, Slack, Feishu, …) are all public HTTPS endpoints.
+ */
+const PROXY_PROBE_URL = "https://discord.com";
 
 /**
  * Top-level orchestrator for the IM bridge subsystem inside desktop-app.
@@ -1412,7 +1418,7 @@ export class ImHost {
 	 * credential at a glance.
 	 */
 	private async refreshProxyEnv(): Promise<void> {
-		const resolved = await resolveSidecarProxyEnv(electronProxyResolver);
+		const resolved = await resolveSystemProxyEnv(electronProxyResolver, PROXY_PROBE_URL);
 		this.proxyEnv = resolved.env;
 		if (resolved.source === "system") {
 			this.appendLog("info", `sidecar proxy: following system proxy ${resolved.proxy}`);

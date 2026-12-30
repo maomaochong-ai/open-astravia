@@ -3,7 +3,7 @@
 import type { InstalledPlugin } from "@preload/api";
 import { i18n } from "@shared/i18n";
 import { localModelsConfigAtom } from "@shared/store/model-catalog-atoms";
-import { toastsAtom } from "@shared/store/toast-atoms";
+import { dismissToast, toastsAtom } from "@shared/store/toast-atoms";
 import { getDefaultStore } from "jotai";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import en from "../../../../shared/i18n/locales/en/settings.json";
@@ -116,6 +116,52 @@ describe("插件通知", () => {
 	});
 });
 
+describe("插件系统通知", () => {
+	const plugin = { id: "demo", name: "Demo", activeVersion: "1.0.0" } as unknown as InstalledPlugin;
+	const withPermissions = (permissions: InstalledPlugin["permissions"]): InstalledPlugin => ({
+		...plugin,
+		permissions,
+		grantedPermissions: permissions,
+	});
+	/** 系统通知中心是外部边界：记下发出去的内容。 */
+	let delivered: unknown[];
+
+	beforeEach(() => {
+		delivered = [];
+		const showSystemNotification = async (sessionId: string, notification: object) => {
+			delivered.push({ sessionId, ...notification });
+		};
+		Object.assign(window, { astravia: { pluginHost: { showSystemNotification } } });
+	});
+
+	it("同时显示应用内提示，并带上要打开的视图；更新进度不会再发一条", () => {
+		const openView = { viewId: "main", params: { site: "acme" } };
+		const handle = createPluginNotify(
+			withPermissions(["notifications.system"]),
+			"s",
+		)({
+			message: "掉出索引",
+			system: true,
+			openView,
+		});
+
+		expect(toasts()).toMatchObject([{ message: "掉出索引", action: { label: "查看" } }]);
+		expect(delivered).toEqual([{ sessionId: "s", title: "Demo", message: "掉出索引", openView }]);
+
+		handle.update({ message: "正在复查" });
+		expect(delivered).toHaveLength(1);
+		handle.update({ message: "已恢复", system: true });
+		expect(delivered).toMatchObject([{ message: "掉出索引" }, { message: "已恢复" }]);
+	});
+
+	it("没有权限时拒绝，不留下半截提示", () => {
+		expect(() => createPluginNotify(withPermissions([]), "s")({ message: "x", system: true })).toThrow(
+			"notifications.system",
+		);
+		expect(toasts()).toEqual([]);
+	});
+});
+
 describe("插件遇到模型配置问题", () => {
 	const plugin = { id: "demo", name: "Demo", activeVersion: "1.0.0" } as unknown as InstalledPlugin;
 	const settings = (section: string) => ({ to: "/settings/$tab", params: { tab: "models" }, search: { section } });
@@ -203,5 +249,39 @@ describe("插件遇到模型配置问题", () => {
 		});
 
 		expect(toasts()[0]).toMatchObject({ message: `生成失败：${cause.message}`, action: { label: "去添加模型" } });
+	});
+
+	it("进度提示原地更新到完成，不叠加", () => {
+		const progress = createPluginNotify(plugin, "s")({ message: "扫描中", durationMs: 0 });
+
+		expect(progress.update({ message: "扫描中 50%" })).toBe(true);
+		expect(progress.update({ message: "扫描完成", variant: "success", durationMs: 4000 })).toBe(true);
+		expect(toasts()).toMatchObject([{ message: "扫描完成", variant: "success", durationMs: 4000 }]);
+
+		progress.close();
+		expect(toasts()).toEqual([]);
+		progress.close();
+	});
+
+	it("进度失败时带上原始错误与复制堆栈", () => {
+		const progress = createPluginNotify(plugin, "s")({ message: "扫描中", durationMs: 0 });
+		progress.update({ message: "扫描失败", error: new Error("boom") });
+		expect(toasts()).toMatchObject([{ message: "扫描失败：boom", variant: "error", action: { label: "复制堆栈" } }]);
+	});
+
+	it("用户已关掉的提示不会被更新重新弹出来", () => {
+		const progress = createPluginNotify(plugin, "s")({ message: "扫描中", durationMs: 0 });
+		dismissToast(toasts()[0]?.id ?? "");
+		expect(progress.update({ message: "扫描完成" })).toBe(false);
+		expect(toasts()).toEqual([]);
+	});
+
+	it("插件停用时收掉没人再更新的进度提示，保留报错", () => {
+		const disposers: Array<() => void> = [];
+		const notify = createPluginNotify(plugin, "s", disposers);
+		notify({ message: "扫描中", durationMs: 0 });
+		notify({ message: "失败", error: new Error("boom") });
+		for (const dispose of disposers) dispose();
+		expect(toasts().map((toast) => toast.message)).toEqual(["失败：boom"]);
 	});
 });

@@ -3,7 +3,7 @@
 import {
 	backgroundTasksBySessionAtom,
 	type SubagentTask,
-	subagentsBySessionAtom,
+	subagentsForSessionAtom,
 } from "@shared/store/atoms";
 import type { BackgroundTask } from "@shared/store/background-tasks-atoms";
 import { createActivityWorkspace } from "@shared/workspace/activity-workspace";
@@ -118,7 +118,7 @@ describe("BackgroundTasksTabPanel user flow", () => {
 		const user = userEvent.setup();
 		const store = createStore();
 		store.set(backgroundTasksBySessionAtom, new Map([["runtime-1", [BASH_RUNNING, BASH_DONE]]]));
-		store.set(subagentsBySessionAtom, new Map([["runtime-1", [SUBAGENT_DONE]]]));
+		store.set(subagentsForSessionAtom("runtime-1"), [SUBAGENT_DONE]);
 
 		renderPanel(store);
 

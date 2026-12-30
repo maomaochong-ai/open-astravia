@@ -212,6 +212,9 @@ export function registerPluginCapabilitiesIpc(): () => void {
 	ipcMain.handle(PLUGIN_CAPABILITY_CHANNELS.DESKTOP_CONTROL_LAUNCH_APP, (_event, sessionId: unknown, input: unknown) =>
 		adapter.desktopLaunchApp(requireString(sessionId, "sessionId"), input),
 	);
+	ipcMain.handle(PLUGIN_CAPABILITY_CHANNELS.DESKTOP_CONTROL_OVERLAY, (_event, sessionId: unknown, input: unknown) =>
+		adapter.desktopOverlay(requireString(sessionId, "sessionId"), input),
+	);
 	ipcMain.handle(PLUGIN_CAPABILITY_CHANNELS.DESKTOP_CONTROL_PERMISSION_STATUS, (_event, sessionId: unknown) =>
 		adapter.desktopPermissionStatus(requireString(sessionId, "sessionId")),
 	);

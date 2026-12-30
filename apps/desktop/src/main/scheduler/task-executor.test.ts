@@ -18,7 +18,10 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("node:fs", () => ({ existsSync: (path: string) => mocks.existing.has(path) }));
-vi.mock("../app-monitor/app-monitor-service.js", () => ({ recordAutomationRunStarted: vi.fn() }));
+vi.mock("../app-monitor/app-monitor-service.js", () => ({
+	recordAutomationRunStarted: vi.fn(),
+	stopMonitoringRuntimeSession: vi.fn(),
+}));
 vi.mock("../conversations/desktop-conversation-service.js", () => ({
 	getDesktopConversationService: () => ({ createSession: mocks.createSession, openSession: mocks.openSession }),
 }));
@@ -60,6 +63,7 @@ interface FakeRuntimeOptions {
 
 function fakeRuntime(options: FakeRuntimeOptions = {}) {
 	const calls: string[] = [];
+	const disposed: string[] = [];
 	let executionMode = options.executionMode ?? "full-access";
 	let permissionMode = options.permissionMode;
 	const runtime = {
@@ -70,6 +74,9 @@ function fakeRuntime(options: FakeRuntimeOptions = {}) {
 		abort: vi.fn(async () => {}),
 		renameSessionById: vi.fn(async () => {}),
 		getState: vi.fn(() => ({ isStreaming: false, executionMode })),
+		disposeSession: async (sessionId: string) => {
+			disposed.push(sessionId);
+		},
 		setExecutionMode: vi.fn(async (_id: string, mode: "sandbox" | "full-access") => {
 			executionMode = mode;
 		}),
@@ -87,10 +94,12 @@ function fakeRuntime(options: FakeRuntimeOptions = {}) {
 		]),
 		subscribe: vi.fn(() => () => {}),
 		getSessionPath: vi.fn(() => undefined),
+		disposed,
 	};
 	return {
-		runtime: runtime as unknown as RuntimeHost & typeof runtime,
+		runtime: runtime as unknown as RuntimeHost & typeof runtime & { disposed: string[] },
 		calls,
+		disposed,
 		state: () => ({ executionMode, permissionMode }),
 	};
 }
@@ -158,6 +167,21 @@ describe("automation task executor", () => {
 		);
 		expect(mocks.updateTaskLastRun).toHaveBeenCalledWith("task-1", "success");
 		expect(isTaskRunning("task-1")).toBe(false);
+		expect(runtime.disposed).toEqual(["session-1"]);
+	});
+
+	it("does not release a session currently owned by the interactive UI", async () => {
+		const { markInteractiveSessionOwned, forgetInteractiveSessionOwned } = await import(
+			"../conversations/session-activity.js"
+		);
+		markInteractiveSessionOwned("session-1");
+		try {
+			const { runtime } = fakeRuntime();
+			await executeTask(task(), runtime, { trigger: "schedule" });
+			expect(runtime.disposed).toEqual([]);
+		} finally {
+			forgetInteractiveSessionOwned("session-1");
+		}
 	});
 
 	it("records a failed turn as failed instead of success", async () => {

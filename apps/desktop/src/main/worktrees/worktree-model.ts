@@ -155,6 +155,28 @@ export function decideApply(input: {
 	return "conflict";
 }
 
+type LineEnding = "lf" | "crlf" | "mixed";
+
+function lineEndingOf(content: Buffer): LineEnding | null {
+	const text = content.toString("latin1");
+	const crlf = text.split("\r\n").length - 1;
+	const all = text.split("\n").length - 1;
+	if (all === 0) return null;
+	return crlf === 0 ? "lf" : crlf === all ? "crlf" : "mixed";
+}
+
+/**
+ * 让 `content` 沿用项目文件的换行符：Git 开启 core.autocrlf 时 worktree 检出的是
+ * CRLF、项目文件常是 LF，逐行合并前不统一会把每一行都当成改动。
+ */
+export function withLineEndingOf(project: Buffer, content: Buffer): Buffer {
+	const wanted = lineEndingOf(project);
+	const current = lineEndingOf(content);
+	if (wanted === null || wanted === "mixed" || current === null || current === wanted) return content;
+	const lf = content.toString("latin1").replaceAll("\r\n", "\n");
+	return Buffer.from(wanted === "crlf" ? lf.replaceAll("\n", "\r\n") : lf, "latin1");
+}
+
 /** Git's own test: a NUL byte in the first 8000 bytes. */
 /** A file an apply could not finish: left with conflict markers, or not mergeable line by line. */
 export interface PendingFile {

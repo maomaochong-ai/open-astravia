@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import type { AbilityContributedMcp, AbilityContributedSkill, AbilityType } from "@shared/lib/api";
 import type { PluginAbility } from "../../types";
 import { AbilityIcon } from "../AbilityIcon";
+import { DETAIL_ICON_TILE, DETAIL_LABEL } from "./ability-detail-surface";
 
 /** 超过这个条数就折叠，避免插件带一堆 server/skill 时详情页被撑爆。 */
 const COLLAPSED_LIMIT = 5;
@@ -55,7 +56,7 @@ export function PluginContributionsSection({ item }: { item: PluginAbility }): J
 	if (mcpServers.length === 0 && skills.length === 0) return null;
 
 	return (
-		<div className="flex flex-col gap-3">
+		<div className="flex flex-col gap-8">
 			{mcpServers.length > 0 ? (
 				<ContributionGroup
 					label={t("plugin.contributedMcp")}
@@ -105,16 +106,12 @@ function ContributionGroup({
 
 	return (
 		<div>
-			<div className="mb-1.5 text-[11px] uppercase tracking-wide text-muted-foreground/60">{label}</div>
-			{/* 一张卡片装下整组，条目之间只用分隔线 */}
+			<div className={cn("mb-1.5", DETAIL_LABEL)}>{label}</div>
 			<div>
-				{visible.map((entry, index) => (
-					<div
-						key={entry.key}
-						className={cn("flex items-center gap-2.5 py-2", index > 0 && "border-t border-border/40")}
-					>
+				{visible.map((entry) => (
+					<div key={entry.key} className="flex items-center gap-3 py-2">
 						{/* 与能力广场卡片同一套图标样式：bundle 详情里会引用真实的 skill / mcp */}
-						<AbilityIcon icon={entry.icon} type={type} className="h-8 w-8" iconClassName="h-4 w-4" />
+						<AbilityIcon icon={entry.icon} type={type} className={cn("h-8 w-8 rounded-lg", DETAIL_ICON_TILE)} iconClassName="h-4 w-4" />
 						<div className="min-w-0 flex-1">
 							<div className="truncate text-[12px] font-medium text-foreground">{entry.title}</div>
 							{entry.description ? (
@@ -128,7 +125,7 @@ function ContributionGroup({
 				{collapsible ? (
 					<button
 						type="button"
-						className="flex w-full items-center justify-center gap-1 border-t border-border/60 px-2.5 py-1.5 text-[11px] text-muted-foreground transition-colors hover:bg-accent/40 hover:text-foreground"
+						className="mt-1 flex items-center gap-1 py-1 text-[12px] text-muted-foreground transition-colors hover:text-foreground"
 						onClick={() => setExpanded((prev) => !prev)}
 					>
 						<span

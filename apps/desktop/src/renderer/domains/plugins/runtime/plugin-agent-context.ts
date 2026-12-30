@@ -87,7 +87,9 @@ export function createPluginAgentApi({
 	pendingRuntimeRegistrations,
 }: CreatePluginAgentApiOptions): PluginAgentApiRegistration {
 	const registeredAgentTools = new Map<string, PluginAgentToolRegistration>();
-	const hasToolCallSlot = (toolName: string): boolean => toolCallSlots.some((slot) => slot.toolName === toolName);
+	// 可折叠的视图只是过程里的一行，不是交付物：工具照常可被脚本调用，也不需要导语。
+	const hasToolCallSlot = (toolName: string): boolean =>
+		toolCallSlots.some((slot) => slot.toolName === toolName && slot.foldable !== true);
 	const pushAgentToolRegistration = (payload: PluginAgentToolRegistration): Promise<void> =>
 		window.astravia.plugins
 			.registerAgentTool(plugin.id, payload)

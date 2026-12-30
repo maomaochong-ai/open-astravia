@@ -22,6 +22,7 @@ import { createMemoryApi } from "./apis/memory.js";
 import { createMessageAnnotationsApi } from "./apis/message-annotations.js";
 import { createNotificationApi } from "./apis/notification.js";
 import { createPetApi } from "./apis/pet.js";
+import { createPluginHostApi } from "./apis/plugin-host.js";
 import { createPluginsApi } from "./apis/plugins.js";
 import { createProjectApi } from "./apis/project.js";
 import { createQuickPanelApi } from "./apis/quick-panel.js";
@@ -71,6 +72,7 @@ const rawApi: Omit<DesktopApi, "hostAccess"> = {
 	...createWebhookApi(ipcRenderer),
 	...createNotificationApi(ipcRenderer),
 	...createPluginsApi(ipcRenderer, webUtils),
+	...createPluginHostApi(ipcRenderer),
 	...createThemesApi(ipcRenderer),
 	...createUiZoomApi(ipcRenderer),
 	...createAppIconApi(ipcRenderer),

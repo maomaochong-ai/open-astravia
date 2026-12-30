@@ -1,3 +1,4 @@
+import { selectionToText } from "@shared/lib/formula-selection";
 import { focusInputRequestAtom, inputValueAtom } from "@shared/store/atoms";
 import { useSetAtom } from "jotai";
 import { type MouseEvent, type RefObject, useCallback, useRef, useState } from "react";
@@ -13,7 +14,7 @@ export interface MessageSelectionMenuState {
 function readSelectedTextInContainer(container: HTMLElement | null): string {
 	const selection = window.getSelection();
 	if (!selection || selection.isCollapsed || selection.rangeCount === 0) return "";
-	const text = selection.toString();
+	const text = selectionToText(selection);
 	if (!text) return "";
 	const anchor = selection.anchorNode;
 	if (!container || !anchor || !container.contains(anchor)) return "";

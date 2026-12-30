@@ -26,8 +26,9 @@ it("spreads the on-disk config so unlisted fields survive a settings save", () =
 	const handler = readConfigSetHandler();
 
 	// 必须紧跟在开括号之后（注释除外）：晚于白名单摊开就会把补丁改回原值。
+	// 允许表达式体 `=> ({ ...current })` 或先算局部变量的 `=> { ... return { ...current } }`。
 	expect(handler).toMatch(
-		/updateDesktopConfig\(\s*\(current\): DesktopConfig => \(\{\s*(?:\/\/[^\n]*\n\s*)*\.\.\.current,/,
+		/updateDesktopConfig\(\s*\(current\): DesktopConfig => (?:\{\s*const [^\n]+\n[\s\S]*?return \{|\(\{)\s*(?:\/\/[^\n]*\n\s*)*\.\.\.current,/,
 	);
 });
 
@@ -40,4 +41,16 @@ it("accepts the sessionAssistance preference patch instead of dropping it", () =
 
 	expect(handler).toContain("sessionAssistance:");
 	expect(handler).toContain("mergeSessionAssistancePreferences(");
+});
+
+/**
+ * 设置 → 存储的「自动清理 worktree」与设置 → Agent 配置的「在输入框中引用 MCP」
+ * 也曾经这样静默丢失：界面写进去了，切个会话读到的又是默认值。
+ */
+it("accepts the worktreeCleanup and inputMcpReferences patches instead of dropping them", () => {
+	const handler = readConfigSetHandler();
+
+	expect(handler).toContain("worktreeCleanup:");
+	expect(handler).toContain("normalizeWorktreeCleanup(");
+	expect(handler).toContain("inputMcpReferences:");
 });

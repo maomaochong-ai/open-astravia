@@ -140,6 +140,15 @@
 		"pin": "Pin conversation",
 		"unpin": "Unpin",
 		"openArtifactDir": "Open artifact folder",
+		"copySessionId": {
+			"project": "Copy project session ID",
+			"conversation": "Copy conversation ID",
+			"automation": "Copy automation session ID",
+			"batch": "Copy batch task session ID",
+			"claw": "Copy Claw session ID"
+		},
+		"sessionIdCopied": "Copied {{id}}",
+		"copySessionIdFailed": "Couldn't copy the session ID",
 		"delete": "Delete",
 		"tags": {
 			"label": "Tags",
@@ -148,6 +157,7 @@
 		},
 		"createAutomation": "Create automation from this session",
 		"manageSessions": "Manage sessions",
+		"manageProjectSessions": "Manage this project's sessions",
 		"archive": "Archive",
 		"unarchive": "Unarchive",
 		"moveToWorktree": "Move to new worktree",

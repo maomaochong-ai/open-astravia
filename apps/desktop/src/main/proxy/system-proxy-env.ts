@@ -1,21 +1,21 @@
 /**
- * Proxy configuration for the im-gateway sidecar.
+ * System proxy settings expressed as proxy environment variables.
  *
- * The sidecar is a Go process: its HTTP client honours the HTTPS_PROXY /
- * HTTP_PROXY / NO_PROXY environment variables and nothing else. It does not
- * read the macOS or Windows system proxy settings. Electron/Chromium does,
- * so on a machine where a proxy is configured system-wide but not exported
- * into the environment, Astravia itself reaches the network while the sidecar
- * dials direct and fails — Discord surfaces this as
+ * Child processes such as the im-gateway sidecar (Go) and plugin CLIs (gh,
+ * git, curl) honour HTTPS_PROXY / HTTP_PROXY / NO_PROXY and nothing else. They
+ * do not read the macOS or Windows system proxy settings. Electron/Chromium
+ * does, so on a machine where a proxy is configured system-wide but not
+ * exported into the environment, Astravia itself reaches the network while the
+ * child dials direct and fails — Discord surfaces this as
  * `Get "https://discord.com/api/v9/gateway": EOF` (the TLS handshake being
- * reset), and every other channel behind the same proxy fails likewise.
+ * reset), and gh as `error connecting to api.github.com`.
  *
  * We therefore ask Electron to resolve the proxy the way the rest of the app
- * would, and hand the result to the sidecar as environment variables.
+ * would, and hand the result to the child as environment variables.
  *
- * Limitation: the env vars apply to the whole sidecar process, so a PAC
- * script that returns different proxies per host cannot be represented
- * faithfully — the resolution for PROBE_URL is applied to all outbound
+ * Limitation: the env vars apply to the whole child process, so a PAC script
+ * or a system bypass list that treats hosts differently cannot be represented
+ * faithfully — the resolution for the probe URL is applied to all outbound
  * traffic. That matches how the system proxy behaves in the common
  * (non-PAC) case.
  */
@@ -23,19 +23,11 @@
 /** Env var names Go's http.ProxyFromEnvironment consults, in both casings. */
 const PROXY_ENV_KEYS = ["HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "ALL_PROXY", "all_proxy"];
 
-/**
- * Representative public HTTPS endpoint used to ask Electron "what proxy
- * would you use to reach the internet?". Any public host answers the same
- * way outside of PAC setups; the sidecar's own targets (Discord, Telegram,
- * Slack, Feishu, …) are all public HTTPS endpoints.
- */
-const PROBE_URL = "https://discord.com";
-
-/** Hosts the sidecar must always reach directly. */
+/** Hosts the child must always reach directly. */
 const NO_PROXY = "127.0.0.1,localhost,::1";
 
-export interface SidecarProxyEnv {
-	/** Environment variables to merge into the sidecar's env. Empty = none. */
+export interface SystemProxyEnv {
+	/** Environment variables to merge into the child's env. Empty = none. */
 	readonly env: Record<string, string>;
 	/**
 	 * Why the env looks the way it does. `inherited` means the parent
@@ -89,26 +81,30 @@ export function hasExplicitProxyEnv(env: NodeJS.ProcessEnv): boolean {
 }
 
 /**
- * Build the proxy environment for the sidecar.
+ * Build the proxy environment for a child process.
  *
  * An explicit proxy already present in the parent environment is left
- * alone: the sidecar inherits it, and silently overriding a deliberate
+ * alone: the child inherits it, and silently overriding a deliberate
  * setting would be worse than doing nothing.
+ *
+ * `probeUrl` is a public HTTPS endpoint the child talks to; it is what Electron
+ * is asked about. Any public host answers the same way outside of PAC setups.
  */
-export async function resolveSidecarProxyEnv(
+export async function resolveSystemProxyEnv(
 	resolveProxy: (url: string) => Promise<string>,
+	probeUrl: string,
 	env: NodeJS.ProcessEnv = process.env,
-): Promise<SidecarProxyEnv> {
+): Promise<SystemProxyEnv> {
 	if (hasExplicitProxyEnv(env)) {
 		return { env: {}, source: "inherited" };
 	}
 
 	let pacResult: string;
 	try {
-		pacResult = await resolveProxy(PROBE_URL);
+		pacResult = await resolveProxy(probeUrl);
 	} catch {
 		// Proxy resolution is best effort: failing it must not stop the
-		// bridge from starting.
+		// child from starting.
 		return { env: {}, source: "direct" };
 	}
 
@@ -130,7 +126,7 @@ export async function resolveSidecarProxyEnv(
 
 /**
  * Default resolver backed by Electron's own proxy resolution, so the
- * sidecar follows exactly what Chromium would do. Imported lazily to keep
+ * child follows exactly what Chromium would do. Imported lazily to keep
  * this module loadable in tests without an Electron runtime.
  */
 export async function electronProxyResolver(url: string): Promise<string> {

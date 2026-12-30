@@ -31,12 +31,19 @@ function createPluginRouterAdapter(): HostedRouteNamespaceAdapter {
 				await router.navigate({
 					to: "/settings/$tab",
 					params: { tab: "extensions" },
-					search: { view: workspaceViewRef(route.ownerId, route.pageId) },
+					search: {
+						view: workspaceViewRef(route.ownerId, route.pageId),
+						...(route.params ? { params: route.params } : {}),
+					},
 				});
 				return;
 			}
 			const target = pluginHostedRouteNavigationTarget(route);
-			await router.navigate({ to: PLUGIN_HOSTED_ROUTE_PATH, params: target.params });
+			await router.navigate({
+				to: PLUGIN_HOSTED_ROUTE_PATH,
+				params: target.params,
+				...(route.params ? { search: { params: route.params } } : {}),
+			});
 		},
 	};
 }

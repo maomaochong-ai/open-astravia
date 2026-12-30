@@ -47,6 +47,19 @@ describe("plugin workspace navigation", () => {
 				to: "/workspace/$pluginId/$viewId",
 				params: { pluginId: "jsk-map", viewId: "map" },
 			});
+			// 深链参数写进地址，整页视图与设置内嵌视图都带得上。
+			await desktopHostedRouteService.open(pluginWorkspaceRoute("jsk-map", "map", { site: "acme", tab: "audit" }));
+			expect(router.navigate).toHaveBeenLastCalledWith({
+				to: "/workspace/$pluginId/$viewId",
+				params: { pluginId: "jsk-map", viewId: "map" },
+				search: { params: { site: "acme", tab: "audit" } },
+			});
+			await desktopHostedRouteService.open(pluginWorkspaceRoute("jsk-map", "settings", { section: "token" }));
+			expect(router.navigate).toHaveBeenLastCalledWith({
+				to: "/settings/$tab",
+				params: { tab: "extensions" },
+				search: { view: "jsk-map/settings", params: { section: "token" } },
+			});
 			// A removed view still follows the ordinary route's missing-view recovery.
 			store.set(pluginWorkspaceViewsAtom, []);
 			await desktopHostedRouteService.open(pluginWorkspaceRoute("jsk-map", "settings"));

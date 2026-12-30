@@ -9,6 +9,7 @@ import type {
 	PluginCommandSpawnHandle,
 	PluginConversationApi,
 	PluginDesktopControlApi,
+	PluginDownloadsApi,
 	PluginFsApi,
 	PluginGatewayApi,
 	PluginI18nApi,
@@ -17,6 +18,7 @@ import type {
 	PluginMediaApi,
 	PluginSecretsApi,
 	PluginShellApi,
+	PluginSpeechApi,
 } from "@astravia-org/plugin-sdk";
 import { resolveCatalogKey, resolvePluginText } from "@astravia-org/plugin-sdk";
 import type { InstalledPlugin } from "@preload/api";
@@ -118,7 +120,11 @@ export function createConversationApi(plugin: InstalledPlugin, disposers: Array<
 	};
 }
 
-export function createFsApi(plugin: InstalledPlugin, capabilitySessionId: string): PluginFsApi {
+export function createFsApi(
+	plugin: InstalledPlugin,
+	capabilitySessionId: string,
+	disposers: Array<() => void>,
+): PluginFsApi {
 	const permissions = createPermissionApi(plugin);
 	const filesystem = window.astravia.plugins.internalCapabilities.filesystem;
 	return {
@@ -165,6 +171,32 @@ export function createFsApi(plugin: InstalledPlugin, capabilitySessionId: string
 		saveAs: (defaultFileName, content, encoding, options) => {
 			permissions.require("fs.write");
 			return window.astravia.dialog.saveData(defaultFileName, content, encoding, options);
+		},
+		pickDirectory: async (options) => {
+			permissions.require("fs.read");
+			if (options?.access === "write") permissions.require("fs.write");
+			return window.astravia.pluginHost.pickDirectory(capabilitySessionId, options);
+		},
+		pickFile: async (options) => {
+			permissions.require("fs.read");
+			if (options?.access === "write") permissions.require("fs.write");
+			return window.astravia.pluginHost.pickFile(capabilitySessionId, options);
+		},
+		listGrants: async () => {
+			permissions.require("fs.read");
+			return window.astravia.pluginHost.listFileGrants(capabilitySessionId);
+		},
+		releaseGrant: async (grantId) => {
+			permissions.require("fs.read");
+			await window.astravia.pluginHost.releaseFileGrant(capabilitySessionId, grantId);
+		},
+		onDidChangeGrants: (listener) => {
+			permissions.require("fs.read");
+			const dispose = window.astravia.pluginHost.onFileGrantsChanged((event) => {
+				if (event.pluginId === plugin.id) listener();
+			});
+			disposers.push(dispose);
+			return { dispose };
 		},
 		watchDirectory: (dirPath, listener) => {
 			permissions.require("fs.read");
@@ -315,6 +347,10 @@ export function createDesktopControlApi(plugin: InstalledPlugin, capabilitySessi
 			permissions.require("desktop-control.frontmost");
 			return desktopControl.launchApp(capabilitySessionId, input);
 		},
+		overlay: (input) => {
+			permissions.require(input.target === "frontmost" ? "desktop-control.frontmost" : "desktop-control.observe");
+			return desktopControl.overlay(capabilitySessionId, input);
+		},
 		permissionStatus: () => {
 			permissions.require("desktop-control.observe");
 			return desktopControl.permissionStatus(capabilitySessionId);
@@ -322,6 +358,80 @@ export function createDesktopControlApi(plugin: InstalledPlugin, capabilitySessi
 		permissionRequest: (input) => {
 			permissions.require("desktop-control.frontmost");
 			return desktopControl.permissionRequest(capabilitySessionId, input);
+		},
+	};
+}
+
+export function createSpeechApi(plugin: InstalledPlugin): PluginSpeechApi {
+	const permissions = createPermissionApi(plugin);
+	return {
+		getStatus: () => {
+			permissions.require("speech.input");
+			return window.astravia.speechInput.getStatus();
+		},
+		start: () => {
+			permissions.require("speech.input");
+			return window.astravia.speechInput.start();
+		},
+		stop: (sessionId) => {
+			permissions.require("speech.input");
+			return window.astravia.speechInput.stop(sessionId);
+		},
+		cancel: (sessionId) => {
+			permissions.require("speech.input");
+			return window.astravia.speechInput.cancel(sessionId);
+		},
+		onEvent: (listener) => {
+			permissions.require("speech.input");
+			const unsubscribe = window.astravia.speechInput.onEvent(listener);
+			return { dispose: unsubscribe };
+		},
+	};
+}
+
+export function createDownloadsApi(plugin: InstalledPlugin): PluginDownloadsApi {
+	const permissions = createPermissionApi(plugin);
+	return {
+		start: (params) => {
+			permissions.require("downloads.manage");
+			return window.astravia.downloads.start(params);
+		},
+		pause: (id) => {
+			permissions.require("downloads.manage");
+			return window.astravia.downloads.pause(id);
+		},
+		resume: (id) => {
+			permissions.require("downloads.manage");
+			return window.astravia.downloads.resume(id);
+		},
+		cancel: (id) => {
+			permissions.require("downloads.manage");
+			return window.astravia.downloads.cancel(id);
+		},
+		remove: (id, deleteFile) => {
+			permissions.require("downloads.manage");
+			return window.astravia.downloads.remove(id, deleteFile);
+		},
+		list: () => {
+			permissions.require("downloads.manage");
+			return window.astravia.downloads.list();
+		},
+		openFile: (id) => {
+			permissions.require("downloads.manage");
+			return window.astravia.downloads.openFile(id);
+		},
+		showInFolder: (id) => {
+			permissions.require("downloads.manage");
+			return window.astravia.downloads.showInFolder(id);
+		},
+		getDefaultDir: () => {
+			permissions.require("downloads.manage");
+			return window.astravia.downloads.getDefaultDir();
+		},
+		onEvent: (listener) => {
+			permissions.require("downloads.manage");
+			const unsubscribe = window.astravia.downloads.onEvent(listener);
+			return { dispose: unsubscribe };
 		},
 	};
 }
@@ -556,10 +666,24 @@ function toJsonValue(value: unknown): unknown {
 	return JSON.parse(JSON.stringify(value));
 }
 
-export function createStorageApi(plugin: InstalledPlugin, capabilitySessionId: string) {
+export function createStorageApi(plugin: InstalledPlugin, capabilitySessionId: string, disposers: Array<() => void>) {
 	const requireRead = (): void => createPermissionApi(plugin).require("storage.read");
 	const requireWrite = (): void => createPermissionApi(plugin).require("storage.write");
-	return createPluginStorageApi(capabilitySessionId, window.astravia.plugins, requireRead, requireWrite);
+	return createPluginStorageApi(
+		capabilitySessionId,
+		{
+			...window.astravia.plugins,
+			onStorageChanged: (listener) => {
+				const dispose = window.astravia.pluginHost.onStorageChanged(({ pluginId, revision, changedPaths }) => {
+					if (pluginId === plugin.id) listener({ revision, changedPaths });
+				});
+				disposers.push(dispose);
+				return dispose;
+			},
+		},
+		requireRead,
+		requireWrite,
+	);
 }
 
 export function createI18nApi(plugin: InstalledPlugin): PluginI18nApi {

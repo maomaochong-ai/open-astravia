@@ -110,6 +110,44 @@ describe("InteractiveSessionResidencyTracker", () => {
 
 		expect(tracker.idsToEvict(new Set(["old-running"]))).toEqual([]);
 	});
+
+	it("evicts idle sessions past maxIdleMs while sparing running and protected sessions", () => {
+		let now = 1_000;
+		const tracker = new InteractiveSessionResidencyTracker(() => now);
+		tracker.touch("stale");
+		tracker.touch("protected");
+		tracker.touch("running");
+		now = 20_000;
+		tracker.touch("fresh");
+
+		const evicted = tracker.idsToEvict(new Set(["running"]), 3, {
+			maxIdleMs: 10_000,
+			nowMs: 25_000,
+			protectedIds: new Set(["protected"]),
+		});
+		expect(evicted).toEqual(["stale"]);
+		expect(
+			tracker.nextExpiryDelayMs(new Set(["running"]), 10_000, {
+				nowMs: 25_000,
+				protectedIds: new Set(["protected"]),
+			}),
+		).toBe(0);
+	});
+
+	it("drains all non-running sessions when idleLimit is 0", async () => {
+		const host = createInteractiveHost(["running", "s1", "s2"]);
+		for (const sessionId of host.live.keys()) host.tracker.touch(sessionId);
+		host.running.add("running");
+
+		await reconcileIdleInteractiveSessions({
+			tracker: host.tracker,
+			runningIds: host.runningIds(),
+			idleLimit: 0,
+			dispose: (sessionId) => host.dispose(sessionId),
+		});
+
+		expect([...host.live.keys()]).toEqual(["running"]);
+	});
 });
 
 describe("reconcileIdleInteractiveSessions user flows", () => {
@@ -188,6 +226,39 @@ describe("reconcileIdleInteractiveSessions user flows", () => {
 		});
 		expect(host.live.has(doomed)).toBe(false);
 		expect(host.tracker.has(doomed)).toBe(false);
+	});
+});
+
+describe("sessions with background work", () => {
+	it("survive both the idle timeout and a full reclaim, and go once their work is done", async () => {
+		let now = 0;
+		const live = new Set(["building", "idle"]);
+		const working = new Set(["building"]);
+		const tracker = new InteractiveSessionResidencyTracker(() => now);
+		for (const sessionId of live) tracker.touch(sessionId);
+		const reconcile = (idleLimit?: number) =>
+			reconcileIdleInteractiveSessions({
+				tracker,
+				runningIds: new Set(),
+				idleLimit,
+				maxIdleMs: idleLimit === 0 ? undefined : 1_000,
+				isBusy: async (sessionId) => working.has(sessionId),
+				dispose: async (sessionId) => {
+					live.delete(sessionId);
+					tracker.forget(sessionId);
+				},
+			});
+
+		now = 1_000;
+		expect(await reconcile()).toEqual(["idle"]);
+		// The next check waits a whole period instead of firing again right away.
+		expect(tracker.nextExpiryDelayMs(new Set(), 1_000)).toBe(1_000);
+		expect(await reconcile(0)).toEqual([]);
+		expect([...live]).toEqual(["building"]);
+
+		working.clear();
+		now = 2_000;
+		expect(await reconcile()).toEqual(["building"]);
 	});
 });
 

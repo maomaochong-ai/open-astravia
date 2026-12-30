@@ -140,6 +140,15 @@
 		"pin": "置顶会话",
 		"unpin": "取消置顶",
 		"openArtifactDir": "打开产物目录",
+		"copySessionId": {
+			"project": "复制项目会话 ID",
+			"conversation": "复制对话 ID",
+			"automation": "复制自动化会话 ID",
+			"batch": "复制批量任务会话 ID",
+			"claw": "复制 Claw 会话 ID"
+		},
+		"sessionIdCopied": "已复制 {{id}}",
+		"copySessionIdFailed": "复制会话 ID 失败",
 		"delete": "删除",
 		"tags": {
 			"label": "标签",
@@ -148,6 +157,7 @@
 		},
 		"createAutomation": "基于此会话创建自动化",
 		"manageSessions": "管理会话",
+		"manageProjectSessions": "管理此项目会话",
 		"archive": "归档",
 		"unarchive": "取消归档",
 		"moveToWorktree": "搬到新 worktree",

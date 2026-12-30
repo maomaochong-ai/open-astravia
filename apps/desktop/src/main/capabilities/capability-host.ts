@@ -8,6 +8,7 @@ import { getBrowserAutomationService } from "../browser-automation/index.js";
 import { JobManager } from "../jobs/job-manager.js";
 import { getAppLogger } from "../logger.js";
 import { getPluginLookup } from "../plugins/plugin-catalog.js";
+import { getPluginFileGrants } from "../plugins/plugin-file-grants-production.js";
 import { registerDesktopDomainProviders } from "./domain-providers.js";
 import { registerDesktopFoundationProviders } from "./foundation-providers.js";
 import { PluginCapabilityAdapter } from "./integrations/plugin/index.js";
@@ -53,6 +54,7 @@ function createDesktopCapabilityHost(): DesktopCapabilityHost {
 			const plugin = getPluginLookup().get(pluginId);
 			return plugin?.enabled === true ? plugin.allowedBrowserHosts : [];
 		},
+		resolveFileGrantRoots: (pluginId, access) => getPluginFileGrants().roots(pluginId, access),
 		isOfficialPlugin: (pluginId) => {
 			const plugin = getPluginLookup().get(pluginId);
 			return plugin?.enabled === true && plugin.trustLevel === "official";

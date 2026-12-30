@@ -495,7 +495,36 @@ function applyCompactionEvent(
 		blocks[deltaIndex] = { ...streaming, summary: `${streaming.summary ?? ""}${event.text}` };
 	} else {
 		const index = located?.blockIndex ?? findRunningCompaction(blocks);
-		if (index < 0) return withItems(resolved.state, resolved.items);
+		if (index < 0) {
+			if (event.cancelled) return withItems(resolved.state, resolved.items);
+			// 开始事件可能落在订阅建立之前或被重连丢掉；成功/失败结果本身就带着摘要与
+			// token 数，直接补一条已落定的压缩步骤，避免用户完全看不到这次压缩。
+			const isSkipped = !event.success && (event.errorMessage?.startsWith("compaction.skipped.") ?? false);
+			const skipReason =
+				isSkipped && event.errorMessage ? event.errorMessage.replace("compaction.skipped.", "") : undefined;
+			// 同一轮里没有进展时每次模型调用都会报一次 skipped；同因只留一条，不刷屏。
+			if (
+				isSkipped &&
+				skipReason &&
+				blocks.some(
+					(block) => block.type === "compaction" && block.status === "skipped" && block.skipReason === skipReason,
+				)
+			) {
+				return withItems(resolved.state, resolved.items);
+			}
+			const settledSummary =
+				event.success && event.summary !== undefined ? toCompactionDisplaySummary(event.summary) : undefined;
+			blocks.push({
+				type: "compaction",
+				id: `${item.id}:compaction:${event.eventId}`,
+				status: event.success ? "success" : isSkipped ? "skipped" : "error",
+				...(settledSummary ? { summary: settledSummary } : {}),
+				...(event.tokensBefore === undefined ? {} : { tokensBefore: event.tokensBefore }),
+				...(!event.success && !isSkipped && event.errorMessage ? { errorMessage: event.errorMessage } : {}),
+				...(skipReason ? { skipReason } : {}),
+			});
+			return withItems(resolved.state, replaceAt(resolved.items, itemIndex, { ...item, blocks }));
+		}
 		const running = blocks[index] as CompactionBlock;
 		if (event.cancelled) {
 			blocks.splice(index, 1);

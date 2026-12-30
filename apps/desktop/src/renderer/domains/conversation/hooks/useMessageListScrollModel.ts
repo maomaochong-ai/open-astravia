@@ -45,6 +45,7 @@ export function useMessageListScrollModel({
 	});
 	return useMemo(
 		() => ({
+			toggleInPlace: feed.toggleInPlace,
 			followOutput: feed.followOutput,
 			initialTopMostItemIndex: feed.initialTopMostItemIndex,
 			onAtBottomChange: feed.onAtBottomChange,
@@ -58,6 +59,7 @@ export function useMessageListScrollModel({
 			restoreStateFrom: feed.restoreStateFrom,
 		}),
 		[
+			feed.toggleInPlace,
 			feed.followOutput,
 			feed.initialTopMostItemIndex,
 			feed.onAtBottomChange,

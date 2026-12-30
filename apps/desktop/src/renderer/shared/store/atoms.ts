@@ -23,6 +23,7 @@ export * from "./model-catalog";
 export * from "./notification-atoms";
 export * from "./plan-mode-atoms";
 export * from "./plugin-atoms";
+export * from "./plugin-package-install-atoms";
 export * from "./project-atoms";
 export * from "./running-sessions-atoms";
 export * from "./scheduler-atoms";

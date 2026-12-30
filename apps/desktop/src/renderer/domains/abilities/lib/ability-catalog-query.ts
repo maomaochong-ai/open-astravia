@@ -1,5 +1,5 @@
 import type { AbilityType } from "@shared/lib/api";
-import type { AbilityItem, AbilityProvenanceFilter, AbilityScope } from "../types";
+import type { AbilityItem, AbilityProvenanceFilter, AbilityScope, PluginAbility } from "../types";
 import { isMarketAbilityListed } from "./merge-ability-catalogs";
 
 export interface AbilityCatalogQuery {
@@ -80,6 +80,11 @@ export function isAbilityListedInDiscover(item: AbilityItem): boolean {
 /** 「个人」展示通用 skill、手动安装的能力与蜂巢技能。 */
 export function isAbilityListedInPersonal(item: AbilityItem): boolean {
 	return isSwarmSkill(item) || isUniversalSkill(item) || isManuallyInstalledAbility(item);
+}
+
+/** 「分享」只给「个人」里的插件：市场插件对方可以直接在市场安装，内置插件不能重复安装。 */
+export function canSharePlugin(item: AbilityItem): item is PluginAbility {
+	return item.type === "plugin" && isAbilityListedInPersonal(item);
 }
 
 /** 按分区、关键词与各筛选维度过滤并排序，不分页。 */

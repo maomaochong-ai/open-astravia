@@ -59,8 +59,8 @@ describe("AbilityDetailBlocks", () => {
 		expect(container.querySelector('[data-detail-layout="contrast"]')?.tagName).not.toBe("TABLE");
 		expect(container.querySelector('[data-contrast-pane="left"]')?.getAttribute("data-contrast-tone")).toBe("neutral");
 		expect(container.querySelector('[data-contrast-pane="right"]')?.getAttribute("data-contrast-tone")).toBe("accent");
-		expect(container.querySelector('[data-contrast-tone="accent"]')?.className).toContain("ring-1");
-		expect(container.querySelector('[data-contrast-tone="neutral"]')?.className).not.toContain("ring-1");
+		expect(container.querySelector('[data-contrast-tone="accent"]')?.className).toContain("bg-primary/10");
+		expect(container.querySelector('[data-contrast-tone="neutral"]')?.className).not.toContain("bg-primary/10");
 	});
 
 	it("renders feature, step and callout host blocks with their copy", () => {

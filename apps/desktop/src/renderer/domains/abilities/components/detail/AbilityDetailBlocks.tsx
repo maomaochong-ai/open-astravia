@@ -1,24 +1,24 @@
 import type { AbilityDetailBlock, AbilityType } from "@shared/lib/api";
 import { Button, cn } from "@astravia-org/ui";
 import { FeatureInspector, ImageLightbox, StepWalkthrough } from "./ability-detail-interactive";
-import { DETAIL_RULE, DetailChapterTitle } from "./ability-detail-surface";
+import { DETAIL_FILL, DetailChapterTitle } from "./ability-detail-surface";
 import { AbilityMarkdownBody } from "./AbilityMarkdownBody";
 import { AbilityShowcaseList } from "./AbilityShowcaseList";
 import { AbilityDetailComparison, AbilityDetailGallery, AbilityDetailHero, AbilityDetailStats } from "./AbilityRichDetailBlocks";
 
 const CALLOUT_TONE = {
 	info: {
-		frame: "border-primary/40",
+		frame: "bg-foreground/[0.04]",
 		iconWrap: "text-primary",
 		icon: "icon-[solar--info-circle-linear]",
 	},
 	success: {
-		frame: "border-emerald-500/40",
+		frame: "bg-emerald-500/10",
 		iconWrap: "text-emerald-400",
 		icon: "icon-[solar--check-circle-linear]",
 	},
 	warning: {
-		frame: "border-amber-500/40",
+		frame: "bg-amber-500/10",
 		iconWrap: "text-amber-400",
 		icon: "icon-[solar--danger-triangle-linear]",
 	},
@@ -58,7 +58,7 @@ function AbilityDetailBlockView({
 	if (block.type === "callout") {
 		const tone = CALLOUT_TONE[block.tone];
 		return (
-			<aside className={cn("flex gap-3 border-l px-0 py-1 pl-3", tone.frame)}>
+			<aside className={cn("flex gap-3 rounded-xl px-4 py-3.5", tone.frame)}>
 				<span className={cn("mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center", tone.iconWrap)}>
 					<span className={cn("h-4 w-4", tone.icon)} aria-hidden />
 				</span>
@@ -80,15 +80,12 @@ function AbilityDetailBlockView({
 		return (
 			<section className="flex flex-col gap-3">
 				<DetailChapterTitle>{block.title}</DetailChapterTitle>
-				<div className="flex flex-col overflow-hidden rounded-xl bg-foreground/[0.05]">
-					{block.items.map((item, index) => (
+				<div className={cn("flex flex-col p-1", DETAIL_FILL)}>
+					{block.items.map((item) => (
 						<Button
 							key={`${item.label}-${item.href}`}
 							variant="ghost"
-							className={cn(
-								"h-auto w-full justify-between rounded-none border-0 px-4 py-3 text-[13px] font-medium",
-								index > 0 && DETAIL_RULE,
-							)}
+							className="h-auto w-full justify-between px-3 py-2.5 text-[13px] font-medium text-foreground"
 							onClick={() => void window.astravia.shell.openExternal(item.href)}
 						>
 							{item.label}
@@ -115,7 +112,7 @@ export function AbilityDetailBlocks({
 }): JSX.Element | null {
 	if (blocks.length === 0) return null;
 	return (
-		<div className="flex flex-col gap-8">
+		<div className="flex flex-col gap-10">
 			{blocks.map((block, index) => (
 				<AbilityDetailBlockView
 					key={`${block.type}-${index}`}

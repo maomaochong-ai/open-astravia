@@ -93,6 +93,12 @@ function clampTimeout(value: number | undefined, fallback = DEFAULT_RUN_TIMEOUT_
 	return Math.min(Math.floor(value), MAX_RUN_TIMEOUT_MS);
 }
 
+/** 从 `--version` 一类输出里取第一个版本号；没有就不报，不拿整段输出充数。 */
+function detectedVersion(probe: PluginCommandRunResult): { version?: string } {
+	const version = /\d+(?:\.\d+)+(?:-[0-9A-Za-z.]+)?/.exec(`${probe.stdout}\n${probe.stderr}`)?.[0];
+	return version ? { version } : {};
+}
+
 function killTree(child: ChildProcess, signal: NodeJS.Signals = "SIGTERM"): void {
 	if (child.pid === undefined || child.exitCode !== null || child.signalCode !== null) return;
 	if (process.platform === "win32") {
@@ -162,13 +168,22 @@ export class PluginCliProviderService {
 		return arePluginCliProvidersReady(pluginId, plugin.cliProviders);
 	}
 
-	async retry(pluginId: string, providerId: string): Promise<void> {
+	retry(pluginId: string, providerId: string): Promise<void> {
+		return this.restart(pluginId, providerId, false);
+	}
+
+	/** 用户点了安装：可选 CLI 只在这里才会真正安装。 */
+	install(pluginId: string, providerId: string): Promise<void> {
+		return this.restart(pluginId, providerId, true);
+	}
+
+	private async restart(pluginId: string, providerId: string, install: boolean): Promise<void> {
 		this.requireProvider(pluginId, providerId);
 		const key = providerKey(pluginId, providerId);
 		this.stopInstall(key);
 		this.bumpGeneration(key);
 		this.ensureOperations.delete(key);
-		await this.ensure(pluginId, providerId);
+		await this.ensure(pluginId, providerId, install);
 	}
 
 	disablePlugin(pluginId: string): void {
@@ -286,13 +301,13 @@ export class PluginCliProviderService {
 		for (const record of this.spawns.values()) killTree(record.child, "SIGKILL");
 	}
 
-	private ensure(pluginId: string, providerId: string): Promise<void> {
+	private ensure(pluginId: string, providerId: string, install = false): Promise<void> {
 		const key = providerKey(pluginId, providerId);
 		const current = this.ensureOperations.get(key);
 		if (current) return current;
 		const generation = this.providerGenerations.get(key) ?? 0;
 		let operation: Promise<void>;
-		operation = this.performEnsure(pluginId, providerId, generation)
+		operation = this.performEnsure(pluginId, providerId, generation, install)
 			.catch((error: unknown) => {
 				if (!this.isCurrentGeneration(key, generation)) return;
 				const previous = this.statuses.get(key);
@@ -313,7 +328,12 @@ export class PluginCliProviderService {
 		return operation;
 	}
 
-	private async performEnsure(pluginId: string, providerId: string, generation: number): Promise<void> {
+	private async performEnsure(
+		pluginId: string,
+		providerId: string,
+		generation: number,
+		installRequested: boolean,
+	): Promise<void> {
 		const key = providerKey(pluginId, providerId);
 		const { plugin, provider } = this.requireProvider(pluginId, providerId);
 		if (!plugin.enabled) {
@@ -333,6 +353,7 @@ export class PluginCliProviderService {
 				this.setStatus(pluginId, {
 					providerId,
 					phase: "ready",
+					...detectedVersion(probe),
 					recentOutput: appendOutput(probe.stdout, probe.stderr).trim(),
 				});
 				this.dependencies.refreshRuntime();
@@ -342,6 +363,10 @@ export class PluginCliProviderService {
 			// Missing or broken executable proceeds to the declared installer.
 		}
 		if (!this.isCurrentGeneration(key, generation)) return;
+		if (provider.optional && !installRequested) {
+			this.setStatus(pluginId, { providerId, phase: "missing", recentOutput: "" });
+			return;
+		}
 
 		this.setStatus(pluginId, { providerId, phase: "installing", recentOutput: "" });
 		let install: PluginCommandRunResult;
@@ -375,6 +400,7 @@ export class PluginCliProviderService {
 		this.setStatus(pluginId, {
 			providerId,
 			phase: "ready",
+			...detectedVersion(verified),
 			recentOutput: appendOutput(output, verified.stdout).trim(),
 		});
 		this.dependencies.refreshRuntime();

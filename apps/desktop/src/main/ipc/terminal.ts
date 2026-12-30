@@ -41,6 +41,11 @@ export function disposeAllTerminals(): void {
 	service?.disposeAll();
 }
 
+/** 是否还有活动终端（隐藏窗口回收 renderer 前保留它们，避免 PTY 被一起回收）。 */
+export function hasActiveTerminals(): boolean {
+	return (service?.size ?? 0) > 0;
+}
+
 /** 仅供测试注入 fake service。 */
 export function setTerminalServiceForTests(next: TerminalService | undefined): void {
 	service = next;

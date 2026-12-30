@@ -267,6 +267,72 @@ it("切回仍在执行的会话时保留尚未进入历史快照的乐观用户�
 	await sendPromise;
 });
 
+it("普通发送后立即进入忙碌态，整轮结束才退出", { timeout: 30_000 }, async () => {
+	const { activeSessionAtom, chatMessagesAtom, inputValueAtom, isConversationBusyAtom, isStreamingAtom } =
+		await import("@shared/store/atoms");
+	const { useSessionManager } = await import("./useSessionManager");
+	const store = getDefaultStore();
+	store.set(activeSessionAtom, { cwd, runtimeId: "runtime-first", sessionPath: firstSessionPath });
+	store.set(chatMessagesAtom, []);
+	store.set(inputValueAtom, "halo");
+	const sessionApi = {
+		autoTitle: vi.fn(),
+		create: vi.fn(),
+		getFullHistory: vi.fn(async () => []),
+		getQueueState: vi.fn(async () => ({ paused: false, entries: [] })),
+		getSessionPath: vi.fn(async () => firstSessionPath),
+		getState: vi.fn(async () => ({
+			activeToolNames: [],
+			contextPercent: null,
+			contextWindow: 128_000,
+			executionMode: "full-access" as const,
+			isStreaming: false,
+			messageCount: 0,
+			model: null,
+			scenario: "project" as const,
+		})),
+		openViewer: vi.fn(async () => ({ history: [] })),
+		prompt: mocks.prompt,
+		subscribe: vi.fn(async () => vi.fn()),
+		updateSettings: vi.fn(async () => undefined),
+	};
+	Object.defineProperty(window, "astravia", {
+		configurable: true,
+		value: {
+			batchTasks: { resumeTaskWithText: vi.fn() },
+			config: { get: vi.fn() },
+			dialog: { persistImages: vi.fn() },
+			session: withSessionAttach(sessionApi),
+		},
+	});
+
+	function Probe() {
+		manager = useSessionManager();
+		return null;
+	}
+
+	await act(async () => {
+		root = createRoot(container as HTMLDivElement);
+		root.render(createElement(Probe));
+	});
+
+	let sendPromise: Promise<unknown> | undefined;
+	await act(async () => {
+		sendPromise = manager?.sendMessage();
+		await Promise.resolve();
+	});
+
+	// prompt IPC 尚未返回（admission 或整轮仍在进行），界面已经显示正在回复与停止按钮。
+	expect(store.get(isStreamingAtom)).toBe(true);
+	expect(store.get(isConversationBusyAtom)).toBe(true);
+
+	pendingPrompt?.resolve(undefined);
+	await act(async () => {
+		await sendPromise;
+	});
+	expect(store.get(isStreamingAtom)).toBe(false);
+});
+
 it("新会话先导航并完成一帧绘制，再创建 runtime，同时保留暂存消息", { timeout: 10_000 }, async () => {
 	const { activeSessionAtom, chatMessagesAtom, pendingSessionCreationAtom } = await import("@shared/store/atoms");
 	const { useSessionManager } = await import("./useSessionManager");

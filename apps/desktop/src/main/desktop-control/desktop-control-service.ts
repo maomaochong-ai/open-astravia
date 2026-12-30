@@ -6,6 +6,8 @@ import type {
 	DesktopElementSnapshotInput,
 	DesktopLaunchAppInput,
 	DesktopLaunchAppResult,
+	DesktopOverlayAnnotation,
+	DesktopOverlayInput,
 	DesktopPermissionKind,
 	DesktopPermissionRequestInput,
 	DesktopPermissionRequestResult,
@@ -14,7 +16,21 @@ import type {
 	DesktopScreenSnapshotInput,
 	DesktopTarget,
 } from "@astravia-org/capability-sdk";
-import { type DesktopControlEngine, DesktopControlError, type DesktopControlLogger } from "./contracts.js";
+import {
+	type DesktopControlEngine,
+	DesktopControlError,
+	type DesktopControlLogger,
+	type DesktopWindowBounds,
+} from "./contracts.js";
+
+export type GuideOverlayPresentation = {
+	/** 目标窗口边界（原生坐标）；null 表示清除浮层。 */
+	bounds: DesktopWindowBounds | null;
+	annotations: readonly DesktopOverlayAnnotation[];
+	answer?: string;
+};
+
+export type GuideOverlayPresenter = (content: GuideOverlayPresentation) => void | Promise<void>;
 
 /**
  * 桌面操控服务：拥有 revision 单调递增、动作后复核、过期 revision 拒绝
@@ -27,6 +43,7 @@ export class DesktopControlService {
 	constructor(
 		private readonly engine: DesktopControlEngine,
 		private readonly logger: DesktopControlLogger,
+		private readonly presentGuideOverlay?: GuideOverlayPresenter,
 	) {}
 
 	private currentRevision(target: DesktopTarget): number {
@@ -93,6 +110,33 @@ export class DesktopControlService {
 
 	async launchApp(input: DesktopLaunchAppInput, signal?: AbortSignal): Promise<DesktopLaunchAppResult> {
 		return this.engine.launchApp(input, signal);
+	}
+
+	/** 在最前应用窗口上显示/清除引导与预演浮层；不改 revision，也不触发引擎动作。 */
+	async overlay(input: DesktopOverlayInput, signal?: AbortSignal): Promise<void> {
+		if (input.target !== "frontmost") {
+			throw new DesktopControlError("invalid_request", "引导浮层仅用于 frontmost 目标");
+		}
+		const hasContent = input.annotations.length > 0 || Boolean(input.answer?.trim());
+		if (!hasContent) {
+			await this.presentGuideOverlay?.({ bounds: null, annotations: [] });
+			return;
+		}
+		if (signal?.aborted) {
+			throw new DesktopControlError("engine_failed", "请求已取消");
+		}
+		let bounds: DesktopWindowBounds | null = null;
+		try {
+			bounds = (await this.engine.frontmostWindowBounds?.(signal)) ?? null;
+		} catch {
+			bounds = null;
+		}
+		if (!bounds) return;
+		await this.presentGuideOverlay?.({
+			bounds,
+			annotations: input.annotations,
+			...(input.answer ? { answer: input.answer } : {}),
+		});
 	}
 
 	async permissionStatus(signal?: AbortSignal): Promise<DesktopPermissionStatus> {

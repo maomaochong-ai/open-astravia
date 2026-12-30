@@ -17,7 +17,7 @@ const overlay = vi.hoisted(() => ({
 vi.mock("../appshot/appshot-service.js", () => appshot);
 vi.mock("./cursor-overlay.js", () => overlay);
 
-const { NativeDesktopControlEngine } = await import("./native-desktop-control-engine.js");
+const { NativeDesktopControlEngine, appLaunchCandidates } = await import("./native-desktop-control-engine.js");
 
 const originalPlatform = process.platform;
 
@@ -44,6 +44,7 @@ describe("NativeDesktopControlEngine", () => {
 			{ n: 0, role: "AXButton", name: "Send", x: 100, y: 200, w: 80, h: 32, disabled: false },
 			{ n: 1, role: "AXTextField", value: "hello", x: 10, y: 20, w: 300, h: 40 },
 		]);
+		await expect(engine.frontmostWindowBounds()).resolves.toEqual({ x: 0, y: 0, w: 1000, h: 800 });
 	});
 
 	it("surfaces helper failures as engine_failed", async () => {
@@ -64,7 +65,7 @@ describe("NativeDesktopControlEngine", () => {
 		const engine = new NativeDesktopControlEngine();
 		const action = { type: "click", element: 0 } as const;
 		await expect(engine.act({ target: "frontmost", action })).resolves.toBeUndefined();
-		expect(appshot.performFrontmostAction).toHaveBeenCalledWith(action);
+		expect(appshot.performFrontmostAction).toHaveBeenCalledWith(action, undefined);
 		expect(overlay.showCursorOverlay).toHaveBeenCalledOnce();
 		expect(overlay.scheduleCursorOverlayHide).toHaveBeenCalledOnce();
 
@@ -73,6 +74,12 @@ describe("NativeDesktopControlEngine", () => {
 			code: "engine_failed",
 			message: "no target",
 		});
+	});
+
+	it("resolves macOS application aliases before launching", () => {
+		expect(appLaunchCandidates("飞书")).toEqual(["Feishu", "Lark"]);
+		expect(appLaunchCandidates(" Chrome ")).toEqual(["Google Chrome"]);
+		expect(appLaunchCandidates("UnknownApp")).toEqual(["UnknownApp"]);
 	});
 
 	it("reads helper permissions for status", async () => {

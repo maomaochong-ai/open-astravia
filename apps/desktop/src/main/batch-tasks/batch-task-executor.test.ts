@@ -12,11 +12,13 @@ const mocks = vi.hoisted(() => ({
 	saveTaskState: vi.fn(async (_projectId: string, _taskId: string, _state: BatchTaskState) => {}),
 	verifyArtifacts: vi.fn(async () => ({ ok: true as const, matchedFiles: [] })),
 	monitorRuntimeSession: vi.fn(),
+	stopMonitoringRuntimeSession: vi.fn(),
 	recordBatchRunStarted: vi.fn(),
 }));
 
 vi.mock("../app-monitor/app-monitor-service.js", () => ({
 	monitorRuntimeSession: mocks.monitorRuntimeSession,
+	stopMonitoringRuntimeSession: mocks.stopMonitoringRuntimeSession,
 	recordBatchRunStarted: mocks.recordBatchRunStarted,
 }));
 vi.mock("../execution-mode.js", () => ({
@@ -80,7 +82,7 @@ describe("batch RuntimeHost consumer", () => {
 		}
 	});
 
-	it("creates and finalizes one batch session without disposing the shared RuntimeHost session", async () => {
+	it("creates, finalizes and then releases one batch session", async () => {
 		const projectDir = await temporaryDirectory("desktop-batch-project-");
 		const taskDir = await temporaryDirectory("desktop-batch-task-");
 		const project = batchProject(projectDir);
@@ -94,10 +96,14 @@ describe("batch RuntimeHost consumer", () => {
 					finishRename = resolve;
 				}),
 		);
-		const disposeSession = vi.fn();
+		const disposed: string[] = [];
+		const disposeSession = async (sessionId: string) => {
+			disposed.push(sessionId);
+		};
 		const prompt = vi.fn(async () => {});
 		const runtime = {
 			createSession,
+			getState: () => ({ isStreaming: false }),
 			getSessionPath: () => join(projectDir, ".astravia", "sessions", "batch.jsonl"),
 			getMessages: () => [assistantMessage("batch completed")],
 			prompt,
@@ -139,12 +145,65 @@ describe("batch RuntimeHost consumer", () => {
 		expect(renameSessionById).toHaveBeenCalledWith("batch-session", `${project.name}: ${task.name}`);
 		expect(mocks.saveTaskState.mock.calls.map(([, , state]) => state.status)).toEqual(["running", "completed"]);
 		await vi.waitFor(() => expect(getExecutingTaskIds()).not.toContain(task.id));
-		expect(disposeSession).not.toHaveBeenCalled();
+		await vi.waitFor(() => expect(disposed).toEqual(["batch-session"]));
 	});
 
-	it("preserves the existing in-process paused-session resume behavior", async () => {
+	it("recreates a released paused session from its session path on resume", async () => {
 		const projectDir = await temporaryDirectory("desktop-batch-resume-project-");
 		const taskDir = await temporaryDirectory("desktop-batch-resume-task-");
+		const project = batchProject(projectDir);
+		const task = { ...batchTask(taskDir), status: "paused" as const, sessionId: "paused-session" };
+		project.tasks.push(task);
+		const pausedPath = join(projectDir, ".astravia", "sessions", "paused.jsonl");
+		mocks.getTaskState.mockResolvedValue({
+			taskId: task.id,
+			status: "paused",
+			sessionId: "paused-session",
+			sessionPath: pausedPath,
+			executionMode: "full-access",
+			lastModified: 1,
+		});
+		const createSession = vi.fn(async () => ({ sessionId: "restored-session" }));
+		const disposed: string[] = [];
+		const disposeSession = async (sessionId: string) => {
+			disposed.push(sessionId);
+		};
+		const prompt = vi.fn(async () => {});
+		const runtime = {
+			createSession,
+			getState: (id: string) => {
+				if (id === "restored-session") return { isStreaming: false };
+				throw new Error("SESSION_NOT_FOUND");
+			},
+			getSessionPath: () => pausedPath,
+			getMessages: () => [assistantMessage("resume completed")],
+			prompt,
+			renameSessionById: vi.fn(),
+			disposeSession,
+		} as unknown as RuntimeHost;
+		const completed = waitForBatchEvent((event) => event.type === "task.completed" && event.taskId === task.id);
+
+		enqueueResumeTask(project, task, runtime, "Continue the paused task");
+		await completed;
+
+		expect(createSession).toHaveBeenCalledWith(
+			expect.objectContaining({
+				cwd: task.cwd,
+				sessionDir: join(project.id, ".astravia", "sessions"),
+				sessionPath: pausedPath,
+				executionMode: "full-access",
+			}),
+		);
+		expect(prompt).toHaveBeenCalledWith("restored-session", {
+			text: "Continue the paused task",
+			modelKey: "test/provider-model",
+		});
+		await vi.waitFor(() => expect(disposed).toEqual(["restored-session"]));
+	});
+
+	it("reuses a resident paused session without recreating it", async () => {
+		const projectDir = await temporaryDirectory("desktop-batch-resident-project-");
+		const taskDir = await temporaryDirectory("desktop-batch-resident-task-");
 		const project = batchProject(projectDir);
 		const task = { ...batchTask(taskDir), status: "paused" as const, sessionId: "paused-session" };
 		project.tasks.push(task);
@@ -157,23 +216,29 @@ describe("batch RuntimeHost consumer", () => {
 			lastModified: 1,
 		});
 		const createSession = vi.fn();
+		const disposed: string[] = [];
+		const disposeSession = async (sessionId: string) => {
+			disposed.push(sessionId);
+		};
 		const prompt = vi.fn(async () => {});
 		const runtime = {
 			createSession,
+			getState: () => ({ isStreaming: false }),
 			getMessages: () => [assistantMessage("resume completed")],
 			prompt,
 			renameSessionById: vi.fn(),
+			disposeSession,
 		} as unknown as RuntimeHost;
 		const completed = waitForBatchEvent((event) => event.type === "task.completed" && event.taskId === task.id);
 
 		enqueueResumeTask(project, task, runtime, "Continue the paused task");
 		await completed;
 
-		expect(createSession).not.toHaveBeenCalled();
 		expect(prompt).toHaveBeenCalledWith("paused-session", {
 			text: "Continue the paused task",
 			modelKey: "test/provider-model",
 		});
+		await vi.waitFor(() => expect(disposed).toEqual(["paused-session"]));
 	});
 
 	it("passes every selected skill through promptRefs so one task can combine several", async () => {
@@ -189,10 +254,12 @@ describe("batch RuntimeHost consumer", () => {
 		const prompt = vi.fn(async () => {});
 		const runtime = {
 			createSession: vi.fn(async () => ({ sessionId: "batch-multi-session" })),
+			getState: () => ({ isStreaming: false }),
 			getSessionPath: () => join(projectDir, ".astravia", "sessions", "multi.jsonl"),
 			getMessages: () => [assistantMessage("multi completed")],
 			prompt,
 			renameSessionById: vi.fn(),
+			disposeSession: vi.fn(async () => {}),
 		} as unknown as RuntimeHost;
 		const completed = waitForBatchEvent((event) => event.type === "task.completed" && event.taskId === task.id);
 
@@ -231,10 +298,12 @@ describe("batch RuntimeHost consumer", () => {
 		const runtime = {
 			abort,
 			createSession,
+			getState: () => ({ isStreaming: false }),
 			getMessages: () => [assistantMessage("aborted")],
 			getSessionPath: () => join(projectDir, ".astravia", "sessions", "batch.jsonl"),
 			prompt,
 			renameSessionById: vi.fn(),
+			disposeSession: vi.fn(async () => {}),
 		} as unknown as RuntimeHost;
 
 		enqueueRunTask(project, firstTask, runtime);

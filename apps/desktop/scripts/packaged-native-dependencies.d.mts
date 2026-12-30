@@ -14,3 +14,7 @@ export function resolvePackagedNativeDependencies(
 ): PackagedNativeDependencies;
 
 export function resolveMainBundleExternals(options?: PackagedNativeDependencyOptions): string[];
+
+export function resolveKoffiNativeTriplets(platformTags: string[]): string[];
+
+export function pruneKoffiNativeBuilds(packageDir: string, platformTags: string[]): void;

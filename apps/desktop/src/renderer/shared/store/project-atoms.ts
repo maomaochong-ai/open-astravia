@@ -429,7 +429,7 @@ export const sessionContextMenuAtom = atom<{
 	session: SessionContextMenuSession;
 	/** Read-only sources still allow pin/folder actions, but hide rename/delete. */
 	allowMutations: boolean;
-	/** 仅侧边栏下方的普通会话可打标签；项目内会话没有承载标签筛选的入口。 */
+	/** Claw 会话不能打标签；其余会话（含项目内会话）都可打标签。 */
 	canTag: boolean;
 	/** 项目内会话跟着项目走，不能单独换空间；只有不归属任何项目的会话可以。 */
 	independent: boolean;

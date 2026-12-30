@@ -61,6 +61,7 @@ export function SettingsPage(): JSX.Element {
 			key={`${embedded.pluginId}:${embedded.viewId}`}
 			pluginId={embedded.pluginId}
 			viewId={embedded.viewId}
+			params={model.embeddedViewParams}
 			onMissing={model.onCloseEmbeddedView}
 		/>
 	) : (

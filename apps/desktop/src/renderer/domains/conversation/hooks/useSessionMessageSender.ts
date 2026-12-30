@@ -727,6 +727,9 @@ export function useSessionMessageSender({ bumpSuggestionToken }: SessionMessageS
 					getDefaultStore().set(pendingSessionSendAtom, null);
 					dispatchConversationFeed({ type: "turn.pending", startedAt: Date.now() });
 					setActiveSessionStreaming(true);
+				} else {
+					// prompt IPC 直到整轮结束才返回；admission 期间先点亮忙碌态，界面才会显示正在回复与停止按钮。
+					setActiveSessionStreaming(true);
 				}
 				perfSendMark("await-plugin-host", interactionId);
 				// 只等首次激活：热重载期间旧工具注册仍有效（last-known-good），
@@ -789,6 +792,8 @@ export function useSessionMessageSender({ bumpSuggestionToken }: SessionMessageS
 					sendResult = { status: "failed", error: { message } };
 				} else {
 					sendResult = { status: "sent" };
+					// 整轮已正常收尾；即使事件流未送达，也不能把界面留在忙碌态。
+					setActiveSessionStreaming(false);
 				}
 			} catch (err) {
 				if (hiddenOptimisticMessageId) {

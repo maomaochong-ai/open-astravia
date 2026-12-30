@@ -2,11 +2,11 @@ import { notifyTeamSessionsChanged } from "@shared/agent-teams/team-session-even
 import type { DefaultConversationFilter } from "@shared/store/atoms";
 import {
 	automationSessionLinksAtom,
+	busySessionPathsAtom,
 	conversationFilterTagId,
 	conversationTagsAtom,
 	pinnedSessionPathsAtom,
 	renamingSessionPathAtom,
-	runningSessionPathsAtom,
 	scheduledSessionPathsAtom,
 	sessionContextMenuAtom,
 	sessionDisplayLabel,
@@ -16,13 +16,14 @@ import { sidebarSessionSortAtom } from "@shared/store/sidebar-session-view-atoms
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { type ConversationTagsSnapshot, conversationTagIds } from "../../../../shared/conversation-tags";
+import { conversationTagIds } from "../../../../shared/conversation-tags";
 import {
 	type AutomationGroupRowFields,
 	automationGroupContaining,
 	collapseAutomationSessions,
 	expandAutomationGroupRows,
 } from "../services/automation-session-groups";
+import { sessionTagColors } from "../services/session-tag-colors";
 import {
 	isSidebarConversationActive,
 	type SidebarConversationInfo,
@@ -34,23 +35,6 @@ import { buildSidebarSessionOrdering } from "../services/sidebar-session-order";
 import { reuseUnchangedSessionViews } from "./stableSessionViews";
 
 const DEFAULT_VISIBLE_DEFAULT_SESSIONS = 5;
-
-/**
- * 未按标签筛选时，行首图标换成标签色点——这是「哪些会话打过标」的唯一线索。
- * 标签档下所有行都属于同一个标签，再画一遍色点只是噪音，故返回 undefined。
- */
-function sessionTagColors(
-	tags: ConversationTagsSnapshot,
-	colorByTagId: ReadonlyMap<string, string>,
-	sessionPath: string,
-): readonly string[] | undefined {
-	const colors: string[] = [];
-	for (const id of conversationTagIds(tags, sessionPath)) {
-		const color = colorByTagId.get(id);
-		if (color) colors.push(color);
-	}
-	return colors.length > 0 ? colors : undefined;
-}
 
 export interface DefaultSessionListItemView extends AutomationGroupRowFields {
 	key: string;
@@ -100,7 +84,7 @@ export function useDefaultSessionListModel({
 	const setContextMenu = useSetAtom(sessionContextMenuAtom);
 	const viewCacheRef = useRef(new Map<string, DefaultSessionListItemView>());
 	const [renamingSessionPath, setRenamingSessionPath] = useAtom(renamingSessionPathAtom);
-	const runningSessionPaths = useAtomValue(runningSessionPathsAtom);
+	const runningSessionPaths = useAtomValue(busySessionPathsAtom);
 	const pinnedSessionPaths = useAtomValue(pinnedSessionPathsAtom);
 	const scheduledSessionPaths = useAtomValue(scheduledSessionPathsAtom);
 	const waitingSessionPaths = useAtomValue(waitingSessionPathsAtom);

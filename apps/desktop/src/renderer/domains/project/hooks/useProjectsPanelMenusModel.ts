@@ -2,11 +2,11 @@ import { isFullyApplied } from "@domains/conversation/components/worktree-cleanu
 import type { Project, SessionContextMenuSession } from "@shared/store/atoms";
 import {
 	automationSessionLinksAtom,
+	busySessionPathsAtom,
 	confirmDialogAtom,
 	conversationFilterSource,
 	manageSessionsProjectAtom,
 	projectContextMenuAtom,
-	runningSessionPathsAtom,
 	sessionContextMenuAtom,
 	sessionDisplayLabel,
 } from "@shared/store/atoms";
@@ -21,7 +21,7 @@ import { deletableWorktree, discardSnapshotIfUnused } from "../services/worktree
 export function useProjectsPanelMenusModel(model: ProjectsPanelModel) {
 	const [contextMenu, setContextMenu] = useAtom(sessionContextMenuAtom);
 	const [projectMenu, setProjectMenu] = useAtom(projectContextMenuAtom);
-	const runningSessionPaths = useAtomValue(runningSessionPathsAtom);
+	const runningSessionPaths = useAtomValue(busySessionPathsAtom);
 	const setConfirm = useSetAtom(confirmDialogAtom);
 	const setManageSessionsProject = useSetAtom(manageSessionsProjectAtom);
 	const automationLinks = useAtomValue(automationSessionLinksAtom);

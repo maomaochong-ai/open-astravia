@@ -28,8 +28,8 @@ export function getUiZoomFactor(): number {
 }
 
 /**
- * 把当前比例套到主窗口。Chromium 的缩放跟 origin 走，页面重新加载后可能回到它自己记的值，
- * 所以窗口创建与每次 did-finish-load 都要重新套一次。
+ * 把当前比例套到主窗口。Chromium 的缩放按 URL 记，页面重新加载后可能回到它自己记的值，
+ * 所以窗口创建与每次 did-finish-load 都要重新套一次；换路由后不丢由渲染进程的 useUiZoomEnforcer 保证。
  */
 export function applyUiZoomToWebContents(webContents: WebContents): void {
 	if (webContents.isDestroyed()) return;

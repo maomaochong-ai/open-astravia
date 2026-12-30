@@ -2,6 +2,7 @@ import { useBatchTasks } from "@domains/batch-tasks/hooks/useBatchTasks";
 import { notifyTeamSessionsChanged } from "@shared/agent-teams/team-session-events";
 import { decodeNewSessionCwd, newSessionTarget } from "@shared/app-shell/new-session-route";
 import { i18n } from "@shared/i18n";
+import { listBusySessionPaths } from "@shared/lib/session-busy-paths";
 import { pathBasename } from "@shared/lib/utils";
 import type { SessionInfo } from "@shared/store/atoms";
 import {
@@ -457,7 +458,7 @@ export function useProjectsPanelModel({
 					const current = store.get(spacesAtom);
 					const paths = sessionsInSelectedSpace(allSessions, current);
 					// 运行中的会话正在往自己的历史里追加，先删文件只会让 runtime 继续往已删除的路径写。
-					const running = new Set(await window.astravia.session.listRunning());
+					const running = new Set(await listBusySessionPaths());
 					if (paths.some((session) => running.has(session.path))) return;
 					if (current.selected === MAIN_SPACE && Object.keys(current.conversations).length === 0) {
 						await window.astravia.session.clearDefaultConversation("conversation");

@@ -129,6 +129,9 @@ export function registerPluginExecutionIpc(): () => void {
 	ipcMain.handle(PLUGIN_EXECUTION_CHANNELS.CLI_PROVIDER_RETRY, (_event, pluginId: unknown, providerId: unknown) =>
 		pluginCliProviderService.retry(asPluginId(pluginId), asPluginId(providerId)),
 	);
+	ipcMain.handle(PLUGIN_EXECUTION_CHANNELS.CLI_PROVIDER_INSTALL, (_event, pluginId: unknown, providerId: unknown) =>
+		pluginCliProviderService.install(asPluginId(pluginId), asPluginId(providerId)),
+	);
 	ipcMain.handle(
 		PLUGIN_EXECUTION_CHANNELS.CLI_PROVIDER_RUN,
 		(_event, pluginId: unknown, providerId: unknown, args: unknown, options: unknown) =>

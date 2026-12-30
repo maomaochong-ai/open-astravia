@@ -1,4 +1,4 @@
-import { stat } from "node:fs/promises";
+import { lstat, stat } from "node:fs/promises";
 import { parseProjectLocation } from "@astravia/ssh-transport";
 import { readDesktopConfig, updateDesktopConfig } from "../config/desktop-config-store.js";
 import { allowProjectRoot, createFilesystemDirectory } from "../filesystem/filesystem-service.js";
@@ -23,6 +23,15 @@ export function getDesktopProjectService(): ProjectService {
 	desktopProjectService ??= new ProjectService({
 		allowProjectRoot,
 		createDirectory: createFilesystemDirectory,
+		pathExists: async (path) => {
+			try {
+				await lstat(path);
+				return true;
+			} catch (error) {
+				if ((error as NodeJS.ErrnoException).code === "ENOENT") return false;
+				throw error;
+			}
+		},
 		readConfig: readDesktopConfig,
 		updateConfig: updateDesktopConfig,
 		broadcastChanged: broadcastProjectsChanged,

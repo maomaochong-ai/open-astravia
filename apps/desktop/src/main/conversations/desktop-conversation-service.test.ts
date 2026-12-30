@@ -44,6 +44,13 @@ vi.mock("../plugins/plugin-catalog.js", () => ({
 	},
 }));
 
+vi.mock("../agent-swarm/swarm-session-service-instance.js", () => ({
+	swarmSessionService: {
+		findByCoordinator: () => undefined,
+		toolRegistrations: () => [{}],
+	},
+}));
+
 vi.mock("../runtime.js", () => ({
 	getSharedRuntime: () => {
 		throw new Error("Unexpected shared runtime access in unit test");

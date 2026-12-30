@@ -120,6 +120,7 @@ function harness(
 				stop: () => {
 					entry.stopped = true;
 				},
+				forgetDevice: () => undefined,
 				handleRequest: async () => ({}),
 			} as unknown as DesktopRemoteMirror;
 		},
@@ -369,6 +370,71 @@ describe("DesktopRemoteAccessManager", () => {
 		} finally {
 			await manager.shutdown();
 			for (const phone of phones) await phone.close();
+		}
+	});
+
+	it("tells a phone what it supports again when the phone knew it before a restart", async () => {
+		const pairingId = "a".repeat(24);
+		const phoneIdentity = generateIdentityKeyPair();
+		const { manager, relayLinks, store } = harness({
+			cloudEnabled: true,
+			devices: [
+				{
+					id: pairingId,
+					name: "iPhone",
+					mobileSecretHash: "h",
+					mobileIdentityKey: toBase64Url(phoneIdentity.publicKey),
+					createdAt: 1,
+				},
+			],
+		});
+		store.putRelaySecret(pairingId, "relay-secret");
+		await manager.restore();
+		const options = relayLinks[0]!.options;
+		const phoneTransport = new FakeTransport();
+		const desktopTransport = new FakeTransport();
+		phoneTransport.connectPeer(desktopTransport);
+		const connection = new RemoteConnection(desktopTransport, {
+			role: "desktop",
+			handshake: "accept",
+			deviceId: "desktop",
+			deviceName: "MacBook",
+			identity: options.identity,
+			capabilities: { chat: true, sessionRead: true },
+			journal: options.journal,
+			expectedPeerIdentityKey: phoneIdentity.publicKey,
+			onHello: () => ({ kind: "approve" }),
+		});
+		// The phone counts from before the restart; this desktop's events start at 1 again.
+		const phone = new RemoteConnection(phoneTransport, {
+			role: "mobile",
+			deviceId: "phone",
+			deviceName: "iPhone",
+			identity: phoneIdentity,
+			capabilities: { chat: true, sessionRead: true },
+			resumeFrom: 40,
+			expectedPeerIdentityKey: options.identity.publicKey,
+		});
+		const events: Array<{ name: string; payload: unknown }> = [];
+		phone.onEvent((event) => {
+			if (event.type === "remote-event") events.push({ name: event.event.name, payload: event.event.payload });
+		});
+		// On a real network the first status is out before the phone's resume gets here.
+		const send = phoneTransport.send.bind(phoneTransport);
+		phoneTransport.send = async (frame) => {
+			if (frame.type === "sealed") await vi.waitFor(() => expect(options.journal!.lastSequence).toBeGreaterThan(0));
+			await send(frame);
+		};
+		try {
+			options.onConnection(connection);
+			await connection.connect();
+			await phone.connect();
+			await vi.waitFor(() => expect(events.map((event) => event.name)).toContain("device.status"));
+			expect(events[0]?.name).toBe("session.resync");
+			expect(events.find((event) => event.name === "device.status")?.payload).toMatchObject({ projectCreate: true });
+		} finally {
+			await manager.shutdown();
+			await phone.close();
 		}
 	});
 

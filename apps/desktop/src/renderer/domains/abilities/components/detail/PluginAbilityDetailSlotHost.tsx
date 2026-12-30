@@ -25,7 +25,7 @@ export function PluginAbilityDetailSlotHost({
 	return (
 		<div className="flex flex-col gap-3 astravia-plugin-host" data-testid="plugin-ability-detail-slots">
 			{needsDetailPermission ? (
-				<div className="flex flex-wrap items-start gap-3 rounded-xl border border-border/50 bg-muted/40 p-4">
+				<div className="flex flex-wrap items-start gap-3 rounded-xl bg-foreground/[0.04] p-4">
 					<span aria-hidden="true" className="icon-[solar--shield-keyhole-linear] mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
 					<div role="status" className="min-w-0 flex-1 basis-56">
 						<p className="text-[13px] font-medium text-foreground">{t("permission.detailUnavailable.title")}</p>

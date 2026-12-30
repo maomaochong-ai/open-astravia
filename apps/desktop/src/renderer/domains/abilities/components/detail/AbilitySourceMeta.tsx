@@ -1,10 +1,12 @@
 import { useNavigate } from "@tanstack/react-router";
+import { cn } from "@astravia-org/ui";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { useAbilityText } from "../../hooks/useAbilityText";
 import { resolveAbilitySourcePresentation } from "../../lib/ability-source-presentation";
 import type { AbilitiesModel, AbilityItem } from "../../types";
 import { AbilityIcon } from "../AbilityIcon";
+import { DETAIL_ICON_TILE } from "./ability-detail-surface";
 
 function sourceName(item: AbilityItem, t: TFunction<"abilities">): string {
 	const source = resolveAbilitySourcePresentation(item.catalogSource);
@@ -18,7 +20,7 @@ export function AbilitySourceMetaRow({ item }: { item: AbilityItem }): JSX.Eleme
 
 	return (
 		<div className="flex items-start gap-3">
-			<dt className="w-20 shrink-0 text-[11px] text-muted-foreground/60">{t("detail.source.title")}</dt>
+			<dt className="w-20 shrink-0 text-muted-foreground">{t("detail.source.title")}</dt>
 			<dd className="min-w-0 flex-1 text-muted-foreground">
 				<span className="block text-foreground/80">{"name" in source ? source.name : t(source.nameKey)}</span>
 				{source.repository ? (
@@ -56,7 +58,7 @@ export function AbilitySourceRelations({
 	if (!hasConflict && sameNameItems.length === 0) return null;
 
 	return (
-		<div className="mt-3 flex flex-col gap-3 border-t border-border/50 pt-3">
+		<div className="mt-6 flex flex-col gap-3">
 			{hasConflict ? (
 				<p className="rounded-lg bg-amber-500/15 px-3 py-2 text-[11px] text-amber-400">
 					{t("detail.source.installConflict")}
@@ -75,7 +77,7 @@ export function AbilitySourceRelations({
 								<li key={candidate.id}>
 									<button
 										type="button"
-										className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-accent/60"
+										className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-foreground/[0.06]"
 										onClick={() =>
 											void navigate({
 												to: "/abilities",
@@ -86,7 +88,7 @@ export function AbilitySourceRelations({
 										<AbilityIcon
 											icon={candidate.icon}
 											type={candidate.type}
-											className="h-8 w-8"
+											className={cn("h-8 w-8 rounded-lg", DETAIL_ICON_TILE)}
 											iconClassName="h-3.5 w-3.5"
 										/>
 										<span className="min-w-0 flex-1">

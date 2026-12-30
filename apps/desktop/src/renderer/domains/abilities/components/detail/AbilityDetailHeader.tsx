@@ -12,6 +12,7 @@ import type { AbilityItem } from "../../types";
 import { AbilityIcon } from "../AbilityIcon";
 import { AbilityOperationStatus } from "../AbilityOperationStatus";
 import { AbilityStatusBadges, AbilityTypeBadge } from "../AbilityBadges";
+import { DETAIL_BUTTON_FILL, DETAIL_ICON_TILE } from "./ability-detail-surface";
 
 const SECONDARY_ICONS: Record<AbilitySecondaryAction, string> = {
 	disable: "icon-[solar--pause-circle-linear]",
@@ -41,14 +42,9 @@ export function AbilityDetailHeader({
 	const hasVersionUpdate = Boolean(item.localVersion && item.localVersion !== item.version);
 
 	return (
-		<div
-			className={cn(
-				"flex flex-col gap-4",
-				item.type === "mcp" && "rounded-xl border border-border/50 bg-card/40 p-4",
-			)}
-		>
+		<div className="flex flex-col gap-4">
 			<div className="flex items-start gap-4">
-				<AbilityIcon icon={item.icon} type={item.type} className="h-14 w-14 rounded-2xl" iconClassName="h-7 w-7" />
+				<AbilityIcon icon={item.icon} type={item.type} className={cn("h-14 w-14 rounded-2xl", DETAIL_ICON_TILE)} iconClassName="h-7 w-7" />
 				<div className="min-w-0 flex-1">
 					<div className="flex flex-wrap items-center gap-2">
 						<h1 className="truncate text-[20px] font-semibold leading-snug tracking-tight text-foreground">
@@ -60,8 +56,8 @@ export function AbilityDetailHeader({
 								"inline-flex shrink-0 items-center rounded-full px-2.5 py-0.5 text-[11px] font-medium",
 								status === "enabled" && "bg-emerald-500/15 text-emerald-400",
 								status === "setup_required" && "bg-amber-500/15 text-amber-400",
-								(status === "available" || status === "disabled") && "bg-muted text-muted-foreground",
-								status === "readonly" && "bg-accent/60 text-muted-foreground/80",
+								(status === "available" || status === "disabled") && "bg-foreground/[0.06] text-muted-foreground",
+								status === "readonly" && "bg-foreground/[0.06] text-muted-foreground",
 							)}
 						>
 							{item.type === "mcp" && item.postInstallSetup && status === "setup_required"
@@ -135,7 +131,7 @@ export function AbilityDetailHeader({
 					{item.tags.map((tag) => (
 						<span
 							key={tag}
-							className="rounded-full bg-primary/10 px-2.5 py-0.5 text-[11px] font-medium text-primary/90"
+							className="rounded-full bg-foreground/[0.06] px-2.5 py-0.5 text-[11px] text-muted-foreground"
 						>
 							{tag}
 						</span>
@@ -148,7 +144,7 @@ export function AbilityDetailHeader({
 					{primary !== "none" ? (
 						<Button
 							variant="primary"
-							className="min-w-40 flex-1"
+							className="min-w-32 px-4"
 							size="lg"
 							disabled={item.busy}
 							onClick={onPrimary}
@@ -177,8 +173,7 @@ export function AbilityDetailHeader({
 								variant="secondary"
 								size="lg"
 								disabled={item.busy}
-								// 没有主 CTA（已启用）时，由停用/配置顶替它撑满这一行
-								className={cn(primary === "none" && "min-w-40 flex-1")}
+								className={cn("px-3", DETAIL_BUTTON_FILL)}
 								onClick={() => onSecondary(kind)}
 							>
 								<span className={cn("h-4 w-4", SECONDARY_ICONS[kind])} />
@@ -189,10 +184,10 @@ export function AbilityDetailHeader({
 					{primaryAside}
 					{secondaries.includes("remove") ? (
 						<Button
-							variant="outline"
+							variant="ghost"
 							size="lg"
 							disabled={item.busy}
-							className="border-destructive/30 text-destructive hover:bg-destructive/10 hover:text-destructive"
+							className="ml-auto px-3 text-destructive hover:bg-destructive/10 hover:text-destructive"
 							onClick={() => onSecondary("remove")}
 						>
 							<span className={cn("h-4 w-4", SECONDARY_ICONS.remove)} />

@@ -1,4 +1,4 @@
-import type { PluginStorageApi } from "@astravia-org/plugin-sdk";
+import type { PluginStorageApi, PluginStorageChangeEvent } from "@astravia-org/plugin-sdk";
 
 export interface PluginStorageBridge {
 	storageList(sessionId: string, prefix?: string): ReturnType<PluginStorageApi["list"]>;
@@ -28,6 +28,8 @@ export interface PluginStorageBridge {
 	storageReadBlob(sessionId: string, id: string): ReturnType<PluginStorageApi["readBlob"]>;
 	storageGetBlobRef(sessionId: string, id: string): ReturnType<PluginStorageApi["getBlobRef"]>;
 	storageDeleteBlob(sessionId: string, id: string): ReturnType<PluginStorageApi["deleteBlob"]>;
+	/** 只通知当前插件自己的变更；返回取消订阅。 */
+	onStorageChanged(listener: (event: PluginStorageChangeEvent) => void): () => void;
 }
 
 /** Pure renderer bridge: permission ownership stays with the caller, while argument forwarding is contract-tested here. */
@@ -57,6 +59,10 @@ export function createPluginStorageApi(
 		readSnapshot: (paths, encoding) => {
 			requireRead();
 			return bridge.storageReadSnapshot(capabilitySessionId, paths, encoding);
+		},
+		onDidChange: (listener) => {
+			requireRead();
+			return { dispose: bridge.onStorageChanged(listener) };
 		},
 		putBlob: (input) => {
 			requireWrite();

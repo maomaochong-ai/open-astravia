@@ -23,11 +23,20 @@ export interface DesktopControlLogger {
  * - `NativeDesktopControlEngine`：frontmost，复用 appshot helper（截屏 + AX 元素）与 CGEvent 动作。
  * 引擎只做「取元素 / 截屏 / 执行动作 / 权限」，revision 与门禁由 DesktopControlService 拥有。
  */
+export interface DesktopWindowBounds {
+	readonly x: number;
+	readonly y: number;
+	readonly w: number;
+	readonly h: number;
+}
+
 export interface DesktopControlEngine {
 	elementSnapshot(input: DesktopElementSnapshotInput, signal?: AbortSignal): Promise<readonly DesktopElement[]>;
 	screenSnapshot(input: DesktopScreenSnapshotInput, signal?: AbortSignal): Promise<string>;
 	act(input: { target: DesktopTarget; action: DesktopAction }, signal?: AbortSignal): Promise<void>;
 	launchApp(input: DesktopLaunchAppInput, signal?: AbortSignal): Promise<DesktopLaunchAppResult>;
+	/** 最近一次 frontmost 元素快照使用的窗口边界（平台原生坐标），用于跨应用引导浮层定位。 */
+	frontmostWindowBounds?(signal?: AbortSignal): Promise<DesktopWindowBounds | null>;
 	permissionStatus(signal?: AbortSignal): Promise<DesktopPermissionStatus>;
 	permissionRequest(
 		input: DesktopPermissionRequestInput,

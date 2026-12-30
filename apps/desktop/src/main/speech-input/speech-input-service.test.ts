@@ -57,6 +57,10 @@ class FakeSpeechHostChild {
 		}
 	}
 
+	exit(code: number): void {
+		for (const listener of this.exitListeners) listener(code);
+	}
+
 	emit(message: SpeechHostEvent): void {
 		for (const listener of this.messageListeners) listener(message);
 	}
@@ -110,5 +114,36 @@ describe("SpeechInputService", () => {
 		expect(events.at(-1)).toMatchObject({ type: "status", status: { phase: "ready" } });
 		service.dispose();
 		expect(child.kill).toHaveBeenCalledOnce();
+	});
+
+	it("keeps a new recording alive when the reclaimed host exits late", async () => {
+		const children: FakeSpeechHostChild[] = [];
+		const events: SpeechInputEvent[] = [];
+		const service = new SpeechInputService({
+			sendEvent: (event) => events.push(event),
+			forkChild: () => {
+				const child = new FakeSpeechHostChild();
+				children.push(child);
+				return child;
+			},
+			modelManager: {
+				supported: true,
+				modelDirectory: "C:/cache/model",
+				getStatus: vi.fn(async () => READY_STATUS),
+			},
+		});
+		const first = await service.start();
+		await service.stop(first.sessionId);
+		service.reclaimIdle();
+
+		const second = await service.start();
+		children[0]?.exit(0);
+		service.pushAudio(second.sessionId, new Float32Array([0.1]));
+		await service.stop(second.sessionId);
+
+		expect(events.some((event) => event.type === "error")).toBe(false);
+		expect(events).toContainEqual({ type: "final", sessionId: second.sessionId, text: "完成" });
+		expect(children[1]?.commands.map((command) => command.type)).toEqual(["initialize", "start", "audio", "stop"]);
+		service.dispose();
 	});
 });

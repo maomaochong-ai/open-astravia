@@ -104,7 +104,8 @@ export async function createDeviceCodePresentation(
 	return { url: `http://127.0.0.1:${port}/`, close: () => closeServer(server) };
 }
 
-function renderBrowserResultPage(success: boolean, message?: string): string {
+/** 授权结束后浏览器里显示的页面；插件连接账号也用它。 */
+export function renderBrowserResultPage(success: boolean, message?: string): string {
 	const title = mainT(success ? "mcpOAuth.authorizationSuccessful" : "mcpOAuth.authorizationFailed");
 	const detail = success
 		? mainT("mcpOAuth.returnToAstravia")

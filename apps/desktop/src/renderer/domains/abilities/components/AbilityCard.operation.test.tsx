@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AbilityCardActions } from "./AbilityCard";
-import type { AbilityItem, SkillAbility } from "../types";
+import type { AbilityItem, PluginAbility, SkillAbility } from "../types";
 import { AbilityCard } from "./AbilityCard";
 
 vi.mock("react-i18next", () => ({
@@ -33,6 +33,7 @@ function cardActions(): AbilityCardActions {
 		configure: vi.fn(),
 		edit: vi.fn(),
 		revokeAuthorization: vi.fn(),
+		sharePlugin: vi.fn(),
 	};
 }
 
@@ -146,5 +147,52 @@ describe("AbilityCard operation feedback", () => {
 
 		view.rerender(<AbilityCard item={{ ...item }} actions={actions} />);
 		expect(iconRenders.count).toBe(firstPaint + 1);
+	});
+});
+
+describe("AbilityCard context menu", () => {
+	function plugin(source: "archive" | "npm" | "system", overrides: Partial<PluginAbility> = {}): PluginAbility {
+		return {
+			...ability({ installed: true, enabled: true }),
+			id: "plugin:demo",
+			type: "plugin",
+			plugin: { id: "demo", source },
+			permissions: [],
+			grantedPermissions: [],
+			commands: [],
+			grantedCommands: [],
+			...overrides,
+		} as unknown as PluginAbility;
+	}
+
+	it("shares a personal plugin from the right-click menu without opening its details", () => {
+		const sharePlugin = vi.fn();
+		const item = plugin("archive");
+		render(<AbilityCard item={item} actions={{ ...actions, sharePlugin }} />);
+
+		fireEvent.contextMenu(screen.getByText("Demo ability"), { clientX: 40, clientY: 60 });
+		fireEvent.click(screen.getByRole("menuitem", { name: "actions.share" }));
+
+		expect(sharePlugin).toHaveBeenCalledWith(item, "Demo ability");
+		expect(screen.queryByRole("menu")).toBeNull();
+	});
+
+	it("offers the other actions but not sharing for built-in plugins and skills", () => {
+		for (const item of [
+			plugin("system", { isBuiltin: true }),
+			ability({ isCustom: true, installed: true, enabled: true }),
+		]) {
+			render(<AbilityCard item={item} actions={actions} />);
+			fireEvent.contextMenu(screen.getByText("Demo ability"));
+			expect(screen.getByRole("menuitem", { name: "actions.viewDetails" })).toBeTruthy();
+			expect(screen.queryByRole("menuitem", { name: "actions.share" })).toBeNull();
+			cleanup();
+		}
+	});
+
+	it("has no menu for abilities that are not installed", () => {
+		render(<AbilityCard item={ability()} actions={actions} />);
+		fireEvent.contextMenu(screen.getByText("Demo ability"));
+		expect(screen.queryByRole("menu")).toBeNull();
 	});
 });

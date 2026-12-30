@@ -15,6 +15,7 @@ export const PLUGIN_CAPABILITY_CHANNELS = {
 	DESKTOP_CONTROL_SCREEN_SNAPSHOT: "astravia:plugins:capabilities:desktop-control:screen-snapshot",
 	DESKTOP_CONTROL_ACT: "astravia:plugins:capabilities:desktop-control:act",
 	DESKTOP_CONTROL_LAUNCH_APP: "astravia:plugins:capabilities:desktop-control:launch-app",
+	DESKTOP_CONTROL_OVERLAY: "astravia:plugins:capabilities:desktop-control:overlay",
 	DESKTOP_CONTROL_PERMISSION_STATUS: "astravia:plugins:capabilities:desktop-control:permission-status",
 	DESKTOP_CONTROL_PERMISSION_REQUEST: "astravia:plugins:capabilities:desktop-control:permission-request",
 	AGENT_SETTINGS_EXPERIMENTAL_GET: "astravia:plugins:capabilities:agent-settings:experimental:get",

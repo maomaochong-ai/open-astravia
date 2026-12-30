@@ -11,7 +11,7 @@ import {
 } from "@shared/components/ui/dropdown-menu";
 import { Switch } from "@shared/components/ui/switch";
 import { cn } from "@shared/lib/utils";
-import { confirmDialogAtom, runningSessionPathsAtom } from "@shared/store/atoms";
+import { confirmDialogAtom, busySessionPathsAtom } from "@shared/store/atoms";
 import { isWorktreeRunCwd, sessionsMapAtom } from "@shared/store/project-atoms";
 import { StageDialogContent } from "@astravia-org/theme-ui/shared";
 import { useAtomValue, useSetAtom } from "jotai";
@@ -98,7 +98,7 @@ export function NewSessionWorktreeSelector({
 	const onChangeRef = useRef(onChange);
 	onChangeRef.current = onChange;
 	const sessions = useAtomValue(sessionsMapAtom).get(projectCwd);
-	const runningSessionPaths = useAtomValue(runningSessionPathsAtom);
+	const runningSessionPaths = useAtomValue(busySessionPathsAtom);
 	const setConfirm = useSetAtom(confirmDialogAtom);
 
 	const load = useCallback(async () => {

@@ -69,10 +69,14 @@ export class MermaidService {
 			terminateMarkdownWindow(window);
 		}
 	}
+	/** 清空已渲染 SVG 缓存，下次渲染时按需重建。 */
+	clearCache(): void {
+		this.cache.clear();
+		this.bytes = 0;
+	}
 	dispose(): void {
 		this.disposed = true;
 		this.cancel?.();
-		this.cache.clear();
-		this.bytes = 0;
+		this.clearCache();
 	}
 }

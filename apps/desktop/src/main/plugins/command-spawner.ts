@@ -4,6 +4,7 @@ import { webContents } from "electron";
 import type { InstalledPlugin, PluginCommandSpawnStatus } from "../../preload/api-types/plugins.js";
 import { PLUGIN_EXECUTION_CHANNELS } from "../../shared/plugin-ipc.js";
 import { getAppLogger } from "../logger.js";
+import { resolvePluginSystemProxyEnv } from "./command-environment.js";
 import { listPlugins } from "./plugin-catalog.js";
 import { allocateRemotePort, forwardRemotePort, type SpawnedProcess, startProcess } from "./spawned-process.js";
 
@@ -138,6 +139,7 @@ export async function spawnPluginCommand(
 	if (typeof file !== "string" || file.trim().length === 0) {
 		throw new Error("Invalid command file");
 	}
+	const systemProxyEnv = await resolvePluginSystemProxyEnv();
 	const plugin = listPlugins().find((candidate) => candidate.id === pluginId);
 	if (!plugin) throw new Error(`Plugin not found: ${pluginId}`);
 	if (!plugin.enabled) throw new Error(`Plugin disabled: ${pluginId}`);
@@ -179,7 +181,7 @@ export async function spawnPluginCommand(
 		if (remote) cancelForward = await forwardRemotePort(remote, port, processPort);
 	}
 
-	const spawned = startProcess({ file, args: normalizedArgs, cwd, env });
+	const spawned = startProcess({ file, args: normalizedArgs, cwd, env, systemProxyEnv });
 
 	const spawnId = `spawn-${++counter}-${Date.now().toString(36)}`;
 	const record: SpawnRecord = {

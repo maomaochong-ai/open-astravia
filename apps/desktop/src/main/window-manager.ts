@@ -10,6 +10,8 @@ import { type RendererConsoleLevel, shouldPersistRendererConsoleMessage } from "
 import { getAppLogger } from "./logger.js";
 import { isAppSelfNavigation } from "./main-window-navigation.js";
 import { openExternalUrl } from "./open-external.js";
+import { RendererReadyGate } from "./renderer-ready-gate.js";
+import { RendererSuspensionController } from "./renderer-suspension.js";
 import { configureMainWindowMediaPermissions } from "./speech-input/media-permissions.js";
 import { attachUiZoom, getInitialTrafficLightPosition } from "./ui-zoom/ui-zoom-service.js";
 
@@ -20,8 +22,9 @@ const buildDir = app.isPackaged ? join(process.resourcesPath, "build") : join(ap
 const devServerUrl = process.env.ASTRAVIA_DESKTOP_DEV_URL;
 const RESIZE_OBSERVER_DELIVERY_WARNING = "ResizeObserver loop completed with undelivered notifications.";
 
-function isChromiumResizeObserverDiagnostic(message: string, line: number, sourceId: string): boolean {
-	return line === 0 && sourceId === "" && message === RESIZE_OBSERVER_DELIVERY_WARNING;
+function isChromiumResizeObserverDiagnostic(message: string, line: number): boolean {
+	// Electron 37+ (Chromium 138) fills sourceId with the page URL instead of "", so match by line === 0 + exact text.
+	return line === 0 && message === RESIZE_OBSERVER_DELIVERY_WARNING;
 }
 
 export const iconPath: Record<string, string> = {
@@ -47,11 +50,63 @@ export const trayIconPaths = {
 const launchId = randomUUID();
 
 let mainWindow: BrowserWindow | null = null;
+/** 隐藏窗口闲置后释放渲染进程（下次显示时重新加载 renderer）。 */
+export const RENDERER_SUSPEND_DELAY_MS = 10 * 60_000;
+const RENDERER_SUSPEND_RETRY_MS = 30_000;
+/** 恢复已回收的窗口时，最多等首帧这么久；加载异常也不能让窗口一直看不见。 */
+const RESUME_PAINT_TIMEOUT_MS = 2_000;
 /** 渲染进程意外崩溃自动重载的限流窗口与次数上限，防止坏页面陷入无限闪屏循环。 */
 export const RENDERER_CRASH_WINDOW_MS = 30_000;
 export const RENDERER_CRASH_MAX_RELOADS = 3;
+const rendererSuspensions = new WeakMap<BrowserWindow, RendererSuspensionController>();
 /** 窗口隐藏期间崩溃的渲染进程，等窗口再次显示时再重载。 */
 const pendingCrashReloads = new WeakSet<BrowserWindow>();
+let externalSuspensionBlocker: () => boolean = () => false;
+let rendererReportedSuspensionBlocked = false;
+let rendererSuspendedListener: (() => void) | undefined;
+const rendererReadyGate = new RendererReadyGate();
+const rendererBootPaintGate = new RendererReadyGate();
+
+/** 主进程侧需要保留渲染进程的工作（运行中会话、终端等）。 */
+export function setRendererSuspensionBlocker(blocker: () => boolean): void {
+	externalSuspensionBlocker = blocker;
+}
+
+/** 渲染进程被回收后触发，用于联动回收主进程空闲会话与缓存。 */
+export function setRendererSuspendedListener(listener: (() => void) | undefined): void {
+	rendererSuspendedListener = listener;
+}
+
+/** 渲染进程上报的保留原因（未保存编辑、非空输入草稿等）。 */
+export function setRendererSuspensionBlocked(blocked: boolean): void {
+	rendererReportedSuspensionBlocked = blocked;
+}
+
+export function resetRendererSuspensionBlocked(): void {
+	rendererReportedSuspensionBlocked = false;
+}
+
+function resetRendererIpcReady(): void {
+	rendererReadyGate.reset();
+}
+
+/** 渲染端报告启动骨架已绘制；恢复已回收的窗口时据此揭开窗口。 */
+export function markMainWindowBootPainted(): void {
+	rendererBootPaintGate.markReady();
+}
+
+/** 渲染端报告已完成挂载；主进程事件发送方据此等待重载完成。 */
+export function markMainWindowRendererReady(): void {
+	rendererReadyGate.markReady();
+}
+
+export function waitForMainWindowRendererReady(timeoutMs = 5_000): Promise<void> {
+	return rendererReadyGate.wait(timeoutMs);
+}
+
+function shouldBlockRendererSuspension(): boolean {
+	return rendererReportedSuspensionBlocked || externalSuspensionBlocker();
+}
 
 export function getMainWindow(): BrowserWindow | null {
 	return mainWindow;
@@ -64,7 +119,6 @@ export function setMainWindow(win: BrowserWindow | null): void {
 export function createWindow(): BrowserWindow {
 	const windowLog = getAppLogger("window");
 	const rendererLog = getAppLogger("renderer", "render");
-	let crashReloadTimestamps: number[] = [];
 	const preloadPath = join(resDir, "preload/index.js");
 	const rendererPath = join(resDir, "renderer/index.html");
 	const { language: initialLanguage, preference: initialLanguagePreference } = getLanguageState();
@@ -132,22 +186,77 @@ export function createWindow(): BrowserWindow {
 	mainWindow.on("ready-to-show", () => {
 		windowLog.info("ready-to-show");
 	});
+	const win = mainWindow;
+	if (!win) throw new Error("Main window was not created");
+	resetRendererIpcReady();
+	let intentionalSuspendInFlight = false;
+	let crashReloadTimestamps: number[] = [];
+	const suspension = new RendererSuspensionController({
+		delayMs: RENDERER_SUSPEND_DELAY_MS,
+		retryMs: RENDERER_SUSPEND_RETRY_MS,
+		isBlocked: shouldBlockRendererSuspension,
+		suspend: () => {
+			// macOS 上窗口被完全挡住也会发 hide，但此时 isVisible() 为 true 且未最小化，不能回收；
+			// 真正隐藏（!isVisible()）或最小化（isMinimized()）才允许回收渲染进程。
+			if (win.isDestroyed() || (win.isVisible() && !win.isMinimized())) return false;
+			if (win.webContents.isDestroyed()) return false;
+			windowLog.info("renderer suspended while hidden or minimized");
+			intentionalSuspendInFlight = true;
+			try {
+				win.webContents.forcefullyCrashRenderer();
+			} finally {
+				intentionalSuspendInFlight = false;
+			}
+			try {
+				rendererSuspendedListener?.();
+			} catch (error) {
+				windowLog.warn("renderer suspended listener failed", error);
+			}
+			return true;
+		},
+	});
+	rendererSuspensions.set(win, suspension);
 	mainWindow.on("show", () => {
 		windowLog.info("show");
-		resumeCrashedRendererIfPending(mainWindow as BrowserWindow);
+		suspension.onShown();
+		// ⌘Tab、从最小化还原等由系统直接显示窗口，不经过 showMainWindow。
+		if (!resumeSuspendedRenderer(win, false)) {
+			resumeCrashedRendererIfPending(win);
+		}
 		setAppMonitorWindowVisible(true);
 	});
 	mainWindow.on("hide", () => {
 		windowLog.info("hide");
+		suspension.onHidden();
 		setAppMonitorWindowVisible(false);
+	});
+	mainWindow.on("minimize", () => {
+		windowLog.info("minimize");
+		suspension.onHidden();
+		setAppMonitorWindowVisible(false);
+	});
+	mainWindow.on("restore", () => {
+		windowLog.info("restore");
+		suspension.onShown();
+		if (!resumeSuspendedRenderer(win, false)) {
+			resumeCrashedRendererIfPending(win);
+		}
+		setAppMonitorWindowVisible(true);
 	});
 	mainWindow.on("close", () => {
 		windowLog.info("close");
 	});
 	mainWindow.on("closed", () => {
 		windowLog.info("closed");
-		if (mainWindow) pendingCrashReloads.delete(mainWindow);
+		suspension.dispose();
+		rendererSuspensions.delete(win);
+		pendingCrashReloads.delete(win);
 		setAppMonitorWindowVisible(false);
+	});
+	mainWindow.webContents.on("did-start-navigation", (_event, _url, _isInPlace, isMainFrame) => {
+		if (!isMainFrame) return;
+		resetRendererSuspensionBlocked();
+		resetRendererIpcReady();
 	});
 	mainWindow.webContents.on("did-finish-load", () => {
 		windowLog.info("did-finish-load", mainWindow?.webContents.getURL());
@@ -161,12 +270,13 @@ export function createWindow(): BrowserWindow {
 		});
 	});
 	mainWindow.webContents.on("render-process-gone", (_event, details) => {
-		if (details?.reason === "clean-exit") return;
-		const win = mainWindow;
-		if (!win || win.isDestroyed() || win.webContents.isDestroyed()) return;
-		if (!win.isVisible()) {
+		resetRendererSuspensionBlocked();
+		resetRendererIpcReady();
+		if (intentionalSuspendInFlight || suspension.isSuspended() || details?.reason === "clean-exit") return;
+		if (win.isDestroyed() || win.webContents.isDestroyed()) return;
+		if (!win.isVisible() || win.isMinimized()) {
 			pendingCrashReloads.add(win);
-			windowLog.warn("renderer crashed while hidden; deferring reload until shown", {
+			windowLog.warn("renderer crashed while hidden or minimized; deferring reload until shown", {
 				reason: details?.reason,
 				exitCode: details?.exitCode,
 			});
@@ -197,7 +307,7 @@ export function createWindow(): BrowserWindow {
 		const { level, message, lineNumber, sourceId } = event;
 		// Chromium defers remaining ResizeObserver callbacks to the next frame while a split pane is
 		// continuously resized. It reports that normal delivery behavior as an internal console error.
-		if (isChromiumResizeObserverDiagnostic(message, lineNumber, sourceId)) return;
+		if (isChromiumResizeObserverDiagnostic(message, lineNumber)) return;
 		const levelMap: Record<typeof level, RendererConsoleLevel> = {
 			debug: "log",
 			info: "info",
@@ -242,6 +352,39 @@ function resumeCrashedRendererIfPending(win: BrowserWindow): boolean {
 	getAppLogger("window").info("reloading renderer that crashed while hidden");
 	void loadMainWindow(win);
 	return true;
+}
+
+/**
+ * mac 窗口背景是透明毛玻璃，加载期间会露出一块空玻璃，所以首帧画好前保持全透明。
+ * 不能改成先不显示：隐藏窗口不出帧，首帧永远等不到。
+ */
+function concealUntilBootPainted(win: BrowserWindow): void {
+	win.setOpacity(0);
+	void rendererBootPaintGate.wait(RESUME_PAINT_TIMEOUT_MS).then(() => {
+		if (!win.isDestroyed()) win.setOpacity(1);
+	});
+}
+
+function resumeSuspendedRenderer(win: BrowserWindow, keepHidden: boolean): boolean {
+	const suspension = rendererSuspensions.get(win);
+	if (!suspension?.takeSuspension()) return false;
+	resetRendererSuspensionBlocked();
+	getAppLogger("window").info(
+		keepHidden ? "waking suspended renderer for background work" : "resuming suspended renderer",
+	);
+	if (!win.isDestroyed() && !win.webContents.isDestroyed()) {
+		rendererBootPaintGate.reset();
+		if (!keepHidden && isMac) concealUntilBootPainted(win);
+		void loadMainWindow(win);
+	}
+	if (keepHidden) suspension.onHidden();
+	return true;
+}
+
+/** 后台工作开始时唤醒仍隐藏的已回收 renderer，恢复插件工具与主进程事件的接收能力。 */
+export function wakeSuspendedMainWindowRenderer(): boolean {
+	if (!mainWindow || mainWindow.isDestroyed()) return false;
+	return resumeSuspendedRenderer(mainWindow, true);
 }
 
 export async function loadMainWindow(win: BrowserWindow): Promise<void> {
@@ -299,6 +442,10 @@ export function showMainWindow(): BrowserWindow {
 		});
 		void loadMainWindow(win);
 		return win;
+	}
+
+	if (!resumeSuspendedRenderer(mainWindow, false)) {
+		resumeCrashedRendererIfPending(mainWindow);
 	}
 
 	// macOS 上仅靠 BrowserWindow.focus() 无法将后台应用带到前台，

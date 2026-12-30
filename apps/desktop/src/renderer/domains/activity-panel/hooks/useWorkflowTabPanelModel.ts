@@ -8,10 +8,10 @@ import {
 	isWorkflowTask,
 	type SubagentTask,
 	selectedWorkflowIdAtom,
-	subagentsBySessionAtom,
+	useSubagentsBySession,
 	workflowDisplayName,
 } from "@shared/store/atoms";
-import { useAtom, useAtomValue } from "jotai";
+import { useAtom } from "jotai";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { fullHistoryToChat } from "../../conversation/services/chat-service";
@@ -33,7 +33,7 @@ export interface WorkflowTabPanelModel {
 export function useWorkflowTabPanelModel(): WorkflowTabPanelModel {
 	const { t } = useTranslation("chat");
 	const runtimeIds = useActivityRuntimeIds();
-	const subagentsMap = useAtomValue(subagentsBySessionAtom);
+	const subagentsMap = useSubagentsBySession(runtimeIds);
 	const [selectedId, setSelectedId] = useAtom(selectedWorkflowIdAtom);
 	const [messages, setMessages] = useState<ChatConversationItem[]>([]);
 

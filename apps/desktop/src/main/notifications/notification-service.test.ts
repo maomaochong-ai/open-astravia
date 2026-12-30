@@ -51,6 +51,7 @@ vi.mock("../window-manager.js", () => ({
 	getMainWindow: () => ({ isFocused: mocks.isFocused }),
 	iconPath: { win32: "icon", darwin: "icon", linux: "icon" },
 	showMainWindow: vi.fn(),
+	waitForMainWindowRendererReady: async () => {},
 }));
 
 const service = await import("./notification-service.js");

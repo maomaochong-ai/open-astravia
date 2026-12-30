@@ -15,11 +15,22 @@
  * 三次。代价是这些会话的 Runtime 会一直在内存里，超出窗口的仍会照常释放。
  */
 export const IDLE_RESIDENT_SESSION_LIMIT = 8;
+/** 非当前查看的空闲交互式会话驻留上限时间，超过后自动释放主进程会话内存。 */
+export const IDLE_RESIDENT_SESSION_TTL_MS = 15 * 60_000;
 
 export interface InteractiveSessionResidency {
 	readonly sessionId: string;
 	readonly lastUsedAt: number;
 	readonly running: boolean;
+}
+
+export interface IdleSessionEvictionOptions {
+	/** 超过该毫秒数未活动的空闲会话一并淘汰（不含 running 与 protectedIds）。 */
+	readonly maxIdleMs?: number;
+	/** 当前时间戳（毫秒），与 maxIdleMs 搭配使用。 */
+	readonly nowMs?: number;
+	/** 当前仍由可见渲染进程订阅展示的会话，TTL 淘汰时跳过；数量上限与显式排空不受影响。 */
+	readonly protectedIds?: ReadonlySet<string>;
 }
 
 export function selectIdleSessionsToEvict(
@@ -41,7 +52,10 @@ export function selectIdleSessionsToEvict(
 
 export class InteractiveSessionResidencyTracker {
 	private readonly lastUsedAt = new Map<string, number>();
+	private readonly lastTouchedAtMs = new Map<string, number>();
 	private nextUsedAt = 0;
+
+	constructor(private readonly now: () => number = Date.now) {}
 
 	touch(sessionId: string, at?: number): void {
 		let value: number;
@@ -53,10 +67,17 @@ export class InteractiveSessionResidencyTracker {
 			if (value >= this.nextUsedAt) this.nextUsedAt = value;
 		}
 		this.lastUsedAt.set(sessionId, value);
+		this.lastTouchedAtMs.set(sessionId, this.now());
+	}
+
+	/** 重新开始空闲计时，不改变最近使用顺序：会话没人用，但还有后台工作，暂时不能释放。 */
+	deferExpiry(sessionId: string): void {
+		if (this.lastTouchedAtMs.has(sessionId)) this.lastTouchedAtMs.set(sessionId, this.now());
 	}
 
 	forget(sessionId: string): void {
 		this.lastUsedAt.delete(sessionId);
+		this.lastTouchedAtMs.delete(sessionId);
 	}
 
 	has(sessionId: string): boolean {
@@ -67,8 +88,40 @@ export class InteractiveSessionResidencyTracker {
 		return [...this.lastUsedAt.keys()];
 	}
 
-	idsToEvict(runningIds: ReadonlySet<string>, idleLimit: number = IDLE_RESIDENT_SESSION_LIMIT): string[] {
-		return selectIdleSessionsToEvict(this.snapshot(runningIds), idleLimit);
+	idsToEvict(
+		runningIds: ReadonlySet<string>,
+		idleLimit: number = IDLE_RESIDENT_SESSION_LIMIT,
+		options?: IdleSessionEvictionOptions,
+	): string[] {
+		const evicted = new Set(selectIdleSessionsToEvict(this.snapshot(runningIds), idleLimit));
+		const maxIdleMs = options?.maxIdleMs;
+		if (maxIdleMs !== undefined && maxIdleMs >= 0) {
+			const nowMs = options?.nowMs ?? this.now();
+			const protectedIds = options?.protectedIds;
+			for (const [sessionId, touchedAt] of this.lastTouchedAtMs) {
+				if (runningIds.has(sessionId) || protectedIds?.has(sessionId)) continue;
+				if (nowMs - touchedAt >= maxIdleMs) evicted.add(sessionId);
+			}
+		}
+		return [...evicted];
+	}
+
+	/** 返回最早到达空闲 TTL 的剩余毫秒数；没有可按 TTL 淘汰的会话时返回 undefined。 */
+	nextExpiryDelayMs(
+		runningIds: ReadonlySet<string>,
+		ttlMs: number,
+		options?: Pick<IdleSessionEvictionOptions, "nowMs" | "protectedIds">,
+	): number | undefined {
+		if (ttlMs < 0) return undefined;
+		const nowMs = options?.nowMs ?? this.now();
+		const protectedIds = options?.protectedIds;
+		let earliest: number | undefined;
+		for (const [sessionId, touchedAt] of this.lastTouchedAtMs) {
+			if (runningIds.has(sessionId) || protectedIds?.has(sessionId)) continue;
+			const remaining = Math.max(0, touchedAt + ttlMs - nowMs);
+			if (earliest === undefined || remaining < earliest) earliest = remaining;
+		}
+		return earliest;
 	}
 
 	private snapshot(runningIds: ReadonlySet<string>): InteractiveSessionResidency[] {
@@ -98,11 +151,26 @@ export async function reconcileIdleInteractiveSessions(input: {
 	readonly tracker: InteractiveSessionResidencyTracker;
 	readonly runningIds: ReadonlySet<string>;
 	readonly dispose: (sessionId: string) => Promise<void>;
+	/** 释放前最后确认：会话仍有后台命令、子代理等工作时返回 true，本次跳过并重新计时。 */
+	readonly isBusy?: (sessionId: string) => Promise<boolean>;
+	readonly idleLimit?: number;
+	readonly maxIdleMs?: number;
+	readonly nowMs?: number;
+	readonly protectedIds?: ReadonlySet<string>;
 	readonly onDisposeError?: (sessionId: string, error: unknown) => void;
 }): Promise<readonly string[]> {
 	const evicted: string[] = [];
-	for (const sessionId of input.tracker.idsToEvict(input.runningIds)) {
+	const candidates = input.tracker.idsToEvict(input.runningIds, input.idleLimit, {
+		maxIdleMs: input.maxIdleMs,
+		nowMs: input.nowMs,
+		protectedIds: input.protectedIds,
+	});
+	for (const sessionId of candidates) {
 		try {
+			if (await input.isBusy?.(sessionId)) {
+				input.tracker.deferExpiry(sessionId);
+				continue;
+			}
 			await input.dispose(sessionId);
 			evicted.push(sessionId);
 		} catch (error) {

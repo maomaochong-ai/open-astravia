@@ -29,6 +29,8 @@ export interface SpawnProcessOptions {
 	readonly args: readonly string[];
 	readonly cwd: string | undefined;
 	readonly env: Record<string, string> | undefined;
+	/** 本机的系统代理，只用于本机进程：远端机器有自己的网络环境。 */
+	readonly systemProxyEnv: Record<string, string>;
 }
 
 /**
@@ -86,7 +88,7 @@ export function startProcess(options: SpawnProcessOptions): SpawnedProcess {
 function startLocalProcess(options: SpawnProcessOptions): SpawnedProcess {
 	const child = spawnCrossPlatformCommand(options.file, [...options.args], {
 		cwd: options.cwd,
-		env: createPluginCommandEnvironment(options.env),
+		env: createPluginCommandEnvironment(options.env, options.systemProxyEnv),
 		windowsHide: true,
 		// Own process group so kill() can signal children (esbuild etc.) too.
 		detached: process.platform !== "win32",

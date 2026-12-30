@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { runningSessionPathsAtom, sessionContextMenuAtom } from "@shared/store/atoms";
+import { conversationTagsAtom, runningSessionPathsAtom, sessionContextMenuAtom } from "@shared/store/atoms";
 import { createStore, Provider } from "jotai";
 import type { PropsWithChildren } from "react";
 import { act, renderHook, waitFor } from "@testing-library/react";
@@ -196,10 +196,37 @@ describe("sidebar conversation selection", () => {
 			y: 72,
 			session: teamSession,
 			allowMutations: true,
-			// 项目内的会话行没有承载标签筛选的入口，不给打标。
-			canTag: false,
+			// 项目会话与下方对话列表一样可打标签。
+			canTag: true,
 			independent: false,
 		});
+	});
+
+	it("maps tag colors for project sessions in the project list", () => {
+		const store = createStore();
+		store.set(conversationTagsAtom, {
+			tags: [{ id: "urgent", name: "Urgent", color: "#ff5f57", createdAt: 1 }],
+			assignments: { [ordinarySession.path]: ["urgent"] },
+		});
+		const { result } = renderHook(
+			() =>
+				useProjectGroupModel({
+					activeSessionPath: "",
+					activeTeamSessionId: "",
+					isExpanded: true,
+					onCollapse: noop,
+					onExpand: noop,
+					onNavigateProject: noop,
+					onNewSession: noop,
+					onRenameSession: noop,
+					onSelectSession: noop,
+					project: { cwd: ordinarySession.cwd, name: "OpenAstravia", sessionCount: 1, type: "normal" },
+					sessions: [ordinarySession],
+				}),
+			{ wrapper: ({ children }) => <Provider store={store}>{children}</Provider> },
+		);
+
+		expect(result.current.sessionViews[0]?.tagColors).toEqual(["#ff5f57"]);
 	});
 
 	it("renames a Team session through the Team service from either sidebar placement", async () => {

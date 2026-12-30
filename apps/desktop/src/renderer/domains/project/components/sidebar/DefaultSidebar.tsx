@@ -1,6 +1,7 @@
 import { DefaultSidebar as ThemeDefaultSidebar } from "@astravia-org/theme-ui/sidebar/DefaultSidebar";
 import { useTranslation } from "react-i18next";
 import type { SidebarModel, SidebarProps } from "./types";
+import { SIDEBAR_BOTTOM_BAR_OVERLAY } from "./bottom-bar-layout";
 import { SidebarBottomBar } from "./SidebarBottomBar";
 import { ProjectsPanel } from "./projects/panel/ProjectsPanel";
 import { SidebarTopBar } from "./SidebarTopBar";
@@ -21,6 +22,7 @@ export function DefaultSidebar({ classNames, model, onOpenSession }: DefaultSide
 	const projectsReady = useDeferredSidebarProjects();
 	return (
 		<ThemeDefaultSidebar
+			bottomBarOverlay={SIDEBAR_BOTTOM_BAR_OVERLAY}
 			classNames={classNames}
 			model={model}
 			navCustomizeLabels={{

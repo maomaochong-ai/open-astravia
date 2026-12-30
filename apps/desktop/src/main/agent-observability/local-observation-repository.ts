@@ -32,9 +32,9 @@ export class LocalAgentObservationRepository {
 	private tail: Promise<void> = Promise.resolve();
 	constructor(private readonly options: LocalAgentObservationRepositoryOptions) {
 		this.now = options.now ?? Date.now;
-		this.maxRecords = options.maxRecords ?? 5000;
+		this.maxRecords = options.maxRecords ?? 1000;
 		this.retentionMs = options.retentionMs ?? 7 * 24 * 60 * 60 * 1000;
-		this.maxBytes = options.maxBytes ?? 16 * 1024 * 1024;
+		this.maxBytes = options.maxBytes ?? 4 * 1024 * 1024;
 	}
 	append(record: RuntimeTraceRecord): void {
 		const safe = parseRuntimeTraceRecord(record);
@@ -72,6 +72,21 @@ export class LocalAgentObservationRepository {
 		const task = this.tail.then(() => this.checkpoint());
 		this.tail = task.catch(() => this.reportIssue("TRACE_STORAGE_FAILED"));
 		return this.tail;
+	}
+	/** 落盘后释放内存中的历史记录；下次查询或追加会按需从磁盘重新加载，不丢失数据。 */
+	async reclaimMemory(): Promise<void> {
+		await this.flush();
+		if (
+			this.dirty ||
+			this.records.size === 0 ||
+			this.issue === "TRACE_STORAGE_FAILED" ||
+			this.issue === "TRACE_FORMAT_INVALID"
+		) {
+			return;
+		}
+		this.records.clear();
+		this.loaded = false;
+		this.dropped = 0;
 	}
 	async query(input: unknown): Promise<AgentObservationPage> {
 		const query = parseAgentObservationQuery(input);

@@ -204,7 +204,7 @@ export interface SidecarConfig {
 	codingAgent?: CodingAgentSpec;
 	/**
 	 * Extra environment for the sidecar process, merged over the parent's
-	 * env. Carries the resolved proxy (see proxy-env.ts): the Go sidecar
+	 * env. Carries the resolved proxy (see proxy/system-proxy-env.ts): the Go sidecar
 	 * only honours HTTPS_PROXY / HTTP_PROXY / NO_PROXY, never the OS proxy
 	 * settings that Electron itself follows.
 	 */

@@ -9,6 +9,7 @@ import { Dialog as DialogPrimitive } from "radix-ui";
 import { memo } from "react";
 import type { CSSProperties, ReactNode } from "react";
 import { AppearanceChoiceCard } from "./AppearanceChoiceCard";
+import { StageWarmup } from "./StageWarmup";
 import type {
 	AppearanceChatBackgroundOption,
 	AppearanceOrnamentOption,
@@ -177,8 +178,10 @@ export function DecorPicker({
 	children: ReactNode;
 	labels: { title: string; description: string; close: string };
 }): JSX.Element {
+	const cards = <div className="grid w-[880px] max-w-full grid-cols-4 gap-x-5 gap-y-6">{children}</div>;
 	return (
 		<DialogPrimitive.Root>
+			<StageWarmup id={labels.title}>{cards}</StageWarmup>
 			<DialogPrimitive.Trigger asChild>
 				<button
 					type="button"
@@ -199,7 +202,7 @@ export function DecorPicker({
 					<>
 						<DialogPrimitive.Title className="sr-only">{labels.title}</DialogPrimitive.Title>
 						<DialogPrimitive.Description className="sr-only">{labels.description}</DialogPrimitive.Description>
-						<div className="grid w-[880px] max-w-full grid-cols-4 gap-x-5 gap-y-6">{children}</div>
+						{cards}
 					</>
 				}
 			/>

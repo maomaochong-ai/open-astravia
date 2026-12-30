@@ -77,7 +77,12 @@ import {
 	normalizePluginShortcutBindings,
 	registerPluginShortcutScopeOnHost,
 } from "./plugin-shortcut-scope";
-import { isValidWorkspaceViewId, normalizePluginNavBadge, WORKSPACE_VIEW_ID_PATTERN } from "./workspace-view-registry";
+import {
+	isValidWorkspaceViewId,
+	isWorkspaceViewParams,
+	normalizePluginNavBadge,
+	WORKSPACE_VIEW_ID_PATTERN,
+} from "./workspace-view-registry";
 
 export interface CreatePluginUiApiOptions {
 	plugin: InstalledPlugin;
@@ -86,6 +91,11 @@ export interface CreatePluginUiApiOptions {
 	disposers: Array<() => void>;
 	agentContributions: PluginAgentApiRegistration;
 	capabilitySessionId: string;
+	/**
+	 * 插件的 `activate` 是否还没返回。activate 里的调用会随每次启动/热更新重放，
+	 * 宿主据此区分「重放」与「用户或工具此刻要打开」。缺省视为已激活完毕。
+	 */
+	isActivating?: () => boolean;
 }
 
 /**
@@ -163,6 +173,7 @@ function openPluginActivityTab(
 	capabilitySessionId: string,
 	tabId: string,
 	options?: PluginOpenActivityTabOptions,
+	activating = false,
 ): void {
 	const store = getDefaultStore();
 	// 后台会话的工具请求只把标签卡挂上去，不在用户眼前打开面板、切标签卡。
@@ -199,6 +210,7 @@ function openPluginActivityTab(
 			pluginId,
 			tabId,
 			alreadyAttached,
+			activating,
 			widthRequested: options?.width != null,
 		})}`,
 	);
@@ -243,6 +255,7 @@ export function createPluginUiApi({
 	disposers,
 	agentContributions,
 	capabilitySessionId,
+	isActivating = () => false,
 }: CreatePluginUiApiOptions): PluginContext["ui"] {
 	const {
 		slots,
@@ -662,9 +675,10 @@ export function createPluginUiApi({
 			id: `${plugin.id}:${contribution.id}`,
 			toolName: contribution.toolName.trim(),
 			component: contribution.component,
+			foldable: contribution.foldable === true,
 		};
 		toolCallSlots.push(normalized);
-		agentContributions.onToolCallSlotRegistered(normalized.toolName);
+		if (!normalized.foldable) agentContributions.onToolCallSlotRegistered(normalized.toolName);
 		onChanged();
 		return {
 			dispose: () => {
@@ -758,7 +772,7 @@ export function createPluginUiApi({
 			},
 		};
 	};
-	const openWorkspaceView = (viewId: string): void => {
+	const openWorkspaceView: PluginContext["ui"]["openWorkspaceView"] = (viewId, options) => {
 		createPluginPermissionApi(plugin).require("ui.slot.workspace-view");
 		const id = typeof viewId === "string" ? viewId.trim() : "";
 		if (!workspaceViews.some((view) => view.id === id)) {
@@ -772,7 +786,11 @@ export function createPluginUiApi({
 			});
 			return;
 		}
-		void pluginRendererCapabilityHost.openWorkspaceView(capabilitySessionId, id).catch((error: unknown) => {
+		const params = options?.params;
+		if (params !== undefined && !isWorkspaceViewParams(params)) {
+			throw new Error("openWorkspaceView() params must be a flat object of strings");
+		}
+		void pluginRendererCapabilityHost.openWorkspaceView(capabilitySessionId, id, params).catch((error: unknown) => {
 			logPluginRuntimeError(
 				"workspace view open failed",
 				{
@@ -901,7 +919,7 @@ export function createPluginUiApi({
 		}
 		validateActivityTabCwd(options?.cwd);
 		assertActivityTabSessionId(options?.sessionId);
-		openPluginActivityTab(plugin.id, plugin.activeVersion, capabilitySessionId, tabId, options);
+		openPluginActivityTab(plugin.id, plugin.activeVersion, capabilitySessionId, tabId, options, isActivating());
 	};
 	const setActivityTabVisible = (tabId: string, visible: boolean, options?: PluginActivityTabTargetOptions): void => {
 		createPluginPermissionApi(plugin).require("ui.slot.activity-tab");
@@ -1047,7 +1065,7 @@ export function createPluginUiApi({
 		disposers.push(dispose);
 		return { dispose };
 	};
-	const notify = createPluginNotify(plugin, capabilitySessionId);
+	const notify = createPluginNotify(plugin, capabilitySessionId, disposers);
 
 	return {
 		registerGlobalSlot,

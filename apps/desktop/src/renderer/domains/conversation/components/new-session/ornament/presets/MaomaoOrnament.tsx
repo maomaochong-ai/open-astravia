@@ -5,27 +5,24 @@ import type { OrnamentProps } from "../ornament-registry";
 import { useOrnamentSlot } from "../useOrnamentSlot";
 
 const MAOMAO_IMAGE_URL = "./new-session/maomao.webp";
-const MAOMAO_WINTER_IMAGE_URL = "./new-session/maomao-winter.webp";
 
 /**
- * 两张素材底边留白不同：
- * - 经典 MaoMao（992×484）底边就是身体最低点，用 bottom-[14px] 把底边抬到输入框顶边；
- * - 冬季毛毛虫（480×270）底部留了约 16px 透明边（与上游冬季素材同规格），同样宽度下
- *   身体底缘比图底高约 4px，所以用 bottom-[10px] 落在同一条顶边线上。
+ * 冬季与经典同图：经典贴输入框顶边，冬季再抬 3px 让它趴在积雪上。
+ * 身体底缘离图底约 14px，往上抬就是减小 bottom 的像素值。
  */
 const CLASSIC = { src: MAOMAO_IMAGE_URL, offsetClassName: "bottom-[14px]" } as const;
-const WINTER = { src: MAOMAO_WINTER_IMAGE_URL, offsetClassName: "bottom-[10px]" } as const;
+const WINTER = { src: MAOMAO_IMAGE_URL, offsetClassName: "bottom-[11px]" } as const;
 
 /**
  * MaoMao：一张静态图，趴在输入框顶边上，前爪和尾巴垂过边沿。
  *
- * 右键装饰件可在经典 MaoMao 与戴圣诞帽的冬季毛毛虫之间快速切换。
+ * 右键装饰件可在经典与冬季造型之间快速切换。
  */
 export function MaomaoOrnament({ mounted, autoplay }: OrnamentProps): JSX.Element {
 	return <MaomaoFigure mounted={mounted} autoplay={autoplay} {...CLASSIC} switchTo="maomao-winter" />;
 }
 
-/** 冬季 MaoMao：戴圣诞帽的毛毛虫；输入框上的积雪与冰霜由 WinterComposerDecor 画。 */
+/** 冬季 MaoMao：趴在积雪上；输入框上的积雪与冰霜由 WinterComposerDecor 画。 */
 export function MaomaoWinterOrnament({ mounted, autoplay }: OrnamentProps): JSX.Element {
 	return <MaomaoFigure mounted={mounted} autoplay={autoplay} {...WINTER} switchTo="maomao" />;
 }

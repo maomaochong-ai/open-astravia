@@ -17,6 +17,7 @@ function service(overrides: Partial<DesktopControlCapabilityService> = {}): Desk
 		})),
 		act: vi.fn(async (input) => ({ target: input.target, revision: 3 })),
 		launchApp: vi.fn(async () => ({ launched: true })),
+		overlay: vi.fn(async () => undefined),
 		permissionStatus: vi.fn(async () => ({
 			supported: true,
 			microphone: true,
@@ -80,6 +81,35 @@ describe("desktop control capability provider", () => {
 					{ signal: new AbortController().signal, traceId: "dc-stale" },
 				),
 			).rejects.toMatchObject({ code: CAPABILITY_ERROR_CODES.INVALID_INPUT });
+		} finally {
+			registration.dispose();
+		}
+	});
+
+	it("forwards overlay annotations to the service", async () => {
+		const hub = new CapabilityHub();
+		const control = service();
+		const registration = registerDesktopDesktopControlProvider(hub.foundation, () => control);
+		try {
+			await expect(
+				hub.invoke(
+					FOUNDATION_DESKTOP_CONTROL_CAPABILITIES.OVERLAY,
+					{
+						target: "frontmost",
+						annotations: [{ kind: "point", point: { x: 500, y: 500 }, label: "发送" }],
+						answer: "请点击发送",
+					},
+					{ signal: new AbortController().signal, traceId: "dc-overlay" },
+				),
+			).resolves.toBeUndefined();
+			expect(control.overlay).toHaveBeenCalledWith(
+				{
+					target: "frontmost",
+					annotations: [{ kind: "point", point: { x: 500, y: 500 }, label: "发送" }],
+					answer: "请点击发送",
+				},
+				expect.any(AbortSignal),
+			);
 		} finally {
 			registration.dispose();
 		}

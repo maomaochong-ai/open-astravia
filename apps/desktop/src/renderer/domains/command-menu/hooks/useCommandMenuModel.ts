@@ -20,7 +20,7 @@ import { authUserAtom } from "@shared/store/auth-atoms";
 import { isPersonalModeAtom } from "@shared/store/deploy-mode-atoms";
 import { pendingInteractionPathsAtom } from "@shared/store/pending-interactions-atoms";
 import { recentSessionVisitsAtom } from "@shared/store/recent-sessions-atoms";
-import { runningSessionPathsAtom } from "@shared/store/running-sessions-atoms";
+import { busySessionPathsAtom } from "@shared/store/running-sessions-atoms";
 import type { SpaceItem } from "@shared/store/spaces";
 import { spaceOf, spacesAtom } from "@shared/store/spaces";
 import { useNavigate } from "@tanstack/react-router";
@@ -180,7 +180,7 @@ export function useCommandMenuModel({ onOpenSession }: UseCommandMenuModelArgs):
 	const { toggleKey, newSessionKey } = useCommandMenuShortcuts(open);
 	const defaultConversationCwd = useAtomValue(defaultConversationCwdAtom);
 	const hasQuery = Boolean(deferredQuery.trim());
-	const runningPaths = useAtomValue(runningSessionPathsAtom);
+	const runningPaths = useAtomValue(busySessionPathsAtom);
 	const waitingPaths = useAtomValue(pendingInteractionPathsAtom);
 	const attentionPaths = useAtomValue(attentionSessionPathsAtom);
 	const activity = useMemo(

@@ -80,17 +80,8 @@
 		"menuClose": "Close pet"
 	},
 	"pluginPackage": {
-		"confirmTitle": "Install Astravia Plugin",
-		"confirmMessage": "Install and enable {{name}} {{version}}?",
-		"confirmDetail": "File: {{file}}\nPlugin ID: {{id}}\nVersion: {{version}}\n\nPermissions to grant:\n{{permissions}}\n\nCommands to enable:\n{{commands}}\n\nPlugin code runs inside Astravia. Install files only from sources you trust.",
-		"none": "None",
-		"install": "Install and Enable",
-		"cancel": "Cancel",
-		"done": "Done",
-		"installedTitle": "Plugin Installed",
-		"installedMessage": "{{name}} {{version}} is installed and enabled.",
-		"failedTitle": "Plugin Installation Failed",
-		"failedMessage": "{{file}} is not a valid Astravia plugin package or is incompatible with this version."
+		"exportTitle": "Share Plugin",
+		"fileType": "Astravia Plugin Package"
 	},
 	"providerGateway": {
 		"confirmTitle": "Route Model Requests",
@@ -276,5 +267,22 @@
 	},
 	"webhook": {
 		"defaultTitle": "Notification"
+	},
+	"pluginFileGrant": {
+		"directory": {
+			"read": "Choose a folder {{plugin}} can read",
+			"write": "Choose a folder {{plugin}} can read and change"
+		},
+		"file": {
+			"read": "Choose a file {{plugin}} can read",
+			"write": "Choose a file {{plugin}} can read and change"
+		}
+	},
+	"previewConsent": {
+		"folderMessage": "Allow previewing files in this folder?",
+		"fileMessage": "Allow previewing this file?",
+		"detail": "{{path}}\n\nIt is not in any of your projects. This only lets Astravia show the contents, not change or delete them, and ends when you quit Astravia.",
+		"allow": "Allow",
+		"cancel": "Cancel"
 	}
 }

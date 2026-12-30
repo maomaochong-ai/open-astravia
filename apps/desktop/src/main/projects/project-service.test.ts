@@ -18,10 +18,12 @@ function createFixture(initial?: Partial<DesktopConfig>) {
 	const allowProjectRoot = vi.fn();
 	const broadcastChanged = vi.fn();
 	const nonDirectoryPaths = new Set<string>();
+	const existingPaths = new Set<string>();
 	const knownSshHosts = new Set<string>(["build-01"]);
 	const service = new ProjectService({
 		allowProjectRoot,
 		createDirectory,
+		pathExists: async (path) => existingPaths.has(path),
 		isKnownSshHost: async (hostId) => knownSshHosts.has(hostId),
 		readConfig: async () => structuredClone(config),
 		updateConfig: async (update) => {
@@ -36,6 +38,7 @@ function createFixture(initial?: Partial<DesktopConfig>) {
 		broadcastChanged,
 		knownSshHosts,
 		nonDirectoryPaths,
+		existingPaths,
 		createDirectory,
 		getConfig: () => config,
 		service,
@@ -53,6 +56,35 @@ describe("ProjectService", () => {
 		expect(fixture.createDirectory).toHaveBeenCalledWith("C:\\workspace\\demo");
 		expect(fixture.allowProjectRoot).toHaveBeenCalledWith("C:\\workspace\\demo");
 		expect(fixture.getConfig().projects).toEqual([{ path: "C:\\workspace\\demo", name: "demo" }]);
+	});
+
+	it("creates a new project only where nothing of that name exists", async () => {
+		const fixture = createFixture({
+			projects: [{ path: "C:\\workspace\\listed", name: "listed" }],
+			archivedProjects: [{ path: "C:\\workspace\\archived", name: "archived" }],
+		});
+		fixture.existingPaths.add("C:\\workspace\\on-disk");
+
+		for (const name of ["listed", "archived", "on-disk"]) {
+			await expect(fixture.service.createNew(name)).resolves.toEqual({ status: "exists" });
+		}
+		expect(fixture.createDirectory).not.toHaveBeenCalled();
+		expect(fixture.getConfig().projects).toHaveLength(1);
+
+		await expect(fixture.service.createNew("  demo ")).resolves.toEqual({
+			status: "created",
+			project: { path: "C:\\workspace\\demo", name: "demo" },
+		});
+		expect(fixture.createDirectory).toHaveBeenCalledWith("C:\\workspace\\demo");
+		expect(fixture.getConfig().projects).toContainEqual({ path: "C:\\workspace\\demo", name: "demo" });
+	});
+
+	it("turns away new project names that cannot be a folder", async () => {
+		const fixture = createFixture();
+		for (const name of ["", "  ", "..", "../escape", "a\\b", "a:b", "x".repeat(101)]) {
+			await expect(fixture.service.createNew(name)).resolves.toEqual({ status: "invalid_name" });
+		}
+		expect(fixture.createDirectory).not.toHaveBeenCalled();
 	});
 
 	it("rejects invalid project names before creating a directory", async () => {

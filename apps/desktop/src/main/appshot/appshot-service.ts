@@ -331,7 +331,7 @@ export type FrontmostElementsResult =
 export type FrontmostActionResult = { ok: true } | { ok: false; error: string; message?: string };
 
 /** 以自定义参数 spawn helper 并解析 stdout JSON。 */
-function runHelperArgs(args: string[], timeoutMs: number): Promise<Record<string, unknown>> {
+function runHelperArgs(args: string[], timeoutMs: number, signal?: AbortSignal): Promise<Record<string, unknown>> {
 	if (process.platform !== "darwin") {
 		return Promise.resolve({ ok: false, error: "unsupported", message: "appshot helper 仅支持 macOS" });
 	}
@@ -345,9 +345,24 @@ function runHelperArgs(args: string[], timeoutMs: number): Promise<Record<string
 		const timer = setTimeout(() => {
 			if (settled) return;
 			settled = true;
+			signal?.removeEventListener("abort", onAbort);
 			child.kill("SIGKILL");
 			rejectPromise(new Error(`appshot helper ${args[0] ?? ""} timed out after ${timeoutMs}ms`));
 		}, timeoutMs);
+		const onAbort = (): void => {
+			if (settled) return;
+			settled = true;
+			clearTimeout(timer);
+			child.kill("SIGKILL");
+			rejectPromise(new Error("appshot helper aborted"));
+		};
+		if (signal) {
+			if (signal.aborted) {
+				onAbort();
+				return;
+			}
+			signal.addEventListener("abort", onAbort, { once: true });
+		}
 		child.stdout.on("data", (chunk: Buffer) => {
 			stdoutChunks.push(chunk);
 		});
@@ -358,12 +373,14 @@ function runHelperArgs(args: string[], timeoutMs: number): Promise<Record<string
 			if (settled) return;
 			settled = true;
 			clearTimeout(timer);
+			signal?.removeEventListener("abort", onAbort);
 			rejectPromise(err);
 		});
 		child.on("close", () => {
 			if (settled) return;
 			settled = true;
 			clearTimeout(timer);
+			signal?.removeEventListener("abort", onAbort);
 			const stdout = Buffer.concat(stdoutChunks).toString("utf8");
 			const stderr = Buffer.concat(stderrChunks).toString("utf8");
 			try {
@@ -376,12 +393,16 @@ function runHelperArgs(args: string[], timeoutMs: number): Promise<Record<string
 }
 
 /** 读取最前应用的 AX 可交互元素树（0..1000 归一化坐标），跨应用操控用。 */
-export async function captureFrontmostElements(): Promise<FrontmostElementsResult> {
+export async function captureFrontmostElements(signal?: AbortSignal): Promise<FrontmostElementsResult> {
 	if (process.platform !== "darwin") {
 		return { ok: false, error: "unsupported", message: "appshot helper 仅支持 macOS" };
 	}
 	try {
-		const result = await runHelperArgs(["--elements", "--exclude-pid", String(process.pid)], HELPER_TIMEOUT_MS);
+		const result = await runHelperArgs(
+			["--elements", "--exclude-pid", String(process.pid)],
+			HELPER_TIMEOUT_MS,
+			signal,
+		);
 		if (result.ok !== true) {
 			return {
 				ok: false,
@@ -412,7 +433,7 @@ export async function captureFrontmostElements(): Promise<FrontmostElementsResul
 }
 
 /** 用 CGEvent 在最前应用执行一个桌面动作；动作 JSON 形状对应 DesktopAction。 */
-export async function performFrontmostAction(action: unknown): Promise<FrontmostActionResult> {
+export async function performFrontmostAction(action: unknown, signal?: AbortSignal): Promise<FrontmostActionResult> {
 	if (process.platform !== "darwin") {
 		return { ok: false, error: "unsupported", message: "appshot helper 仅支持 macOS" };
 	}
@@ -420,6 +441,7 @@ export async function performFrontmostAction(action: unknown): Promise<Frontmost
 		const result = await runHelperArgs(
 			["--act", JSON.stringify(action), "--exclude-pid", String(process.pid)],
 			HELPER_TIMEOUT_MS,
+			signal,
 		);
 		if (result.ok === true) return { ok: true };
 		return {

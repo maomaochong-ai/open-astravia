@@ -120,13 +120,9 @@ export function SessionWaitingFooter() {
 	const isStreaming = useAtomValue(feed.streaming);
 	const isCompacting = useAtomValue(isCompactingAtom);
 	const swarmRuntimeId = useAtomValue(activeSessionRuntimeIdAtom);
-	const tail = items.at(-1);
-	// Automatic compaction already shows as a running step of the reply.
-	const compactingInReply =
-		tail?.kind === "agent" && tail.blocks.some((block) => block.type === "compaction" && block.status === "running");
 	return (
 		<MessageListFooter
-			isCompacting={isCompacting && !compactingInReply}
+			isCompacting={isCompacting}
 			waiting={isStreaming && items.at(-1)?.kind !== "agent"}
 			sessionId={feed.key ?? undefined}
 			swarmRuntimeId={swarmRuntimeId ?? undefined}

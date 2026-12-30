@@ -40,6 +40,7 @@ import {
 	setupConfigHash,
 	suggestBranchName,
 	uniqueBranchName,
+	withLineEndingOf,
 } from "./worktree-model.js";
 import { snapshotWorktree } from "./worktree-snapshots.js";
 import {
@@ -611,6 +612,26 @@ export interface ApplyToProjectResult {
  * file with a three-way merge. Only working-tree files are written: the project
  * directory's branch and index stay as they are.
  */
+/**
+ * 与分叉点和 worktree 对比时使用的项目文件内容标识。两边字节不同但 Git 认为是同一份
+ * （例如 core.autocrlf 下检出 CRLF、编辑器保存 LF）时，用 Git 自己的 hash-object 判定，
+ * 避免把正常修改误判成整份冲突。
+ */
+async function projectContentId(
+	project: string,
+	change: { path: string; before: string | null; after: string | null },
+	id: string | null,
+	ids: { base: string | null; worktree: string | null },
+): Promise<string | null> {
+	if (id === null || id === ids.base || id === ids.worktree) return id;
+	const hashed = await git(project, ["hash-object", `--path=${change.path}`, "--", join(project, change.path)]);
+	if (hashed.code !== 0) return id;
+	const blob = hashed.stdout.trim();
+	if (blob === change.before) return ids.base;
+	if (blob === change.after) return ids.worktree;
+	return id;
+}
+
 export async function applyWorktreeToProject(worktreePath: string): Promise<ApplyToProjectResult> {
 	const checkout = await locate(worktreePath);
 	if (!checkout || checkout.toplevel === checkout.main) throw new Error(`Not a worktree: ${worktreePath}`);
@@ -639,10 +660,10 @@ export async function applyWorktreeToProject(worktreePath: string): Promise<Appl
 				: null;
 			const ours = await readIfExists(target);
 			const theirs = change.after ? await readIfExists(join(worktree, change.path)) : null;
+			const ids = { base: contentId(baseContent), worktree: contentId(theirs) };
 			const decision = decideApply({
-				base: contentId(baseContent),
-				project: contentId(ours),
-				worktree: contentId(theirs),
+				...ids,
+				project: await projectContentId(project, change, contentId(ours), ids),
 				binary: [baseContent, ours, theirs].some((content) => content !== null && looksBinary(content)),
 			});
 			if (decision === "unchanged") continue;
@@ -667,9 +688,11 @@ export async function applyWorktreeToProject(worktreePath: string): Promise<Appl
 				continue;
 			}
 			const [oursFile, baseFile, theirsFile] = ["ours", "base", "theirs"].map((name) => join(temp, name));
+			const sameLineEnding = (content: Buffer | null): Buffer =>
+				withLineEndingOf(ours ?? Buffer.alloc(0), content ?? Buffer.alloc(0));
 			await writeFile(oursFile, ours ?? Buffer.alloc(0));
-			await writeFile(baseFile, baseContent ?? Buffer.alloc(0));
-			await writeFile(theirsFile, theirs ?? Buffer.alloc(0));
+			await writeFile(baseFile, sameLineEnding(baseContent));
+			await writeFile(theirsFile, sameLineEnding(theirs));
 			const merged = await git(
 				project,
 				["merge-file", "-p", "-L", "project", "-L", "fork point", "-L", "worktree", oursFile, baseFile, theirsFile],

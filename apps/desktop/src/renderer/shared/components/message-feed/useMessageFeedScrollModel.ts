@@ -1,6 +1,9 @@
+import { RESIZING_ATTRIBUTE, RESIZING_PINNED } from "@astravia-org/theme-ui/layout";
 import { getStreamingMotion } from "@astravia-org/theme-ui/shared/streaming-motion";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import type { FollowOutput, IndexLocationWithAlign, StateSnapshot, VirtuosoHandle } from "react-virtuoso";
+import { isWindowResizing, onWindowResizeEnd } from "../../lib/window-resize";
 import { attachScrollbarPresence } from "./scrollbar-presence";
 import { createTailClimb, type TailClimb } from "./tail-climb";
 import { createTailStage, MESSAGE_FEED_LIST_SELECTOR, measureExtent, type TailStage } from "./tail-stage";
@@ -30,6 +33,10 @@ const SCROLL_SETTLE_DELAY_MS = 180;
  */
 const WHEEL_QUIET_MS = 140;
 const SCROLL_TO_BOTTOM_VISIBILITY_THRESHOLD_PX = 500;
+/** 展开或收起后守住那一行这么久：盖过 200ms 的高度动画和虚拟列表随后的重测。 */
+const HOLD_ROW_MS = 300;
+/** 收起后离底部不到这么远，就当读者回到了末尾；与 Virtuoso 的 atBottomThreshold 一致。 */
+const AT_BOTTOM_THRESHOLD_PX = 80;
 const INITIAL_TAIL_LOCATION: IndexLocationWithAlign = { index: "LAST", align: "end" };
 
 interface CachedFeedState {
@@ -133,7 +140,11 @@ function captureSendAnchor(scroller: HTMLElement | null): SendAnchor | null {
 	return { row, bottom: contentBottom(scroller, row, top), top, engaged: false };
 }
 
+/** Applies `change` (opening or closing the row `trigger` belongs to) without the row moving on screen. */
+export type ToggleInPlace = (trigger: HTMLElement, opening: boolean, change: () => void) => void;
+
 export interface MessageFeedScrollModel {
+	readonly toggleInPlace: ToggleInPlace;
 	readonly followOutput: FollowOutput;
 	readonly initialTopMostItemIndex?: IndexLocationWithAlign | number;
 	readonly onAtBottomChange: (atBottom: boolean) => void;
@@ -463,6 +474,52 @@ export function useMessageFeedScrollModel<T>({
 		}
 	}, [setShouldFollowBottom]);
 
+	const releaseRowRef = useRef<(() => void) | null>(null);
+	const releaseRow = useCallback(() => {
+		releaseRowRef.current?.();
+		releaseRowRef.current = null;
+	}, []);
+	const toggleInPlace = useCallback<ToggleInPlace>(
+		(trigger, opening, change) => {
+			releaseRow();
+			// 展开是为了看过程：先停下跟随，否则多出来的内容会把读者直接带到底部。
+			if (opening) {
+				lastUserScrollDirectionRef.current = null;
+				stopFollowingBottom();
+			}
+			const scroller = scrollerElementRef.current;
+			// 标题行可能正吸在顶部，量它自己得不到真实位置：以所在的块为准，对齐到标题此刻显示的地方。
+			const row = trigger.closest("[data-progress-group-sticky]")?.parentElement ?? trigger;
+			const top = trigger.getBoundingClientRect().top;
+			flushSync(change);
+			if (!scroller || shouldFollowBottomRef.current) return;
+			const hold = () => {
+				if (!row.isConnected) return;
+				const moved = row.getBoundingClientRect().top - top;
+				if (Math.abs(moved) > 0.5) scroller.scrollTop += moved;
+			};
+			hold();
+			// Virtuoso 重测后可能按自己的估算再滚一次。这个观察器建得比它晚，同一帧里在它之后、绘制之前执行。
+			const observer = new ResizeObserver(hold);
+			const list = scroller.querySelector(MESSAGE_FEED_LIST_SELECTOR);
+			if (list) observer.observe(list);
+			const timer = window.setTimeout(() => {
+				releaseRow();
+				const remaining = scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop;
+				if (opening || remaining > AT_BOTTOM_THRESHOLD_PX) return;
+				browsingHistoryRef.current = false;
+				setShouldFollowBottom(true);
+				startFollowingBottom();
+			}, HOLD_ROW_MS);
+			releaseRowRef.current = () => {
+				window.clearTimeout(timer);
+				observer.disconnect();
+			};
+		},
+		[releaseRow, setShouldFollowBottom, startFollowingBottom, stopFollowingBottom],
+	);
+	useEffect(() => releaseRow, [releaseRow]);
+
 	const onAtBottomChange = useCallback(
 		(atBottom: boolean) => {
 			if (!atBottom) return;
@@ -494,7 +551,8 @@ export function useMessageFeedScrollModel<T>({
 
 	const onWheel = useCallback(
 		(event: WheelEvent) => {
-			// 手势窗口用定时器结束：与 rAF 用自己的时间轴，不依赖两个时钟对齐。
+			releaseRow();
+			// 手势窗口用定时器结束
 			wheelGestureRef.current = true;
 			if (wheelQuietTimerRef.current !== null) window.clearTimeout(wheelQuietTimerRef.current);
 			wheelQuietTimerRef.current = window.setTimeout(() => {
@@ -508,11 +566,15 @@ export function useMessageFeedScrollModel<T>({
 				lastUserScrollDirectionRef.current = "down";
 			}
 		},
-		[stopFollowingBottom],
+		[releaseRow, stopFollowingBottom],
 	);
-	const onTouchStart = useCallback((event: TouchEvent) => {
-		lastTouchYRef.current = event.touches[0]?.clientY ?? null;
-	}, []);
+	const onTouchStart = useCallback(
+		(event: TouchEvent) => {
+			releaseRow();
+			lastTouchYRef.current = event.touches[0]?.clientY ?? null;
+		},
+		[releaseRow],
+	);
 	const onTouchMove = useCallback(
 		(event: TouchEvent) => {
 			const y = event.touches[0]?.clientY;
@@ -528,11 +590,15 @@ export function useMessageFeedScrollModel<T>({
 		},
 		[stopFollowingBottom],
 	);
-	const onPointerDown = useCallback((event: PointerEvent) => {
-		if (event.button !== 0) return;
-		pointerScrollingRef.current = true;
-		lastScrollTopRef.current = scrollerElementRef.current?.scrollTop ?? 0;
-	}, []);
+	const onPointerDown = useCallback(
+		(event: PointerEvent) => {
+			if (event.button !== 0) return;
+			releaseRow();
+			pointerScrollingRef.current = true;
+			lastScrollTopRef.current = scrollerElementRef.current?.scrollTop ?? 0;
+		},
+		[releaseRow],
+	);
 	const onPointerEnd = useCallback(() => {
 		pointerScrollingRef.current = false;
 	}, []);
@@ -569,6 +635,7 @@ export function useMessageFeedScrollModel<T>({
 	useEffect(() => {
 		if (previousResetKeyRef.current === resetKey) return;
 		previousResetKeyRef.current = resetKey;
+		releaseRow();
 		if (lerpAnimationFrameRef.current !== null) {
 			cancelAnimationFrame(lerpAnimationFrameRef.current);
 			lerpAnimationFrameRef.current = null;
@@ -583,7 +650,7 @@ export function useMessageFeedScrollModel<T>({
 		lastUserScrollDirectionRef.current = null;
 		setShouldFollowBottom(shouldInitiallyFollowBottom);
 		skipNextLerpRef.current = true;
-	}, [clearWheelGesture, resetKey, setShouldFollowBottom, shouldInitiallyFollowBottom]);
+	}, [clearWheelGesture, releaseRow, resetKey, setShouldFollowBottom, shouldInitiallyFollowBottom]);
 
 	useEffect(() => {
 		if (!initialTargetKey || !getItemKey || items.length === 0) return;
@@ -663,19 +730,21 @@ export function useMessageFeedScrollModel<T>({
 		if (Math.abs(target - element.scrollTop) > 0.5) element.scrollTop = target;
 	}, []);
 
+	const isResizing = useCallback(() => {
+		if (isWindowResizing()) return true;
+		const resizing =
+			typeof document === "undefined" ? null : document.documentElement.getAttribute(RESIZING_ATTRIBUTE);
+		// 拖面板时消息流的宽度是锁住的，高度变化只来自新内容或停顿后的重排，照常跟随。
+		if (resizing === RESIZING_PINNED) return false;
+		return layoutResizingRef.current || resizing !== null;
+	}, []);
+
 	const scheduleSnapToBottom = useCallback(() => {
-		if (layoutResizingRef.current || !shouldFollowBottomRef.current || snapAnimationFrameRef.current !== null) {
+		if (isResizing() || !shouldFollowBottomRef.current || snapAnimationFrameRef.current !== null) {
 			return;
 		}
 		snapAnimationFrameRef.current = requestAnimationFrame(snapToBottom);
-	}, [snapToBottom]);
-
-	const isResizing = useCallback(
-		() =>
-			layoutResizingRef.current ||
-			(typeof document !== "undefined" && document.documentElement.hasAttribute("data-resizing")),
-		[],
-	);
+	}, [isResizing, snapToBottom]);
 
 	/** 内容高度刚变、还没绘制：立刻按新高度补偿正文之后的部分，否则标签会错位一帧再回来。 */
 	const holdTail = useCallback(() => {
@@ -758,6 +827,15 @@ export function useMessageFeedScrollModel<T>({
 			scheduleSnapToBottom();
 		});
 		resizeObserver.observe(element);
+		let windowResizeEndFrame: number | null = null;
+		const unsubscribeWindowResizeEnd = onWindowResizeEnd(() => {
+			if (windowResizeEndFrame !== null) cancelAnimationFrame(windowResizeEndFrame);
+			windowResizeEndFrame = requestAnimationFrame(() => {
+				windowResizeEndFrame = null;
+				updateScrollToBottomVisibility();
+				snapToBottom();
+			});
+		});
 		return () => {
 			element.removeEventListener("wheel", onWheel);
 			element.removeEventListener("touchstart", onTouchStart);
@@ -768,6 +846,11 @@ export function useMessageFeedScrollModel<T>({
 			element.removeEventListener("scroll", onScroll);
 			element.removeEventListener("scrollend", settleScroll);
 			resizeObserver.disconnect();
+			unsubscribeWindowResizeEnd();
+			if (windowResizeEndFrame !== null) {
+				cancelAnimationFrame(windowResizeEndFrame);
+				windowResizeEndFrame = null;
+			}
 			if (scrollSettleTimerRef.current !== null) {
 				window.clearTimeout(scrollSettleTimerRef.current);
 				scrollSettleTimerRef.current = null;
@@ -790,6 +873,7 @@ export function useMessageFeedScrollModel<T>({
 		scheduleSnapToBottom,
 		scrollerElement,
 		settleScroll,
+		snapToBottom,
 		updateScrollToBottomVisibility,
 	]);
 
@@ -812,6 +896,7 @@ export function useMessageFeedScrollModel<T>({
 	// Markdown 与工具结果的多轮重测；列表渲染窗口保持固定，不在滚动过程中改布局参数。
 	// 流式期间交给上面的滑动跟随：Virtuoso 的 followOutput 会在增长时瞬间贴底，抵消滑动。
 	return {
+		toggleInPlace,
 		followOutput: followOutputEnabled && !gliding ? "auto" : false,
 		initialTopMostItemIndex,
 		onAtBottomChange,

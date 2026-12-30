@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { hasExplicitProxyEnv, proxyUrlFromPacResult, resolveSidecarProxyEnv } from "./proxy-env.js";
+import { hasExplicitProxyEnv, proxyUrlFromPacResult, resolveSystemProxyEnv } from "./system-proxy-env.js";
+
+const PROBE_URL = "https://example.com";
 
 describe("proxyUrlFromPacResult", () => {
 	it("直连时不产生代理", () => {
@@ -40,9 +42,9 @@ describe("hasExplicitProxyEnv", () => {
 	});
 });
 
-describe("resolveSidecarProxyEnv", () => {
+describe("resolveSystemProxyEnv", () => {
 	it("系统配了代理时注入 HTTPS_PROXY / HTTP_PROXY / NO_PROXY", async () => {
-		const resolved = await resolveSidecarProxyEnv(async () => "PROXY 127.0.0.1:7890", {});
+		const resolved = await resolveSystemProxyEnv(async () => "PROXY 127.0.0.1:7890", PROBE_URL, {});
 		expect(resolved.source).toBe("system");
 		expect(resolved.env.HTTPS_PROXY).toBe("http://127.0.0.1:7890");
 		expect(resolved.env.HTTP_PROXY).toBe("http://127.0.0.1:7890");
@@ -51,18 +53,19 @@ describe("resolveSidecarProxyEnv", () => {
 	});
 
 	it("系统直连时不注入任何变量", async () => {
-		const resolved = await resolveSidecarProxyEnv(async () => "DIRECT", {});
+		const resolved = await resolveSystemProxyEnv(async () => "DIRECT", PROBE_URL, {});
 		expect(resolved.source).toBe("direct");
 		expect(resolved.env).toEqual({});
 	});
 
 	it("父进程已有显式代理时不覆盖，也不去解析系统代理", async () => {
 		let called = false;
-		const resolved = await resolveSidecarProxyEnv(
+		const resolved = await resolveSystemProxyEnv(
 			async () => {
 				called = true;
 				return "PROXY 127.0.0.1:7890";
 			},
+			PROBE_URL,
 			{ HTTPS_PROXY: "http://mine:8080" },
 		);
 		expect(resolved.source).toBe("inherited");
@@ -70,10 +73,14 @@ describe("resolveSidecarProxyEnv", () => {
 		expect(called).toBe(false);
 	});
 
-	it("解析失败按直连处理，不阻塞桥接启动", async () => {
-		const resolved = await resolveSidecarProxyEnv(async () => {
-			throw new Error("no session");
-		}, {});
+	it("解析失败按直连处理，不阻塞子进程启动", async () => {
+		const resolved = await resolveSystemProxyEnv(
+			async () => {
+				throw new Error("no session");
+			},
+			PROBE_URL,
+			{},
+		);
 		expect(resolved.source).toBe("direct");
 		expect(resolved.env).toEqual({});
 	});

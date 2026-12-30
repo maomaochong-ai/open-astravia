@@ -5,7 +5,7 @@ import {
 	activityPanelOpenAtom,
 	activityPanelTabByProjectAtom,
 	backgroundTasksBySessionAtom,
-	subagentsBySessionAtom,
+	subagentsForSessionAtom,
 } from "@shared/store/atoms";
 import type { RuntimeSandboxGrantInfo } from "@astravia/runtime-core";
 import { createStore, Provider } from "jotai";
@@ -54,12 +54,9 @@ describe("header capability scopes", () => {
 				["runtime-b", [{ id: "task-b", command: "b", cwd: "/w", status: "running", outputFile: "", exitCode: undefined, startedAt: 1, tail: "" }]],
 			]),
 		);
-		store.set(
-			subagentsBySessionAtom,
-			new Map([
-				["runtime-b", [{ id: "sub-b", taskName: "sub", path: "", agentType: "worker", status: "running", task: "", parentSessionId: "runtime-b", startedAt: 1, generation: 1 }]],
-			]),
-		);
+		store.set(subagentsForSessionAtom("runtime-b"), [
+			{ id: "sub-b", taskName: "sub", path: "", agentType: "worker", status: "running", task: "", parentSessionId: "runtime-b", startedAt: 1, generation: 1 },
+		]);
 		const wrapper = ({ children }: { children: ReactNode }) => <Provider store={store}>{children}</Provider>;
 		const { result } = renderHook(
 			() => useBackgroundTasksBadgeModel(RUNTIME_IDS, "team-workspace"),

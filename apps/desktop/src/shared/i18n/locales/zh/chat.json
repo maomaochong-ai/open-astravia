@@ -18,7 +18,7 @@
 		"close": "关闭"
 	},
 	"sandboxReason": {
-		"binary_not_found": "未找到沙盒组件（Linux 需要 bubblewrap）",
+		"binary_not_found": "未找到沙盒组件",
 		"userns_unavailable": "系统禁止非特权 user namespace",
 		"binary_not_executable": "沙盒组件不可执行",
 		"probe_command_failed": "沙盒探测命令失败",
@@ -29,7 +29,8 @@
 		"temp_root_not_isolated": "沙盒临时目录不可用",
 		"write_root_not_enforced": "沙盒没能拦住越界写入",
 		"deny_write_not_enforced": "沙盒没能拦住禁止的写入",
-		"unknown_error": "未知沙盒错误"
+		"unknown_error": "未知沙盒错误",
+		"binary_not_found_linux": "未找到沙盒组件，需要安装 bubblewrap"
 	},
 	"annotations": {
 		"title": "问答批注",
@@ -450,7 +451,15 @@
 	},
 	"bashTerminalCard": {
 		"copyCommand": "复制命令",
-		"metaDescription": "本地元数据，仅 UI 展示，不发送给大模型"
+		"metaDescription": "本地元数据，仅 UI 展示，不发送给大模型",
+		"executing": "正在执行…",
+		"executed": "已执行命令",
+		"failed": "命令失败",
+		"cancelled": "已取消",
+		"backgroundRunning": "后台任务 {{id}} 运行中…",
+		"backgroundCompleted": "后台任务 {{id}} 已完成",
+		"backgroundKilled": "后台任务 {{id}} 已终止",
+		"backgroundFailed": "后台任务 {{id}} 失败"
 	},
 	"bottomPanel": {
 		"tablist": "底部面板标签",
@@ -637,7 +646,8 @@
 		},
 		"netChangeLabel": "净 {{net}}",
 		"newTextEmpty": "空替换文本",
-		"oldTextEmpty": "空匹配文本"
+		"oldTextEmpty": "空匹配文本",
+		"copyDiff": "复制差异"
 	},
 	"executionModeSelector": {
 		"fullAccess": {
@@ -674,7 +684,8 @@
 		"processedLabel": "模型使用图",
 		"showInFolderButton": "在文件管理器中显示原图",
 		"showInFinderButton": "在访达中显示原图",
-		"showInExplorerButton": "在资源管理器中显示原图"
+		"showInExplorerButton": "在资源管理器中显示原图",
+		"loadError": "无法加载此图片"
 	},
 	"inputActionBar": {
 		"chip": {
@@ -826,7 +837,8 @@
 				"shortcuts": "快捷键配置协助",
 				"agent": "Agent配置协助",
 				"unknown": "设置配置协助"
-			}
+			},
+			"seeNotes": "请看批注"
 		},
 		"assistantFoldTip": {
 			"collapseLabel": "收起",
@@ -1804,5 +1816,28 @@
 		"movedToProject": "会话已搬回项目目录",
 		"applied": "应用了 {{count}} 个文件",
 		"leftToMerge": "{{count}} 个文件两边都改过，留在项目目录里待合并，可以让这个会话接着合并。"
+	},
+	"previewConsent": {
+		"title": "这个文件不在任何项目里",
+		"description": "允许后就能预览它，以及同一文件夹里的其他文件。",
+		"allow": "允许预览…",
+		"error": "找不到这个文件，可能已被移动或删除"
+	},
+	"messageNotes": {
+		"toolbar": "选中文字的操作",
+		"addTitle": "添加批注",
+		"editTitle": "编辑批注",
+		"comment": "批注内容",
+		"placeholder": "写下你的批注（可留空）",
+		"add": "添加",
+		"save": "保存",
+		"send": "直接发送",
+		"close": "关闭批注",
+		"edit": "编辑批注",
+		"remove": "删除批注",
+		"clear": "清空批注",
+		"count": "{{count}} 条批注",
+		"locate": "回到原文",
+		"marker": "批注 {{number}}"
 	}
 }

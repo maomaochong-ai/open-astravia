@@ -6,10 +6,11 @@ import {
 	PLUGIN_MANAGEMENT_CHANNELS,
 	PLUGIN_MEDIA_CHANNELS,
 	PLUGIN_OCR_CHANNELS,
+	PLUGIN_PACKAGE_OPEN_EVENT,
 } from "../../shared/plugin-ipc.js";
 import { PLUGIN_REMOTE_VIEW_CHANNELS } from "../../shared/plugin-remote-views-ipc.js";
 import type { DesktopApi } from "../api.js";
-import { onIpcEvent } from "./helper.js";
+import { onIpcEvent, onIpcVoidEvent } from "./helper.js";
 
 type SecretsChangedListener = Parameters<DesktopApi["plugins"]["onSecretsChanged"]>[0];
 type SecretsChangedPayload = Parameters<SecretsChangedListener>[0];
@@ -92,6 +93,8 @@ export function createPluginsApi(ipc: IpcRenderer, webUtils: WebUtils): Pick<Des
 					act: (sessionId, input) => ipc.invoke(PLUGIN_CAPABILITY_CHANNELS.DESKTOP_CONTROL_ACT, sessionId, input),
 					launchApp: (sessionId, input) =>
 						ipc.invoke(PLUGIN_CAPABILITY_CHANNELS.DESKTOP_CONTROL_LAUNCH_APP, sessionId, input),
+					overlay: (sessionId, input) =>
+						ipc.invoke(PLUGIN_CAPABILITY_CHANNELS.DESKTOP_CONTROL_OVERLAY, sessionId, input),
 					permissionStatus: (sessionId) =>
 						ipc.invoke(PLUGIN_CAPABILITY_CHANNELS.DESKTOP_CONTROL_PERMISSION_STATUS, sessionId),
 					permissionRequest: (sessionId, input) =>
@@ -395,6 +398,10 @@ export function createPluginsApi(ipc: IpcRenderer, webUtils: WebUtils): Pick<Des
 				ipc.invoke(PLUGIN_MANAGEMENT_CHANNELS.INSTALL_FROM_ARCHIVE, archiveBuffer, options),
 			installFromUrl: (url, options) => ipc.invoke(PLUGIN_MANAGEMENT_CHANNELS.INSTALL_FROM_URL, url, options),
 			installFromPath: (path, options) => ipc.invoke(PLUGIN_MANAGEMENT_CHANNELS.INSTALL_FROM_PATH, path, options),
+			previewPackage: (path) => ipc.invoke(PLUGIN_MANAGEMENT_CHANNELS.PREVIEW_PACKAGE, path),
+			takeOpenedPackages: () => ipc.invoke(PLUGIN_MANAGEMENT_CHANNELS.TAKE_OPENED_PACKAGES),
+			onPackageOpened: (listener) => onIpcVoidEvent(ipc, PLUGIN_PACKAGE_OPEN_EVENT, listener),
+			exportPackage: (id) => ipc.invoke(PLUGIN_MANAGEMENT_CHANNELS.EXPORT_PACKAGE, id),
 			uninstall: (id) => ipc.invoke(PLUGIN_MANAGEMENT_CHANNELS.UNINSTALL, id),
 			setEnabled: (id, enabled) => ipc.invoke(PLUGIN_MANAGEMENT_CHANNELS.SET_ENABLED, id, enabled),
 			grantPermissions: (id, permissions) =>
@@ -408,6 +415,8 @@ export function createPluginsApi(ipc: IpcRenderer, webUtils: WebUtils): Pick<Des
 				ipc.invoke(PLUGIN_EXECUTION_CHANNELS.CLI_PROVIDER_STATUS_GET, pluginId, providerId),
 			retryCliProvider: (pluginId, providerId) =>
 				ipc.invoke(PLUGIN_EXECUTION_CHANNELS.CLI_PROVIDER_RETRY, pluginId, providerId),
+			installCliProvider: (pluginId, providerId) =>
+				ipc.invoke(PLUGIN_EXECUTION_CHANNELS.CLI_PROVIDER_INSTALL, pluginId, providerId),
 			runCliProvider: (pluginId, providerId, args, options) =>
 				ipc.invoke(PLUGIN_EXECUTION_CHANNELS.CLI_PROVIDER_RUN, pluginId, providerId, args, options),
 			spawnCliProvider: (pluginId, providerId, args, options) =>

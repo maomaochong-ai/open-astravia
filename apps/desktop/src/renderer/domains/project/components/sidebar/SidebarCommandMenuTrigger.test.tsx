@@ -2,7 +2,7 @@
 import { commandMenuOpenAtom } from "@shared/store/atoms";
 import { attentionSessionPathsAtom } from "@shared/store/attention-sessions-atoms";
 import { pendingInteractionPathsAtom } from "@shared/store/pending-interactions-atoms";
-import { runningSessionPathsAtom } from "@shared/store/running-sessions-atoms";
+import { runningSessionPathsAtom, swarmWorkingSessionPathsAtom } from "@shared/store/running-sessions-atoms";
 import common from "@/shared/i18n/locales/en/common.json";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { createInstance } from "i18next";
@@ -75,6 +75,17 @@ describe("SidebarCommandMenuTrigger indicator", () => {
 			store.set(pendingInteractionPathsAtom, new Map());
 			store.set(attentionSessionPathsAtom, new Set());
 		});
+		expect(indicator()).toBeNull();
+	});
+
+	it("counts a conversation with working swarm bees as running", () => {
+		const store = renderTrigger();
+
+		act(() => store.set(swarmWorkingSessionPathsAtom, new Set(["/queen"])));
+		expect(indicator()?.dataset.triggerIndicator).toBe("running");
+		expect(indicator()?.textContent).toBe("1");
+
+		act(() => store.set(swarmWorkingSessionPathsAtom, new Set()));
 		expect(indicator()).toBeNull();
 	});
 });

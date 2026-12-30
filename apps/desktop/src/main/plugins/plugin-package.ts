@@ -23,13 +23,14 @@ import type {
 	PluginLocales,
 	PluginManifest,
 } from "../../preload/api-types/plugins.js";
+import { ASTRAVIA_PLUGIN_PACKAGE_EXTENSION } from "./plugin-package-extension.js";
 import { effectivePluginCommands, effectivePluginPermissions } from "./plugin-permission-policy.js";
 
 interface PluginPackageLogger {
 	warn(message: string, error?: unknown): void;
 }
 
-export const ASTRAVIA_PLUGIN_PACKAGE_EXTENSION = ".astraviapkg";
+export { ASTRAVIA_PLUGIN_PACKAGE_EXTENSION };
 export const ASTRAVIA_PLUGIN_PACKAGE_MIME_TYPE = "application/vnd.astravia.plugin+zip";
 const MAX_PLUGIN_MANIFEST_BYTES = 1024 * 1024;
 
@@ -160,6 +161,7 @@ export type PluginVersionProjection = Pick<
 	| "ornaments"
 	| "agent"
 	| "cliProviders"
+	| "oauthProviders"
 	| "serviceProviders"
 	| "guidingWords"
 	| "defaultLocale"
@@ -198,6 +200,7 @@ export function projectPluginVersion(input: {
 		...projectPluginDecor(manifest, toResourceUrl),
 		agent: manifest.agent,
 		cliProviders: manifest.providers?.cli ?? [],
+		oauthProviders: manifest.providers?.oauth ?? [],
 		serviceProviders: manifest.providers?.services ?? [],
 		guidingWords: manifest.guidingWords,
 		defaultLocale: manifest.defaultLocale ?? "zh",

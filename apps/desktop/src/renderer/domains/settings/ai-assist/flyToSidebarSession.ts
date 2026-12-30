@@ -60,7 +60,9 @@ function scrollRowIntoView(row: HTMLElement): void {
 	const parentRect = scrollParent.getBoundingClientRect();
 	const rowRect = row.getBoundingClientRect();
 	const pad = 24;
-	if (rowRect.top >= parentRect.top + pad && rowRect.bottom <= parentRect.bottom - pad) return;
+	// 列表末尾的留白是被底部按钮盖住的高度，落在那里的行不算可见。
+	const covered = Number.parseFloat(getComputedStyle(scrollParent).paddingBottom) || 0;
+	if (rowRect.top >= parentRect.top + pad && rowRect.bottom <= parentRect.bottom - covered - pad) return;
 	const delta = rowRect.top - parentRect.top - parentRect.height * 0.33;
 	scrollParent.scrollTo({
 		top: Math.max(0, scrollParent.scrollTop + delta),

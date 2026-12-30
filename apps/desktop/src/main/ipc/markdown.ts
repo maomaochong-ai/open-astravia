@@ -7,9 +7,17 @@ import { HtmlPreviewService } from "../markdown/html-preview-service.js";
 import { readMarkdownImage } from "../markdown/image-resource.js";
 import { MermaidService } from "../markdown/mermaid-service.js";
 
+const activeMermaidServices = new Set<MermaidService>();
+
+/** 闲时/挂起时清空主进程 Mermaid SVG 缓存。 */
+export function reclaimMarkdownIdleMemory(): void {
+	for (const service of activeMermaidServices) service.clearCache();
+}
+
 export function registerMarkdownIpc(owner: WebContents): () => void {
 	const html = new HtmlPreviewService(owner, mainT("markdown.previewTitle"));
 	const mermaid = new MermaidService(owner);
+	activeMermaidServices.add(mermaid);
 	const icons = new FaviconService();
 	const input = (event: IpcMainInvokeEvent, value: unknown, max: number): string => {
 		if (event.sender !== owner || event.senderFrame !== owner.mainFrame) throw new Error("Untrusted Markdown caller");
@@ -28,6 +36,7 @@ export function registerMarkdownIpc(owner: WebContents): () => void {
 	return () => {
 		for (const channel of Object.values(MARKDOWN_CHANNELS)) ipcMain.removeHandler(channel);
 		html.dispose();
+		activeMermaidServices.delete(mermaid);
 		mermaid.dispose();
 		icons.dispose();
 	};

@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 /**
  * 登录卡右侧面板的背景视频。
  *
- * 素材来自 `build/login-ui/`（与 `pet/`、`icons/` 同一处打包资源目录）：
+ * 素材来自 `build/login-ui/`，由 Vite 静态导入并随渲染层产物输出，不再复制到 `resources/build`：
  * - `hero-neural.mp4` 是转码后的 H.264 High / 1280×720 / faststart，4.3MB；
  * - `hero-neural-poster.jpg` 是首帧封面，视频就绪前先铺它，避免黑块。
  *

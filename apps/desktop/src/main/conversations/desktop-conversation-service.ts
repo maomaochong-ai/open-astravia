@@ -17,7 +17,7 @@ import {
 import { resolveProjectExecutionMode, sanitizeRuntimeErrorMessage } from "@astravia/runtime-desktop";
 import { isSshProjectUri, normalizeProjectCwd } from "@astravia/ssh-transport";
 import { type DesktopSessionHistoryInfo, UNAVAILABLE_RUNTIME_SESSION_ACCESS } from "../../shared/session-access.js";
-import { swarmSessionService } from "../agent-swarm/swarm-session-service.js";
+import { swarmSessionService } from "../agent-swarm/swarm-session-service-instance.js";
 import { agentTeamStore } from "../agent-teams/agent-team-store.js";
 import { ensureLegacyAgentTeamOwnershipCatalog } from "../agent-teams/team-ownership-backfill.js";
 import { monitorRuntimeSession } from "../app-monitor/app-monitor-service.js";

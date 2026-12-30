@@ -34,6 +34,9 @@ export interface FilePreviewContext {
 	index: number;
 }
 
+/** 用户每放行一次范围外的预览就加一，让已经读取失败的预览重新读取。 */
+export const previewConsentRevisionAtom = atom(0);
+
 const filePreviewContextAtom = atom<FilePreviewContext | null>(null);
 
 /**

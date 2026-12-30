@@ -1,10 +1,13 @@
 import { parseProjectLocation } from "@astravia/ssh-transport";
+import { getFileExplorerEntryNameIssue } from "../../preload/file-explorer-entry-name.js";
 import type { DesktopConfig, DesktopConfigUpdater, ProjectEntry } from "../config/desktop-config-store.js";
 import { sameProjectPath } from "./project-path.js";
 
 export interface ProjectServiceDependencies {
 	readonly allowProjectRoot: (path: string) => void;
 	readonly createDirectory: (path: string) => Promise<void>;
+	/** 本机这个路径上有没有任何东西；判断不了时抛错，不能当成「没有」。 */
+	readonly pathExists: (path: string) => Promise<boolean>;
 	readonly readConfig: () => Promise<DesktopConfig>;
 	readonly updateConfig: (update: DesktopConfigUpdater) => Promise<DesktopConfig>;
 	/**
@@ -27,6 +30,10 @@ export interface ProjectServiceDependencies {
 	 */
 	readonly isExistingNonDirectory: (path: string) => Promise<boolean>;
 }
+
+export type ProjectCreateNewResult =
+	| { readonly status: "created"; readonly project: ProjectEntry }
+	| { readonly status: "exists" | "invalid_name" };
 
 export interface ProjectListSnapshot {
 	readonly workspacePath: string;
@@ -70,6 +77,8 @@ function assertProjectName(name: string): string {
 	}
 	return trimmed;
 }
+
+const MAX_PROJECT_NAME_LENGTH = 100;
 
 export class ProjectService {
 	constructor(private readonly dependencies: ProjectServiceDependencies) {}
@@ -115,6 +124,31 @@ export class ProjectService {
 		if (changed) this.dependencies.broadcastChanged();
 		this.dependencies.allowProjectRoot(projectPath);
 		return { path: projectPath, name: normalizedName };
+	}
+
+	/**
+	 * 在默认工作目录里新建项目，同名文件夹已存在时不沿用。
+	 *
+	 * 给手机用：那边看不到电脑上的文件夹，{@link create} 直接沿用已有目录的行为会让用户
+	 * 以为拿到的是空项目（ADR-0227）。
+	 */
+	async createNew(name: string): Promise<ProjectCreateNewResult> {
+		const trimmed = name.trim();
+		const config = await this.dependencies.readConfig();
+		const windows = /^[a-zA-Z]:|^\\\\/.test(config.workspacePath);
+		if (trimmed.length > MAX_PROJECT_NAME_LENGTH || getFileExplorerEntryNameIssue(trimmed, { windows })) {
+			return { status: "invalid_name" };
+		}
+		const path = joinPath(config.workspacePath, trimmed);
+		// 目录已被删掉、但列表或归档里还登记着的项目也算占用，否则会悄悄接上旧项目的会话。
+		if (
+			findProject(config.projects, path) ||
+			findProject(config.archivedProjects, path) ||
+			(await this.dependencies.pathExists(path))
+		) {
+			return { status: "exists" };
+		}
+		return { status: "created", project: await this.create(trimmed) };
 	}
 
 	async open(path: string, name?: string): Promise<ProjectEntry> {

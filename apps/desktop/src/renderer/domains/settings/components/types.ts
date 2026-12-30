@@ -35,6 +35,8 @@ export interface SettingsPageModel {
 	groups: readonly SettingsNavigationGroup[];
 	/** 内容区改渲染这个插件工作区视图（设置壳内嵌），而不是标签自己的设置页。 */
 	embeddedView?: { pluginId: string; viewId: string };
+	/** 内嵌视图的深链参数。 */
+	embeddedViewParams: Readonly<Record<string, string>>;
 	/** 展开的下级入口不是设置标签，由宿主自行导航（当前是插件工作区页面）。 */
 	onSelectNavigationChild: (key: string) => void;
 	/** 关闭内嵌视图，回到「更多选项」列表。 */

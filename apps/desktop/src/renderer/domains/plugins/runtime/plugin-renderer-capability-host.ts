@@ -59,10 +59,10 @@ export class PluginRendererCapabilityHost {
 		return operation();
 	}
 
-	openWorkspaceView(sessionId: string, viewId: string): Promise<void> {
+	openWorkspaceView(sessionId: string, viewId: string, params?: Readonly<Record<string, string>>): Promise<void> {
 		const session = this.sessions.get(sessionId);
 		if (!session) return Promise.reject(new Error("Plugin renderer capability session is not active"));
-		return session.hostedRoutes.openWorkspaceView(viewId);
+		return session.hostedRoutes.openWorkspaceView(viewId, params);
 	}
 }
 

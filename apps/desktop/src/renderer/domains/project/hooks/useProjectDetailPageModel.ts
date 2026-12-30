@@ -9,12 +9,12 @@ import {
 	activityPanelOpenAtom,
 	automationSessionLinksAtom,
 	batchProjectsAtom,
+	busySessionPathsAtom,
 	confirmDialogAtom,
 	isPersonalModeAtom,
 	pinnedSessionPathsAtom,
 	projectsAtom,
 	resolvedThemeAtom,
-	runningSessionPathsAtom,
 	runningTaskIdsAtom,
 	type SessionInfo,
 	scheduledTasksAtom,
@@ -165,7 +165,7 @@ export function useProjectDetailPageModel(
 	const claude = useProjectInstruction(decodedCwd, "CLAUDE.md", activeDocument === "CLAUDE.md");
 	const currentInstruction = activeDocument === "AGENTS.md" ? agents : claude;
 	const { content, setContent, loading, save, saveStatus, isDirty } = currentInstruction;
-	const runningPaths = useAtomValue(runningSessionPathsAtom);
+	const runningPaths = useAtomValue(busySessionPathsAtom);
 	const runningTaskIds = useAtomValue(runningTaskIdsAtom);
 	const scheduledTasks = useAtomValue(scheduledTasksAtom);
 	// 任务列表只在自动化页等处才会载入；详情页直接进来时 atom 还是空的，得自己拉一次。

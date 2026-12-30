@@ -1,5 +1,4 @@
-import { getSubagentsForSession, isSubagentActive, isWorkflowTask, subagentsBySessionAtom } from "@shared/store/atoms";
-import { useAtomValue } from "jotai";
+import { getSubagentsForSession, isSubagentActive, isWorkflowTask, useSubagentsBySession } from "@shared/store/atoms";
 import { lazy, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -23,7 +22,7 @@ export const workflowTabDefinition: ActivityTabDefinition = {
 	useMeta: () => {
 		const { t } = useTranslation("chat");
 		const runtimeIds = useActivityRuntimeIds();
-		const subagentsMap = useAtomValue(subagentsBySessionAtom);
+		const subagentsMap = useSubagentsBySession(runtimeIds);
 		const workflows = useMemo(
 			() =>
 				collectRuntimeItems(runtimeIds, (runtimeId) =>

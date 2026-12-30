@@ -64,7 +64,7 @@ describe("plugin host API diagnostics", () => {
 			},
 		});
 
-		createFsApi(installedPlugin(["fs.read"]), CAPABILITY_SESSION_ID).watchDirectory("C:/workspace", vi.fn());
+		createFsApi(installedPlugin(["fs.read"]), CAPABILITY_SESSION_ID, []).watchDirectory("C:/workspace", vi.fn());
 
 		await vi.waitFor(() => expect(mocks.logError).toHaveBeenCalledOnce());
 		expect(unsubscribe).toHaveBeenCalledOnce();

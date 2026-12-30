@@ -1,4 +1,5 @@
 import { useProjectActions } from "@domains/project/hooks/useProjects";
+import { listBusySessionPaths } from "@shared/lib/session-busy-paths";
 import { activeSessionAtom, confirmDialogAtom, openSessionFnRef } from "@shared/store/atoms";
 import { dismissToast, showToast } from "@shared/store/toast-atoms";
 import { useStore } from "jotai";
@@ -32,7 +33,7 @@ export function useSessionHandoff(): {
 
 	const running = useCallback(
 		async (session: HandoffSession): Promise<boolean> => {
-			const paths = await window.astravia.session.listRunning().catch(() => [] as string[]);
+			const paths = await listBusySessionPaths();
 			if (!paths.includes(session.path)) return false;
 			showToast({ variant: "info", message: t("worktreeHandoff.running") });
 			return true;

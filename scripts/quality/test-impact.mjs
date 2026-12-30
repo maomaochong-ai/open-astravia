@@ -298,12 +298,28 @@ const RETIRED_CODEMODE_TESTS = desktopTests(
 	"src/renderer/domains/conversation/session-conversation/MessageListFooter.test.tsx",
 );
 const RETIRED_AGENT_TEAM_DIRECTORY_TESTS = desktopTests("src/renderer/shared/agent-teams/agent-team-directory.test.ts");
+const RETIRED_SIDECAR_PROXY_TESTS = desktopTests("src/main/proxy/system-proxy-env.test.ts");
+const RETIRED_PLUGIN_PACKAGE_OPEN_TESTS = desktopTests(
+	"src/main/plugins/plugin-package-open-queue.test.ts",
+	"src/renderer/domains/abilities/components/PluginPackageInstallHost.test.tsx",
+);
+const RETIRED_CONTEXT_PRESSURE_TESTS = {
+	workspaceKey: "coding-agent",
+	tests: ["test/runtime-core/context-runtime.test.ts"],
+};
 /** 内容创作设置页删除自绘外壳样式后，导航与布局约定由设置页测试继续钉住。 */
 const RETIRED_CONTENT_CREATION_SETTINGS_TESTS = {
 	workspaceKey: "presets/content-creation",
 	tests: ["test/settings-view.dom.test.tsx"],
 };
 const RETIRED_SOURCE_TESTS = new Map([
+	["apps/desktop/src/main/im-host/proxy-env.ts", RETIRED_SIDECAR_PROXY_TESTS],
+	["apps/desktop/src/main/im-host/proxy-env.test.ts", RETIRED_SIDECAR_PROXY_TESTS],
+	["apps/desktop/src/main/plugins/plugin-package-open-service.ts", RETIRED_PLUGIN_PACKAGE_OPEN_TESTS],
+	["apps/desktop/src/main/plugins/plugin-package-open.test.ts", RETIRED_PLUGIN_PACKAGE_OPEN_TESTS],
+	["apps/desktop/src/main/plugins/plugin-package-open.ts", RETIRED_PLUGIN_PACKAGE_OPEN_TESTS],
+	["packages/coding-agent/src/compaction/context-pressure-reduction.ts", RETIRED_CONTEXT_PRESSURE_TESTS],
+	["packages/coding-agent/test/context-pressure-reduction.test.ts", RETIRED_CONTEXT_PRESSURE_TESTS],
 	[
 		"packages/plugins/presets/content-creation/src/settings/settings-shell.css",
 		RETIRED_CONTENT_CREATION_SETTINGS_TESTS,

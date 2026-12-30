@@ -9,6 +9,7 @@ import { MessageFeed } from "@astravia-org/theme-ui/chat/MessageFeedView";
 import { MessageFeedLayout } from "@astravia-org/theme-ui/chat/MessageFeedLayoutView";
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo } from "react";
 import type { ListItem } from "react-virtuoso";
+import { ToggleInPlaceContext } from "../components/message-list/toggleInPlace";
 import type { MessageListModel } from "../components/message-list/types";
 
 /** Everything the viewport parts render from; parts never read the feed or global state. */
@@ -71,7 +72,11 @@ export function ConversationViewportFrame({
 		<ConversationViewportContext.Provider value={state}>
 			<MessageFeed.Root>
 				<MessageFeedLayout.Frame asChild>
-					<div data-message-viewport="stable">{children}</div>
+					<div data-message-viewport="stable">
+						<ToggleInPlaceContext.Provider value={model.scroll.toggleInPlace}>
+							{children}
+						</ToggleInPlaceContext.Provider>
+					</div>
 				</MessageFeedLayout.Frame>
 			</MessageFeed.Root>
 		</ConversationViewportContext.Provider>

@@ -19,6 +19,7 @@ import type {
 	DesktopElementSnapshotInput,
 	DesktopLaunchAppInput,
 	DesktopLaunchAppResult,
+	DesktopOverlayInput,
 	DesktopPermissionRequestInput,
 	DesktopPermissionRequestResult,
 	DesktopPermissionStatus,
@@ -121,6 +122,7 @@ import type {
 	PluginMediaProviderSubmitRequest,
 	PluginMediaSubmitRequest,
 	PluginMediaTransferResponse,
+	PluginOAuthProviderManifest,
 	PluginPermission,
 	PluginPutBlobFromFileInput,
 	PluginServiceArtifactPayload,
@@ -237,6 +239,7 @@ export interface InstalledPlugin {
 	agent?: PluginAgentManifest;
 	/** Host-managed executable dependencies declared by this plugin. */
 	cliProviders?: PluginCliProviderManifest[];
+	oauthProviders?: PluginOAuthProviderManifest[];
 	/** Host-managed local services declared by this plugin. */
 	serviceProviders?: PluginServiceProviderManifest[];
 	styleUrls: string[];
@@ -304,6 +307,42 @@ export interface PluginInstallOptions {
 	expectedId?: string;
 	expectedVersion?: string;
 	npm?: PluginNpmDistribution;
+}
+
+/** A local package read before installation; nothing has been written to the plugin store yet. */
+export interface PluginPackagePreview {
+	path: string;
+	fileName: string;
+	/** Pass back as `expectedSha256` so only the previewed bytes can be installed. */
+	sha256: string;
+	id: string;
+	/** May be a `%key%` placeholder; resolve it with `locales` and `defaultLocale`. */
+	name: string;
+	version: string;
+	description?: string;
+	author?: string;
+	/** Iconify name, external URL, or a data URL for an icon inside the package. */
+	iconUrl?: string;
+	defaultLocale: string;
+	locales: PluginLocales;
+	permissions: PluginPermission[];
+	commands: string[];
+	/** Why this package cannot be installed here; absent when it can. */
+	blocked?: "system-plugin" | "incompatible-api";
+	/** The version this package would replace. */
+	installed?: {
+		version: string;
+		enabled: boolean;
+		permissions: PluginPermission[];
+		grantedPermissions: PluginPermission[];
+		commands: string[];
+		grantedCommands: string[];
+	};
+}
+
+export interface PluginPackageExportResult {
+	/** Absent when the user cancelled the save dialog. */
+	path?: string;
 }
 
 export interface PluginSetupInput {
@@ -792,6 +831,7 @@ export interface DesktopPluginCapabilityDesktopControlApi {
 	screenSnapshot(sessionId: string, input: DesktopScreenSnapshotInput): Promise<DesktopScreenSnapshot>;
 	act(sessionId: string, input: DesktopActInput): Promise<DesktopActionResult>;
 	launchApp(sessionId: string, input: DesktopLaunchAppInput): Promise<DesktopLaunchAppResult>;
+	overlay(sessionId: string, input: DesktopOverlayInput): Promise<void>;
 	permissionStatus(sessionId: string): Promise<DesktopPermissionStatus>;
 	permissionRequest(sessionId: string, input: DesktopPermissionRequestInput): Promise<DesktopPermissionRequestResult>;
 }
@@ -890,6 +930,14 @@ export interface DesktopPluginsApi {
 	installFromUrl(url: string, options?: PluginInstallOptions): Promise<InstalledPlugin>;
 	/** Install from a local .astraviapkg absolute path; legacy .zip is accepted for compatibility. */
 	installFromPath(path: string, options?: PluginInstallOptions): Promise<InstalledPlugin>;
+	/** Read a local package's identity and requested access without installing it. */
+	previewPackage(path: string): Promise<PluginPackagePreview>;
+	/** Take the package files opened from the OS (double click, "open with") that nobody handled yet. */
+	takeOpenedPackages(): Promise<string[]>;
+	/** Fired when {@link takeOpenedPackages} has something new. */
+	onPackageOpened(listener: () => void): () => void;
+	/** Save an installed plugin as a `.astraviapkg` file, asking the user where to put it. */
+	exportPackage(id: string): Promise<PluginPackageExportResult>;
 	uninstall(id: string): Promise<void>;
 	setEnabled(id: string, enabled: boolean): Promise<void>;
 	grantPermissions(id: string, permissions: PluginPermission[]): Promise<InstalledPlugin>;
@@ -901,6 +949,7 @@ export interface DesktopPluginsApi {
 	applySetup(id: string, input: PluginSetupInput): Promise<InstalledPlugin>;
 	getCliProviderStatus(pluginId: string, providerId: string): Promise<PluginCliProviderStatus>;
 	retryCliProvider(pluginId: string, providerId: string): Promise<void>;
+	installCliProvider(pluginId: string, providerId: string): Promise<void>;
 	runCliProvider(
 		pluginId: string,
 		providerId: string,

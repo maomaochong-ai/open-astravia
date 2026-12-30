@@ -1,5 +1,5 @@
 import { createWriteStream, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { rm } from "node:fs/promises";
+import { rename, rm } from "node:fs/promises";
 import { request as httpRequest } from "node:http";
 import { request as httpsRequest } from "node:https";
 import { tmpdir } from "node:os";
@@ -13,12 +13,32 @@ interface InternalState {
 	queue: string[];
 	abortFns: Map<string, () => void>;
 	rates: Map<string, { lastBytes: number; lastTs: number }>;
+	lastNotify: Map<string, number>;
+	headers: Map<string, Record<string, string>>;
 }
 
 type DownloadEventSink = (event: DownloadEvent) => void;
 
 const MAX_CONCURRENT = 2;
+const MAX_REDIRECTS = 10;
+const PROGRESS_NOTIFY_INTERVAL_MS = 200;
 const STATE_FILE_NAME = "downloads.json";
+
+/** 校验并归一化相对下载路径，拒绝绝对路径、路径穿越与 Windows 盘符。 */
+export function normalizeDownloadRelativePath(relativePath: string): string {
+	if (typeof relativePath !== "string" || relativePath.trim().length === 0 || relativePath.includes("\0")) {
+		throw new Error("无效的下载相对路径");
+	}
+	const normalized = relativePath.replace(/\\/g, "/");
+	if (normalized.startsWith("/") || /^[a-zA-Z]:/.test(normalized)) {
+		throw new Error("下载路径必须是相对路径");
+	}
+	const parts = normalized.split("/").filter((part) => part.length > 0);
+	if (parts.length === 0 || parts.some((part) => part === "." || part === ".." || part.includes(":"))) {
+		throw new Error("下载路径不能包含路径穿越");
+	}
+	return parts.join("/");
+}
 
 export class DesktopDownloadService {
 	private eventSink: DownloadEventSink | undefined;
@@ -28,6 +48,8 @@ export class DesktopDownloadService {
 		queue: [],
 		abortFns: new Map(),
 		rates: new Map(),
+		lastNotify: new Map(),
+		headers: new Map(),
 	};
 	private readonly stateFilePath: string;
 
@@ -53,8 +75,13 @@ export class DesktopDownloadService {
 		const dir = params.saveDir || this.getDefaultDir();
 		if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
 
-		const inferredName = params.filename || decodeURIComponent(basename(new URL(params.url).pathname)) || "download";
-		const finalPath = this.uniqueFilename(dir, inferredName);
+		let targetName: string;
+		if (params.relativePath !== undefined) {
+			targetName = normalizeDownloadRelativePath(params.relativePath);
+		} else {
+			targetName = params.filename || decodeURIComponent(basename(new URL(params.url).pathname)) || "download";
+		}
+		const finalPath = params.overwrite ? join(dir, ...targetName.split("/")) : this.uniqueFilename(dir, targetName);
 		const item: DownloadItem = {
 			id: this.makeId(),
 			url: params.url,
@@ -66,9 +93,10 @@ export class DesktopDownloadService {
 			createdAt: Date.now(),
 		};
 		this.state.items.set(item.id, item);
+		this.state.headers.set(item.id, { ...(params.headers ?? {}) });
 		this.state.queue.push(item.id);
 		this.notifyAdded(item);
-		this.pump(params.headers);
+		this.pump();
 		return item;
 	}
 
@@ -108,13 +136,13 @@ export class DesktopDownloadService {
 	cancel(id: string): void {
 		const item = this.state.items.get(id);
 		if (!item) return;
+		item.status = "canceled";
+		item.speedBytesPerSec = 0;
 		this.state.abortFns.get(id)?.();
 		this.state.abortFns.delete(id);
 		this.state.active.delete(id);
 		const queueIndex = this.state.queue.indexOf(id);
 		if (queueIndex >= 0) this.state.queue.splice(queueIndex, 1);
-		item.status = "canceled";
-		item.speedBytesPerSec = 0;
 		this.notifyUpdated(item);
 		this.persist();
 		this.pump();
@@ -125,11 +153,16 @@ export class DesktopDownloadService {
 		if (!item) return;
 		this.cancel(id);
 		this.state.items.delete(id);
-		if (deleteFile && existsSync(item.path)) {
-			try {
-				await rm(item.path, { force: true });
-			} catch {
-				// Ignore file cleanup failures and still remove the download record.
+		this.state.headers.delete(id);
+		this.state.lastNotify.delete(id);
+		if (deleteFile) {
+			for (const path of [item.path, `${item.path}.part`]) {
+				if (!existsSync(path)) continue;
+				try {
+					await rm(path, { force: true });
+				} catch {
+					// Ignore file cleanup failures and still remove the download record.
+				}
 			}
 		}
 		this.notifyRemoved(id);
@@ -149,7 +182,7 @@ export class DesktopDownloadService {
 	showInFolder(id: string): void {
 		const item = this.state.items.get(id);
 		if (!item) return;
-		shell.showItemInFolder(item.path);
+		shell.showItemInFolder(existsSync(item.path) ? item.path : `${item.path}.part`);
 	}
 
 	getDefaultDir(): string {
@@ -210,11 +243,11 @@ export class DesktopDownloadService {
 
 	private uniqueFilename(dir: string, name: string): string {
 		let candidate = join(dir, name);
-		if (!existsSync(candidate)) return candidate;
+		if (!existsSync(candidate) && !existsSync(`${candidate}.part`)) return candidate;
 		const extension = extname(name);
 		const base = basename(name, extension);
 		let index = 1;
-		while (existsSync(candidate)) {
+		while (existsSync(candidate) || existsSync(`${candidate}.part`)) {
 			candidate = join(dir, `${base} (${index})${extension}`);
 			index += 1;
 		}
@@ -230,42 +263,62 @@ export class DesktopDownloadService {
 		return `dl_${Date.now()}_${Math.floor(Math.random() * 1e6)}`;
 	}
 
-	private pump(headers?: Record<string, string>): void {
+	private pump(): void {
 		while (this.state.active.size < MAX_CONCURRENT && this.state.queue.length > 0) {
 			const id = this.state.queue.shift();
 			if (!id) break;
 			const item = this.state.items.get(id);
 			if (!item || item.status !== "queued") continue;
 			this.state.active.add(id);
-			this.startTransfer(item, headers).catch((error: unknown) => {
-				item.status = "failed";
-				item.error = error instanceof Error ? error.message : String(error);
-				this.notifyUpdated(item);
+			this.startTransfer(item).catch((error: unknown) => {
+				if (item.status === "downloading" || item.status === "queued") {
+					item.status = "failed";
+					item.error = error instanceof Error ? error.message : String(error);
+					item.speedBytesPerSec = 0;
+					this.notifyUpdated(item);
+					this.persist();
+				}
 				this.state.active.delete(id);
-				this.persist();
-				this.pump(headers);
+				this.state.abortFns.delete(id);
+				this.state.rates.delete(id);
+				this.state.lastNotify.delete(id);
+				this.pump();
 			});
 		}
 	}
 
-	private startTransfer(item: DownloadItem, headers?: Record<string, string>): Promise<void> {
+	private startTransfer(item: DownloadItem, redirects = 0, transferUrl = item.url): Promise<void> {
 		return new Promise((resolve, reject) => {
-			const url = new URL(item.url);
+			const url = new URL(transferUrl);
 			const isHttps = url.protocol === "https:";
 			const requester = isHttps ? httpsRequest : httpRequest;
+			const partPath = `${item.path}.part`;
 			let resumeFrom = 0;
-			if (existsSync(item.path)) {
+			if (existsSync(partPath)) {
 				try {
-					const file = statSync(item.path);
-					resumeFrom = file.size;
+					resumeFrom = statSync(partPath).size;
 					item.receivedBytes = resumeFrom;
 				} catch {
 					resumeFrom = 0;
 				}
 			}
 
-			const requestHeaders: Record<string, string> = { ...(headers ?? {}) };
+			const requestHeaders: Record<string, string> = { ...(this.state.headers.get(item.id) ?? {}) };
 			if (resumeFrom > 0) requestHeaders.Range = `bytes=${resumeFrom}-`;
+
+			let settled = false;
+			const settle = (error?: unknown): void => {
+				if (settled) return;
+				settled = true;
+				if (error === undefined) resolve();
+				else reject(error);
+			};
+			const release = (): void => {
+				this.state.abortFns.delete(item.id);
+				this.state.rates.delete(item.id);
+				this.state.lastNotify.delete(item.id);
+				this.state.active.delete(item.id);
+			};
 
 			item.status = "downloading";
 			this.notifyUpdated(item);
@@ -285,25 +338,47 @@ export class DesktopDownloadService {
 						response.statusCode < 400 &&
 						response.headers.location
 					) {
-						item.url = new URL(response.headers.location, url).toString();
+						const nextUrl = new URL(response.headers.location, url).toString();
 						response.resume();
-						this.startTransfer(item, headers).then(resolve, reject);
+						if (redirects >= MAX_REDIRECTS) {
+							settle(new Error("重定向次数过多"));
+							return;
+						}
+						this.startTransfer(item, redirects + 1, nextUrl).then(
+							() => settle(),
+							(error) => settle(error),
+						);
 						return;
 					}
 
 					if (response.statusCode === 416) {
-						item.status = "completed";
-						item.completedAt = Date.now();
-						this.notifyUpdated(item);
-						this.state.active.delete(item.id);
-						this.persist();
-						this.pump(headers);
-						resolve();
+						response.resume();
+						const complete = (): void => {
+							release();
+							if (item.status !== "canceled" && item.status !== "paused") {
+								item.status = "completed";
+								item.completedAt = Date.now();
+								item.error = undefined;
+								this.notifyUpdated(item);
+							}
+							this.persist();
+							this.pump();
+							settle();
+						};
+						if (existsSync(partPath)) {
+							rename(partPath, item.path).then(complete, (error: unknown) => {
+								release();
+								settle(error);
+							});
+						} else {
+							complete();
+						}
 						return;
 					}
 
 					if (!response.statusCode || response.statusCode < 200 || response.statusCode >= 300) {
-						reject(new Error(`HTTP ${response.statusCode}`));
+						response.resume();
+						settle(new Error(`HTTP ${response.statusCode}`));
 						return;
 					}
 
@@ -311,71 +386,121 @@ export class DesktopDownloadService {
 					const partLength = lengthHeader ? Number(lengthHeader) : 0;
 					if (response.statusCode === 206) {
 						const contentRange = response.headers["content-range"];
-						if (contentRange) {
-							const match = /\/(\d+)$/.exec(contentRange);
-							if (match) item.totalBytes = Number(match[1]);
-						}
+						const match = contentRange ? /\/(\d+)$/.exec(contentRange) : null;
+						if (match) item.totalBytes = Number(match[1]);
 					} else {
 						item.totalBytes = partLength;
 						item.receivedBytes = 0;
-						if (existsSync(item.path)) this.removeFileSync(item.path);
+						if (existsSync(partPath)) this.removeFileSync(partPath);
 					}
 					this.notifyUpdated(item);
 
-					this.ensureDir(item.path);
-					const writeStream = createWriteStream(item.path, {
+					this.ensureDir(partPath);
+					const writeStream = createWriteStream(partPath, {
 						flags: resumeFrom > 0 && response.statusCode === 206 ? "a" : "w",
 					});
 					let aborted = false;
-					const abort = () => {
+					let ended = false;
+					let closed = false;
+					let lastNotify = Date.now();
+					let settledStream = false;
+					const abort = (): void => {
 						aborted = true;
 						request.destroy();
 						writeStream.destroy();
+						if (!settledStream) {
+							settledStream = true;
+							release();
+							settle();
+						}
+					};
+					const failStream = (error: unknown): void => {
+						if (settledStream) return;
+						settledStream = true;
+						release();
+						if (!aborted && !closed) {
+							writeStream.destroy();
+							request.destroy();
+						}
+						settle(error);
 					};
 					this.state.abortFns.set(item.id, abort);
 					this.state.rates.set(item.id, { lastBytes: item.receivedBytes, lastTs: Date.now() });
 
 					response.on("data", (chunk: Buffer) => {
-						if (aborted) return;
-						writeStream.write(chunk);
+						if (aborted || settledStream) return;
 						item.receivedBytes += chunk.length;
 						this.updateRate(item);
-						this.notifyUpdated(item);
+						if (!writeStream.write(chunk)) {
+							response.pause();
+							writeStream.once("drain", () => {
+								if (!aborted) response.resume();
+							});
+						}
+						const now = Date.now();
+						if (now - lastNotify >= PROGRESS_NOTIFY_INTERVAL_MS) {
+							lastNotify = now;
+							this.notifyUpdated(item);
+						}
+					});
+
+					writeStream.on("error", (error) => {
+						failStream(error);
 					});
 
 					response.on("end", () => {
-						if (aborted) return;
-						writeStream.end();
-						writeStream.on("close", () => {
-							this.state.abortFns.delete(item.id);
-							this.state.rates.delete(item.id);
-							this.state.active.delete(item.id);
-							if (item.status !== "canceled" && item.status !== "paused") {
-								item.status = "completed";
-								item.completedAt = Date.now();
+						if (aborted || settledStream) return;
+						ended = true;
+						writeStream.end(() => {
+							if (aborted || settledStream) return;
+							settledStream = true;
+							closed = true;
+							release();
+							const complete = (): void => {
+								if (item.status !== "canceled" && item.status !== "paused") {
+									item.status = "completed";
+									item.completedAt = Date.now();
+									item.error = undefined;
+								}
 								this.notifyUpdated(item);
-							}
-							this.persist();
-							this.pump(headers);
-							resolve();
+								this.persist();
+								this.pump();
+								settle();
+							};
+							rename(partPath, item.path).then(complete, (error: unknown) => {
+								if (item.status === "downloading") {
+									item.status = "failed";
+									item.error = error instanceof Error ? error.message : String(error);
+									this.notifyUpdated(item);
+									this.persist();
+								}
+								this.pump();
+								settle(error);
+							});
 						});
 					});
 
+					response.on("aborted", () => {
+						if (!aborted && !ended) failStream(new Error("下载连接中断"));
+					});
+
+					response.on("close", () => {
+						if (!aborted && !ended) failStream(new Error("下载连接中断"));
+					});
+
 					response.on("error", (error) => {
-						writeStream.destroy();
-						this.state.abortFns.delete(item.id);
-						this.state.rates.delete(item.id);
-						this.state.active.delete(item.id);
-						reject(error);
+						failStream(error);
 					});
 				},
 			);
 
 			request.on("error", (error) => {
-				this.state.abortFns.delete(item.id);
-				this.state.rates.delete(item.id);
-				this.state.active.delete(item.id);
-				reject(error);
+				if (settled) return;
+				release();
+				settle(error);
+			});
+			request.on("timeout", () => {
+				request.destroy(new Error("下载请求超时"));
 			});
 			request.end();
 		});

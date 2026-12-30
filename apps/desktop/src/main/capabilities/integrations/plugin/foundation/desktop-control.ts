@@ -78,6 +78,17 @@ export const pluginDesktopControlMethods = {
 		return session.access.client.invoke(FOUNDATION_DESKTOP_CONTROL_CAPABILITIES.LAUNCH_APP, parsed);
 	},
 
+	desktopOverlay(this: PluginCapabilitySessionAccess, sessionId: string, input: unknown): Promise<void> {
+		const raw = objectInput(input);
+		const target = requireTarget(raw);
+		const session =
+			target === "frontmost"
+				? this.session(sessionId, { permission: PLUGIN_CAPABILITY_PERMISSIONS.DESKTOP_CONTROL_FRONTMOST })
+				: this.session(sessionId, { permission: PLUGIN_CAPABILITY_PERMISSIONS.DESKTOP_CONTROL_OBSERVE });
+		const parsed = FOUNDATION_DESKTOP_CONTROL_CAPABILITIES.OVERLAY.parseInput({ ...raw, target });
+		return session.access.client.invoke(FOUNDATION_DESKTOP_CONTROL_CAPABILITIES.OVERLAY, parsed);
+	},
+
 	desktopPermissionStatus(this: PluginCapabilitySessionAccess, sessionId: string): Promise<DesktopPermissionStatus> {
 		const session = this.session(sessionId, { permission: PLUGIN_CAPABILITY_PERMISSIONS.DESKTOP_CONTROL_OBSERVE });
 		return session.access.client.invoke(FOUNDATION_DESKTOP_CONTROL_CAPABILITIES.PERMISSION_STATUS, undefined);

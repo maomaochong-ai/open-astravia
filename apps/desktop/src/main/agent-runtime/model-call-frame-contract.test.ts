@@ -178,6 +178,75 @@ describe("Desktop RuntimeHost model-call frame contract", () => {
 		}
 	}, 30_000);
 
+	it("delivers a conversation swarm_spawn call with projected description and typical worker fields", async () => {
+		const cwd = await temporaryDirectory("desktop-frame-swarm-call-workspace-");
+		const server = await startOpenAiResponsesTestServer((_request, index) => {
+			if (index === 0) {
+				return {
+					kind: "events",
+					events: toolCallResponseEvents(
+						"swarm_spawn",
+						{
+							description: "Spawn two workers to inspect the project",
+							goal: "Inspect the project",
+							tasks: [{ title: "Inspect the tests", worker: "reader" }],
+							workers: [
+								{
+									name: "reader",
+									kind: "readonly",
+									brief: "Inspect the project tests and report findings.",
+									title: "Inspect tests",
+									paths: [],
+									todos: [],
+								},
+							],
+						},
+						{ callId: "call_swarm_spawn", itemId: "item_swarm_spawn", responseId: "response_swarm_spawn" },
+					),
+				};
+			}
+			return { kind: "events", events: textResponseEvents("swarm call complete") };
+		});
+		servers.push(server);
+		const model = { ...MODEL, baseUrl: server.baseUrl };
+		const agentStateDir = await temporaryDirectory("desktop-frame-swarm-call-agent-");
+		const sessionDir = await temporaryDirectory("desktop-frame-swarm-call-sessions-");
+		const fixture = createRuntimeFixture("runtime", agentStateDir, model);
+		fixtures.push(fixture);
+		const created = await fixture.runtime.createSession({
+			cwd,
+			agentDir: agentStateDir,
+			sessionDir,
+			model,
+			thinkingLevel: "off",
+			executionMode: "full-access",
+			agent: createCodingAgentRuntimeSessionSelection({
+				scenario: "conversation",
+				enableBackgroundTasks: false,
+				includeAgentSkills: false,
+				deferredTools: true,
+				sessionRuntimeTools: createSwarmToolRegistrations({
+					spawn: async () => {
+						throw new Error("SWARM_PORT_REACHED");
+					},
+				} as never),
+			}),
+		});
+
+		await fixture.runtime.prompt(created.sessionId, { text: "Open a swarm for this task" });
+
+		const swarmSpawn = (observeRequest(server, 0).body.tools as Array<Record<string, unknown>>).find(
+			(tool) => tool.name === "swarm_spawn",
+		);
+		const parameters = swarmSpawn?.parameters as Record<string, unknown> | undefined;
+		expect(parameters).toBeDefined();
+		const properties = parameters?.properties as Record<string, unknown> | undefined;
+		expect(properties?.description).toBeDefined();
+		const secondRequest = collectStringValues(server.requests[1]?.body.input).join("\n");
+		expect(secondRequest).toContain("SWARM_PORT_REACHED");
+		expect(secondRequest).not.toContain("Validation failed for tool");
+	}, 30_000);
+
 	it("expands an explicitly referenced swarm skill and offers swarm_spawn in the same frame", async () => {
 		const cwd = await temporaryDirectory("desktop-frame-swarm-skill-workspace-");
 		const server = await createServer();

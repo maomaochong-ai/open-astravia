@@ -4,7 +4,17 @@ import { act, render, screen } from "@testing-library/react";
 import { createStore, Provider } from "jotai";
 import { describe, expect, it, vi } from "vitest";
 
-const shiki = vi.hoisted(() => ({ codeToHtml: vi.fn(async () => "<pre>highlighted</pre>") }));
+const shiki = vi.hoisted(() => {
+	const codeToHtml = vi.fn(async () => "<pre>highlighted</pre>");
+	return {
+		codeToHtml,
+		createHighlighter: vi.fn(async () => ({
+			loadLanguage: vi.fn(async () => undefined),
+			codeToHtml,
+			dispose: vi.fn(),
+		})),
+	};
+});
 vi.mock("shiki", () => shiki);
 vi.mock("../../activity-panel/components/previews/MarkdownPreview", () => ({
 	MarkdownPreview: ({ content }: { content: string }) => <div data-testid="markdown">{content.length}</div>,

@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { ABILITY_TYPE_ICON, ABILITY_TYPE_LABEL_KEY } from "../../lib/ability-presentation";
 import type { BundleAbility } from "../../types";
 import { AbilityIcon } from "../AbilityIcon";
+import { DETAIL_ICON_TILE, DETAIL_LABEL } from "./ability-detail-surface";
 
 /**
  * bundle 专属区块：成员列表。
@@ -19,11 +20,11 @@ export function BundleMembersSection({
 	const navigate = useNavigate();
 
 	return (
-		<section className="flex flex-col gap-3">
-			<h2 className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground/60">
+		<section className="flex flex-col gap-1.5">
+			<h2 className={DETAIL_LABEL}>
 				{t("bundle.members", { count: item.members.length })}
 			</h2>
-			<ul className="flex flex-col gap-1.5">
+			<ul className="-mx-2 flex flex-col">
 				{item.members.map((member) => {
 					const resolved = item.memberItems.find(
 						(candidate) => candidate.type === member.type && candidate.slug === member.slug,
@@ -42,14 +43,14 @@ export function BundleMembersSection({
 									})
 								}
 								className={cn(
-									"flex w-full items-center gap-3 py-2.5 text-left transition-colors duration-200",
-									navigable ? "hover:text-foreground" : "cursor-default opacity-70",
+									"flex w-full items-center gap-3 rounded-lg px-2 py-2 text-left transition-colors duration-200",
+									navigable ? "hover:bg-foreground/[0.06]" : "cursor-default opacity-70",
 								)}
 							>
 								<AbilityIcon
 									icon={resolved?.icon ?? member.icon}
 									type={member.type}
-									className="h-9 w-9"
+									className={cn("h-9 w-9 rounded-lg", DETAIL_ICON_TILE)}
 									iconClassName="h-4 w-4"
 								/>
 								<div className="min-w-0 flex-1">

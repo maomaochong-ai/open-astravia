@@ -133,6 +133,35 @@ describe("PluginCliProviderService", () => {
 		expect(service.getStatus("feishu", "lark-cli").phase).toBe("disabled");
 	});
 
+	it("only installs an optional CLI on request and never holds the plugin back for it", async () => {
+		const calls: string[] = [];
+		let installed = false;
+		const service = new PluginCliProviderService({
+			listPlugins: () => [
+				plugin([{ id: "lighthouse", command: "lighthouse", optional: true, install: { command: "npm" } }]),
+			],
+			refreshRuntime: vi.fn(),
+			broadcast: vi.fn(),
+			runProcess: async (file): Promise<PluginCommandRunResult> => {
+				calls.push(file);
+				if (file === "npm") installed = true;
+				else if (!installed) throw new Error("ENOENT");
+				return { stdout: "lighthouse 12.3.1\n", stderr: "", exitCode: 0 };
+			},
+		});
+
+		service.ensurePlugin("feishu");
+		await vi.waitFor(() => expect(service.getStatus("feishu", "lighthouse").phase).toBe("missing"));
+		await service.retry("feishu", "lighthouse");
+		expect(calls).toEqual(["lighthouse", "lighthouse"]);
+		expect(service.arePluginProvidersReady("feishu")).toBe(true);
+		await expect(service.run("feishu", "lighthouse", [])).rejects.toThrow("not ready");
+
+		await service.install("feishu", "lighthouse");
+		expect(calls).toContain("npm");
+		expect(service.getStatus("feishu", "lighthouse")).toMatchObject({ phase: "ready", version: "12.3.1" });
+	});
+
 	it("isolates retries when one plugin declares multiple providers", async () => {
 		let finishOtherProbe: ((result: PluginCommandRunResult) => void) | undefined;
 		const installedPlugin = plugin([

@@ -443,7 +443,8 @@
 	"pluginNotify": {
 		"copyStack": "Copy stack trace",
 		"stackCopied": "Stack trace copied to the clipboard",
-		"stackCopyFailed": "Copy failed — copy it manually from the console"
+		"stackCopyFailed": "Copy failed — copy it manually from the console",
+		"view": "View"
 	},
 	"extensions": {
 		"title": "More options",
@@ -1599,6 +1600,7 @@
 	"tabAppshot": "App Snapshot",
 	"tabFarsight": "Farsight",
 	"farsight": {
+		"description": "Voice and screen companion: local speech recognition, vision planning, and cross-app control.",
 		"permission": {
 			"granted": "Granted",
 			"required": "Required",
@@ -1609,7 +1611,8 @@
 			"accessibility": "Accessibility",
 			"accessibilityHint": "Cross-app clicks and typing",
 			"screen": "Screen Recording",
-			"screenHint": "Cross-app screen reading"
+			"screenHint": "Cross-app screen reading",
+			"notRequired": "No extra permission needed on this platform"
 		},
 		"brain": {
 			"model": "Default vision model",
@@ -1627,6 +1630,9 @@
 			"sttLocal": "Local refine SenseVoice",
 			"sttDuplex": "Full duplex AmphionLive",
 			"screenControl": "Control screen",
+			"controlTarget": "Control target",
+			"controlTargetOwn": "Astravia window",
+			"controlTargetFrontmost": "Frontmost app (cross-app)",
 			"duplex": "Full duplex interaction",
 			"tts": "Speak replies",
 			"capsule": "Floating capsule shape",
@@ -1637,6 +1643,18 @@
 		},
 		"models": {
 			"download": "Download",
+			"pause": "Pause",
+			"resume": "Resume",
+			"retry": "Retry",
+			"cancel": "Cancel",
+			"reveal": "Show in folder",
+			"remove": "Delete",
+			"mirror": "Download mirror",
+			"mirrorHint": "Where model weights are downloaded from; Auto benchmarks both first",
+			"mirrorAuto": "Auto",
+			"mirrorCn": "China mirror",
+			"mirrorDirect": "Direct HuggingFace",
+			"managedOnly": "Installed via managed service",
 			"running": "Running",
 			"role": {
 				"streaming": "Real-time bilingual streaming recognition (bundled)",
@@ -1725,7 +1743,7 @@
 	"ornamentMaomaoTitle": "MaoMao",
 	"ornamentMaomaoHint": "Astravia's pet MaoMao resting on the composer edge — right-click to switch between the classic and winter looks.",
 	"ornamentMaomaoWinterTitle": "Winter MaoMao",
-	"ornamentMaomaoWinterHint": "A white woolly caterpillar in a Santa hat resting on the composer; snow piles on the top edge and frost creeps into two corners. Right-click to switch quickly.",
+	"ornamentMaomaoWinterHint": "A white woolly caterpillar lying on snow while snow piles on the composer edge and frost creeps into two corners. Right-click to switch quickly.",
 	"ornamentMarioTitle": "Mario",
 	"ornamentMarioHint": "A row of pixel blocks — bump the question block to pop a mushroom out of it.",
 	"section_appearance-texture": "Texture",
@@ -2364,6 +2382,8 @@
 	"shortcutOpenSettingsDesc": "Open the settings page",
 	"shortcutOpenCommandMenuLabel": "Open command menu",
 	"shortcutOpenCommandMenuDesc": "Centered palette for projects, sessions, abilities, settings and plugin views",
+	"shortcutToggleFarsightCapsuleLabel": "Show/hide Farsight capsule",
+	"shortcutToggleFarsightCapsuleDesc": "Toggle visibility of the floating Farsight capsule",
 	"shortcutOpenModelSelectorLabel": "Open model selector",
 	"shortcutOpenModelSelectorDesc": "Opens the model and reasoning panel above the input bar",
 	"shortcutSaveFileLabel": "Save File",

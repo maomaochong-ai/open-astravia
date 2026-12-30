@@ -259,6 +259,8 @@ export interface AbilitiesModel {
 	uninstallBundleMembers: (members: AbilityItem[]) => void;
 	importSkillArchive: (file: File) => void;
 	importPluginArchive: (file: File) => void;
+	/** 把已装插件导出成插件包；`name` 是界面上显示的名字。 */
+	sharePlugin: (item: PluginAbility, name: string) => Promise<void>;
 	addMarketplaceSource: (input: AddMarketplaceSourceInput) => Promise<void>;
 	updateMarketplaceSource: (id: string, input: UpdateMarketplaceSourceInput) => Promise<void>;
 	removeMarketplaceSource: (id: string) => Promise<void>;

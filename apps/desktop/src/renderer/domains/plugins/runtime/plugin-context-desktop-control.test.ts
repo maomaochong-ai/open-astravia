@@ -14,6 +14,7 @@ const bridge = {
 	screenSnapshot: vi.fn<DesktopControlBridge["screenSnapshot"]>(),
 	act: vi.fn<DesktopControlBridge["act"]>(),
 	launchApp: vi.fn<DesktopControlBridge["launchApp"]>(),
+	overlay: vi.fn<DesktopControlBridge["overlay"]>(),
 	permissionStatus: vi.fn<DesktopControlBridge["permissionStatus"]>(),
 	permissionRequest: vi.fn<DesktopControlBridge["permissionRequest"]>(),
 } satisfies DesktopControlBridge;
@@ -96,7 +97,22 @@ describe("PluginContext desktopControl facade", () => {
 		expect(() => ctx.desktopControl.launchApp({ name: "Finder" })).toThrow(
 			"Plugin permission denied: desktop-control.frontmost",
 		);
+		expect(() => ctx.desktopControl.overlay({ target: "frontmost", annotations: [] })).toThrow(
+			"Plugin permission denied: desktop-control.frontmost",
+		);
 		for (const method of Object.values(bridge)) expect(method).not.toHaveBeenCalled();
+	});
+
+	it("forwards frontmost overlay updates when frontmost permission is granted", async () => {
+		const ctx = createContext(["desktop-control.frontmost"]);
+		await ctx.desktopControl.overlay({
+			target: "frontmost",
+			annotations: [{ kind: "point", point: { x: 100, y: 200 }, label: "发送" }],
+		});
+		expect(bridge.overlay).toHaveBeenCalledWith("capability-1", {
+			target: "frontmost",
+			annotations: [{ kind: "point", point: { x: 100, y: 200 }, label: "发送" }],
+		});
 	});
 
 	it("forwards allowed calls to the host bridge with the capability session", async () => {

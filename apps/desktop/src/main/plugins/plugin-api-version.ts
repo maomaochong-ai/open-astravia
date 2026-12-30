@@ -30,8 +30,13 @@
  * - 2.21.0：`registerHook` 的 `AssistantMessagePreCommit` 事件：回复显示和保存之前检查，不通过就让模型在后台重写；
  *   `ctx.ai` 的模型配置错误 `PluginAiError` 与 `notify` 的 `modelSettingsAction`。
  * - 2.22.0：清单 `themes[].pairing`：主题声明自己搭配的背景与装饰件，选中主题时一起换上。
+ * - 2.23.0：项目与工作空间（`ctx.projects` / `ctx.spaces`）、后台定时任务（`ctx.schedule`）、能力目录
+ *   （`ctx.abilities`）、OAuth 账号（`ctx.connections` 与 `providers.oauth`）、按插件授权的目录选择
+ *   （`fs.pickDirectory` / `pickFile`）、`storage.onDidChange`、可选 CLI（`providers.cli[].optional`）、
+ *   整页视图参数、可更新的提示与系统通知、`network.request` 的重定向/大小/编码选项。
+ * - 2.24.0：`registerToolCallSlot` 的 `foldable`：插件视图作为一行留在折叠的工作过程里。
  *
- * 清单校验对未知字段 fail-closed。作者把 `pluginApiVersion` 写成用到的那一档，
+ * 清单校验对未知字段 fail-closed。
  * 旧宿主才能给出明确的版本错误。
  */
-export const PLUGIN_API_VERSION = "2.22.0";
+export const PLUGIN_API_VERSION = "2.24.0";

@@ -3,12 +3,12 @@ import { existsSync, readFileSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { getAstraviaHomePath } from "@astravia/action-rpc";
 import { app, type BrowserWindow, autoUpdater as nativeAutoUpdater, powerMonitor } from "electron";
 import type { AppUpdater } from "electron-updater";
 import type { UpdaterState as PreloadUpdaterState } from "../preload/api-types/updater.js";
 
+import { getAppVersion } from "./app-version.js";
 import { getAppLanguage, mainT } from "./i18n/index.js";
 import {
 	InnoWindowsUpdateController,
@@ -22,8 +22,6 @@ import { markPendingUpdateRelaunch } from "./update-relaunch-marker.js";
 import type { UpdateFeedFallback, UpdateHandoffResult, UpdateInstallMode } from "./updater-engine.js";
 import { resolveUpdateMode, type UpdaterPhase, UpdaterService, type UpdaterState } from "./updater-service.js";
 import { scheduleWindowsQuitWatchdog } from "./windows-quit-watchdog.js";
-
-const __dirname = dirname(fileURLToPath(import.meta.url));
 
 /**
  * Windows 后台更新的退出宽限：正常 quit 才会 spawn relauncher，但 sidecar 句柄
@@ -44,11 +42,7 @@ function startWindowsUpdateTarget(executablePath: string | undefined): boolean {
 
 export type { UpdaterPhase, UpdaterState };
 
-export function getAppVersion(): string {
-	return app.isPackaged
-		? app.getVersion()
-		: (JSON.parse(readFileSync(join(__dirname, "../../package.json"), "utf-8")).version as string);
-}
+export { getAppVersion };
 
 /**
  * 开源版主更新源是自有 CDN 上的 generic 清单，同一份 latest*.yml 也随

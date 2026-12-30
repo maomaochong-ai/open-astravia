@@ -15,7 +15,11 @@ import { recordSettingsUsage } from "./recordSettingsUsage";
 import { useAtomValue, useSetAtom } from "jotai";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { parseWorkspaceViewRef, workspaceViewNavKey } from "../../plugins/runtime/workspace-view-registry";
+import {
+	parseWorkspaceViewRef,
+	readWorkspaceViewParams,
+	workspaceViewNavKey,
+} from "../../plugins/runtime/workspace-view-registry";
 import { filterVisibleSettingsTabs, findSettingsSection, groupVisibleSettingsTabs, SETTINGS_TABS } from "../registry";
 import type { SettingsNavigationGroup, SettingsNavigationItem, SettingsPageModel } from "./types";
 import { useExtensionsSettingsModel } from "./useExtensionsSettingsModel";
@@ -221,6 +225,7 @@ export function useSettingsPageModel(): SettingsPageModel {
 	return {
 		activeTab,
 		embeddedView,
+		embeddedViewParams: readWorkspaceViewParams(search),
 		onSelectNavigationChild: (key) => extensionsByKey.get(key)?.open(),
 		activeNavigationChildKey: embeddedView
 			? workspaceViewNavKey(embeddedView.pluginId, embeddedView.viewId)

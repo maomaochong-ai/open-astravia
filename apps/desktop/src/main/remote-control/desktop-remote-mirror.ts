@@ -7,6 +7,7 @@ import type {
 	RemoteEventName,
 	RemoteMessageEvent,
 	RemoteModelOption,
+	RemoteProjectCreateResult,
 	RemoteProjectSummary,
 	RemoteRequest,
 	RemoteSessionState,
@@ -37,6 +38,7 @@ import type {
 import type { DesktopSessionCommands } from "../conversations/desktop-session-commands.js";
 import type { DesktopUserQuestionBroker } from "../conversations/user-question-broker.js";
 import { getAppLogger } from "../logger.js";
+import type { ProjectCreateNewResult } from "../projects/project-service.js";
 import { type RemoteActionHost, runRemoteAction } from "./remote-actions.js";
 import { RemoteOperationError } from "./remote-error-mapping.js";
 import type { RemoteFiles } from "./remote-files.js";
@@ -66,6 +68,7 @@ export interface RemoteMirrorRuntime {
 	readSessionHistoryFromFile(path: string): { history: HistoryEntry[] };
 	getRunningSessionPaths(): string[];
 	onRunningChanged(handler: (sessionPath: string, running: boolean, sessionId?: string) => void): () => void;
+	onSessionDisposed(handler: (sessionId: string) => void): () => void;
 	getSessionPath(sessionId: string): string | undefined;
 	abort(sessionId: string): Promise<void>;
 	readSessionAvailableModels(sessionId: string): readonly Model<Api>[];
@@ -111,6 +114,8 @@ export interface DesktopRemoteMirrorOptions {
 	readonly conversations: RemoteMirrorConversations;
 	readonly questions: RemoteMirrorQuestions;
 	readonly listProjects: () => Promise<readonly RemoteMirrorProject[]>;
+	/** Makes a project in the desktop's workspace directory, never taking over a folder that is there. */
+	readonly createProject: (name: string) => Promise<ProjectCreateNewResult>;
 	/** Skills for the composer's picker; `cwd` is a known project, or undefined for global ones. */
 	readonly listSkills: (cwd: string | undefined) => Promise<readonly RemoteSkillOption[]>;
 	readonly conversationCwd: string;
@@ -161,6 +166,7 @@ export interface RemoteMirrorSpaces {
 	readonly read: () => Promise<SharedSpaceData>;
 	/** Files a new conversation session under a custom workspace, as the desktop sidebar does. */
 	readonly assignConversation: (sessionPath: string, spaceId: string) => Promise<void>;
+	readonly assignProject: (projectPath: string, spaceId: string) => Promise<void>;
 	readonly onChanged?: (listener: () => void) => () => void;
 }
 
@@ -248,6 +254,7 @@ export class DesktopRemoteMirror {
 			this.options.runtime.onRunningChanged((sessionPath, running, sessionId) => {
 				void this.handleRunningChanged(sessionPath, running, sessionId);
 			}),
+			this.options.runtime.onSessionDisposed((sessionId) => this.releaseSession(sessionId)),
 			this.options.questions.onQuestionAsked((request) => void this.handleQuestionAsked(request)),
 			this.options.questions.onQuestionResolved(({ requestId, sessionId }) => {
 				void this.handleQuestionResolved(requestId, sessionId);
@@ -294,6 +301,16 @@ export class DesktopRemoteMirror {
 		switch (request.method) {
 			case "project.list":
 				return await this.listProjects();
+			case "project.create": {
+				const payload = asRecord(request.payload);
+				if (typeof payload.name !== "string") {
+					throw new RemoteOperationError("invalid_frame", "project name is required");
+				}
+				return await this.createProject(
+					payload.name,
+					typeof payload.spaceId === "string" ? payload.spaceId : undefined,
+				);
+			}
 			case "session.list": {
 				const payload = asRecord(request.payload);
 				const projectCwd = typeof payload.projectCwd === "string" ? payload.projectCwd : undefined;
@@ -678,22 +695,50 @@ export class DesktopRemoteMirror {
 			root.cwd === this.options.conversationCwd ? "conversation" : "other",
 			"interactive",
 		);
-		if (root.cwd === this.options.conversationCwd) await this.assignToSpace(session.sessionPath, spaceId);
+		if (root.cwd === this.options.conversationCwd) {
+			await this.assignToSpace(spaceId, (spaces, id) => spaces.assignConversation(session.sessionPath, id));
+		}
 		const handle = this.registerHandle(session.sessionPath, session.cwd, root);
 		this.adopt(handle, session, true);
 		this.scheduleListRefresh();
 		return await this.summaryFor(handle);
 	}
 
-	/** Files a phone-created conversation under the workspace the phone chose; unknown ids and main are ignored. */
-	private async assignToSpace(sessionPath: string, spaceId: string | undefined): Promise<void> {
-		if (!spaceId || spaceId === MAIN_SPACE || !this.options.spaces) return;
+	private async createProject(name: string, spaceId: string | undefined): Promise<RemoteProjectCreateResult> {
+		const result = await this.options.createProject(name);
+		if (result.status !== "created") return { status: result.status };
+		const { path, name: projectName } = result.project;
+		const assigned = await this.assignToSpace(spaceId, (spaces, id) => spaces.assignProject(path, id));
+		this.scheduleListRefresh();
+		return {
+			status: "created",
+			project: {
+				cwd: path,
+				name: projectName?.trim() || name.trim(),
+				kind: "project",
+				sessionCount: 0,
+				...(assigned ? { spaceId: assigned } : {}),
+			},
+		};
+	}
+
+	/**
+	 * Files what a phone created under the workspace it chose and returns that workspace; unknown
+	 * ids and main are ignored. A failure leaves it in main rather than failing what was created.
+	 */
+	private async assignToSpace(
+		spaceId: string | undefined,
+		assign: (spaces: RemoteMirrorSpaces, spaceId: string) => Promise<void>,
+	): Promise<string | undefined> {
+		if (!spaceId || spaceId === MAIN_SPACE || !this.options.spaces) return undefined;
 		const catalog = await this.loadSpaces();
-		if (!this.spaceIdOf(catalog, spaceId)) return;
+		if (!this.spaceIdOf(catalog, spaceId)) return undefined;
 		try {
-			await this.options.spaces.assignConversation(sessionPath, spaceId);
+			await assign(this.options.spaces, spaceId);
+			return spaceId;
 		} catch (error) {
-			log.warn("remote mirror could not file a new conversation under its workspace", { error: describe(error) });
+			log.warn("remote mirror could not file a new item under its workspace", { error: describe(error) });
+			return undefined;
 		}
 	}
 
@@ -730,6 +775,15 @@ export class DesktopRemoteMirror {
 		);
 		this.tracked.set(session.sessionId, tracked);
 		return tracked;
+	}
+
+	/** The desktop closed an idle session; the phone keeps its key, and its next request opens the file again. */
+	private releaseSession(sessionId: string): void {
+		const tracked = this.tracked.get(sessionId);
+		if (tracked) this.untrack(tracked, true);
+		for (const handle of this.handles.values()) {
+			if (handle.sessionId === sessionId) handle.sessionId = undefined;
+		}
 	}
 
 	private untrack(tracked: TrackedSession, forget: boolean): void {
@@ -860,7 +914,14 @@ export class DesktopRemoteMirror {
 		this.scheduleListRefresh();
 		if (!running) {
 			const tracked = sessionId ? this.tracked.get(sessionId) : undefined;
-			if (tracked && !tracked.pinned) this.untrack(tracked, true);
+			if (!tracked || tracked.pinned) return;
+			// The runtime announces this just before it hands out the turn's last event; letting go
+			// now would keep the end, and any text still buffered, from the phone.
+			await Promise.resolve();
+			// A phone may have opened the session, or another turn begun, in between.
+			if (tracked.pinned || this.tracked.get(tracked.sessionId) !== tracked) return;
+			if (this.options.runtime.getRunningSessionPaths().includes(sessionPath)) return;
+			this.untrack(tracked, true);
 			return;
 		}
 		try {

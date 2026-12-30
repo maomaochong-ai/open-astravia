@@ -122,7 +122,8 @@
 		"refresh": "Refresh",
 		"loadMore": "Load more ({{remaining}} remaining)",
 		"reload": "Reload",
-		"cancel": "Cancel"
+		"cancel": "Cancel",
+		"share": "Share"
 	},
 	"add": {
 		"trigger": "Add ability",
@@ -153,7 +154,8 @@
 		"installSourceConflict": "The same ability identifier is installed from another source and will not be overwritten. Check the source on the details page.",
 		"membersUnavailable": "These members are unavailable and were not installed: {{names}}",
 		"partial": "Some abilities could not be loaded: {{error}}",
-		"openMarketplaceSyncFailed": "Open abilities could not be synced; the last usable snapshot was kept"
+		"openMarketplaceSyncFailed": "Open abilities could not be synced; the last usable snapshot was kept",
+		"shareFailed": "Could not export {{name}}: {{error}}"
 	},
 	"message": {
 		"installed": "Installed {{name}}",
@@ -163,7 +165,9 @@
 		"uninstalledCount": "Removed {{count}} abilities",
 		"imported": "Imported {{name}}",
 		"updatedAndReloaded": "Updated and reloaded {{name}} {{version}}",
-		"reloaded": "Reloaded {{name}} {{version}}"
+		"reloaded": "Reloaded {{name}} {{version}}",
+		"shared": "{{name}} was exported as a plugin package. Send it to someone to install",
+		"sharedReveal": "Show in folder"
 	},
 	"detail": {
 		"noContent": "No further description. Add it and use it straight from chat.",
@@ -208,7 +212,6 @@
 			"stepProgress": "{{current}} / {{total}}",
 			"stepPrevious": "Back",
 			"stepNext": "Next",
-			"replayScene": "Play conversation",
 			"previewImage": "View image",
 			"closePreview": "Close"
 		}
@@ -244,7 +247,57 @@
 		"contributedMcp": "MCP servers",
 		"contributedSkills": "Skills",
 		"expandList": "Show {{count}} more",
-		"collapseList": "Show less"
+		"collapseList": "Show less",
+		"connections": {
+			"title": "Connected accounts",
+			"connected": "Connected",
+			"needsReauth": "Sign in again",
+			"disconnect": "Disconnect",
+			"disconnectLabel": "Disconnect {{name}}",
+			"disconnectFailed": "Could not disconnect. Try again."
+		},
+		"schedules": {
+			"title": "Background tasks",
+			"hint": "They run only while Astravia is running, even with the window closed. Nothing runs after you quit.",
+			"running": "Running",
+			"off": "Off",
+			"next": "Next {{time}}",
+			"last": {
+				"success": "Finished {{time}}",
+				"failed": "Failed {{time}}",
+				"cancelled": "Cancelled {{time}}",
+				"interrupted": "Did not finish {{time}}"
+			},
+			"toggle": "Run {{name}} automatically",
+			"updateFailed": "Could not save the setting. Try again."
+		},
+		"fileGrants": {
+			"title": "Folders and files you granted",
+			"read": "Read only",
+			"write": "Read and write",
+			"unavailable": "Not found right now",
+			"revoke": "Revoke",
+			"revokeLabel": "Revoke access to {{name}}",
+			"revokeFailed": "Could not revoke access. Try again."
+		},
+		"package": {
+			"title": "Install plugin",
+			"hint": "Review the permissions and commands to grant. Nothing is installed until you confirm.",
+			"replaceHint": "This replaces the installed {{version}} with {{next}}. New permissions are preselected; your existing choices stay as they are.",
+			"author": "By {{author}}",
+			"install": "Install",
+			"replace": "Replace",
+			"installing": "Installing…",
+			"reading": "Reading plugin package",
+			"readingHint": "The permissions it needs will be listed next.",
+			"failedTitle": "This plugin can't be installed",
+			"failedHint": "The file may be damaged, or it isn't a valid Astravia plugin package.",
+			"blockedSystem": "It uses the same identifier as a plugin built into Astravia, and built-in plugins can't be replaced.",
+			"blockedApi": "It needs a plugin API version this Astravia doesn't support. Update Astravia, or ask the author for a compatible version.",
+			"installed": "Installed {{name}} {{version}}",
+			"installedDisabled": "Installed {{name}} {{version}}; it is not enabled yet",
+			"replaceTitle": "Replace installed plugin"
+		}
 	},
 	"mcp": {
 		"title": "Connection setup",
@@ -464,6 +517,8 @@
 			"desktopControlObserve": "Reads the interactive element tree and screenshots of Astravia's own window.",
 			"desktopControlInteract": "Clicks, types, presses keys, scrolls, and drags inside Astravia's own window.",
 			"desktopControlFrontmost": "Reads and operates the frontmost app and queries or requests Accessibility and Screen Recording permission.",
+			"speechInput": "Uses the host microphone for streaming speech recognition and receives its transcripts.",
+			"downloadsManage": "Downloads files through the host download manager, manages download tasks, and reveals them in their folder.",
 			"agentSystemPromptRead": "Reads the system prompt that defines the Agent's baseline behavior.",
 			"agentSystemPromptWrite": "Adds or changes plugin-managed content in the Agent system prompt.",
 			"agentSystemPromptFullControl": "Replaces or reorganizes the full system prompt and can substantially change Agent behavior.",
@@ -503,7 +558,12 @@
 			"shellOpenExternalApp": "Hands a path to an editor, file manager or terminal installed on this machine.",
 			"modelsGateway": "Sends conversations and the API key for a provider you configured through a service the plugin runs on this computer before they reach the provider. Astravia asks you separately the first time for each provider.",
 			"uiSlotComposerAction": "Lets the plugin place icon buttons to the left of the model picker in the input box. Buttons that don't fit go into the tray at the right end.",
-			"conversationDraftWrite": "Lets the plugin rewrite what you have typed but not yet sent, for example replacing it with an improved version. Sending is still up to you."
+			"conversationDraftWrite": "Lets the plugin rewrite what you have typed but not yet sent, for example replacing it with an improved version. Sending is still up to you.",
+			"projectsRead": "Sees every project you added (name, folder path, archived or not) and your workspaces. It does not read files inside them.",
+			"abilitiesRead": "Sees the skills, MCP servers, plugins and bundles on the Abilities page (name, description, source, installed or not). It cannot install or change them.",
+			"connectionsManage": "Opens the browser so you can sign in to third-party services, then accesses the data you agree to on your behalf. Tokens are stored encrypted on this computer, and you can disconnect on the plugin page.",
+			"scheduleRegister": "Runs plugin tasks in the background at set times while Astravia is running, even with its window closed. You can turn each one off on the plugin page.",
+			"notificationsSystem": "Lets the plugin send system notifications while Astravia is in the background. They are rate limited and follow your notification setting."
 		},
 		"uiSlotGlobal": "Global UI slot",
 		"uiSlotAbilityDetail": "Show detail configuration panel",
@@ -537,6 +597,8 @@
 		"desktopControlObserve": "Observe desktop windows",
 		"desktopControlInteract": "Interact with desktop windows",
 		"desktopControlFrontmost": "Control the frontmost app",
+		"speechInput": "Use streaming speech input",
+		"downloadsManage": "Manage host downloads",
 		"agentSystemPromptRead": "Read agent system prompt",
 		"agentSystemPromptWrite": "Modify agent system prompt",
 		"agentSystemPromptFullControl": "Full control of agent system prompt",
@@ -576,7 +638,12 @@
 		"shellOpenExternalApp": "Open files in local apps",
 		"modelsGateway": "Route model requests",
 		"uiSlotComposerAction": "Input box button",
-		"conversationDraftWrite": "Rewrite input draft"
+		"conversationDraftWrite": "Rewrite input draft",
+		"projectsRead": "See projects and workspaces",
+		"abilitiesRead": "See the list of abilities",
+		"connectionsManage": "Connect third-party accounts",
+		"scheduleRegister": "Run in the background on a schedule",
+		"notificationsSystem": "Send system notifications"
 	},
 	"meta": {
 		"title": "Other",

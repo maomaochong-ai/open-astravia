@@ -32,10 +32,13 @@ import {
 } from "./app-monitor-store.js";
 import { type AppMonitorUsageSample, recordUsageSample } from "./app-monitor-usage.js";
 import { assembleUsageReport, buildUsageReportMonthDays } from "./app-monitor-usage-report.js";
+import { setBoundedLru, touchBoundedLru } from "./bounded-lru.js";
 import { runAppMonitorFileMigrations } from "./migrations/index.js";
 
 const ACTIVE_TIMEOUT_MS = 2 * 60 * 1000;
 const FLUSH_INTERVAL_MS = 2 * 60 * 1000;
+/** 归档用量月份只保留最近两年，避免长期运行后整段历史报表挤占主进程内存。 */
+export const MAX_ARCHIVED_USAGE_MONTHS = 24;
 const log = getAppLogger("app-monitor");
 
 export type MonitoredSessionKind = "interactive" | "batch" | "automation";
@@ -291,13 +294,13 @@ class AppMonitorService {
 	}
 
 	private async readArchivedUsageMonth(monthKey: string): Promise<ArchivedUsageMonth> {
-		const cached = this.archivedUsageMonths.get(monthKey);
+		const cached = touchBoundedLru(this.archivedUsageMonths, monthKey);
 		if (cached) return cached;
 		try {
 			const month = await createAppMonitorMonthStore(monthKey, this.profile).read();
 			const seriesByKey = new Map<string, UsageReportSeries>();
 			const archived = { days: buildUsageReportMonthDays(month, seriesByKey), series: [...seriesByKey.values()] };
-			this.archivedUsageMonths.set(monthKey, archived);
+			setBoundedLru(this.archivedUsageMonths, monthKey, archived, MAX_ARCHIVED_USAGE_MONTHS);
 			return archived;
 		} catch (error) {
 			log.warn("usage report month read failed", { month: monthKey }, error);

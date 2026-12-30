@@ -190,6 +190,7 @@ export class SystemPluginCatalog {
 			...projectPluginDecor(manifest, (path) => this.toResourceUrl(manifest.id, path, manifest.version)),
 			agent: manifest.agent,
 			cliProviders: manifest.providers?.cli ?? [],
+			oauthProviders: manifest.providers?.oauth ?? [],
 			serviceProviders: manifest.providers?.services ?? [],
 			styleUrls: (manifest.styles ?? []).map((style) => this.toResourceUrl(manifest.id, style, manifest.version)),
 			permissions: manifest.permissions ?? [],

@@ -1,6 +1,7 @@
 import { getAstraviaHomePath } from "@astravia/action-rpc";
 import { app, session, shell } from "electron";
 import { DEFAULT_CONVERSATION_SESSION_DIR } from "../config/desktop-config-store.js";
+import { getDesktopBusySessionPaths } from "../conversations/desktop-busy-session-paths.js";
 import { resolveDesktopRuntimeSessionRoots } from "../conversations/session-catalog-roots.js";
 import { readSessionCwdFromHeader } from "../conversations/session-paths.js";
 import { getAppLogger } from "../logger.js";
@@ -18,7 +19,7 @@ export function getDesktopStorageService(): StorageService {
 		appDataDir: app.getPath("sessionData"),
 		conversationSessionDir: DEFAULT_CONVERSATION_SESSION_DIR,
 		readSessionCwd: readSessionCwdFromHeader,
-		runningSessionPaths: () => getSharedRuntime().getRunningSessionPaths(),
+		runningSessionPaths: () => getDesktopBusySessionPaths(getSharedRuntime()),
 		readProcessUsage,
 		clearAppCache: async () => {
 			await session.defaultSession.clearCache();

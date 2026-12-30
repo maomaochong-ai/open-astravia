@@ -1,5 +1,6 @@
 import { NEW_SESSION_TEXTURE_MASK } from "@astravia-org/theme-ui/chat/NewSessionBackground";
 import { type JSX, type RefObject, useId, useLayoutEffect, useRef, useState } from "react";
+import { isWindowResizing, onWindowResizeEnd } from "../../lib/window-resize";
 
 /**
  * 对话页的「涂鸦墙纸」底衬。是否为对话页铺这一层由外观设置里的「聊天背景」决定
@@ -245,9 +246,12 @@ interface LayerSize {
 
 const RESIZING_ATTRIBUTE = "data-resizing";
 
-/** 拖拽侧栏/活动面板期间，宿主会在 <html> 上挂 data-resizing。 */
+/** 拖拽侧栏/活动面板期间，宿主会在 <html> 上挂 data-resizing；拖拽窗口外框时挂 data-window-resizing。 */
 function isResizingDocument(): boolean {
-	return typeof document !== "undefined" && document.documentElement.hasAttribute(RESIZING_ATTRIBUTE);
+	return (
+		isWindowResizing() ||
+		(typeof document !== "undefined" && document.documentElement.hasAttribute(RESIZING_ATTRIBUTE))
+	);
 }
 
 /**
@@ -306,9 +310,17 @@ function useLayerSize(): readonly [RefObject<HTMLDivElement | null>, LayerSize |
 			attributes: true,
 			attributeFilter: [RESIZING_ATTRIBUTE],
 		});
+		const unsubscribeWindowResizeEnd = onWindowResizeEnd(() => {
+			if (isResizingDocument()) return;
+			const pending = pendingRef.current;
+			pendingRef.current = null;
+			if (pending) apply(pending.width, pending.height);
+			else measure();
+		});
 		return () => {
 			observer?.disconnect();
 			mutationObserver?.disconnect();
+			unsubscribeWindowResizeEnd();
 		};
 	}, []);
 

@@ -5,7 +5,7 @@ export interface DesktopUiZoomApi {
 	set(factor: number): Promise<number>;
 	/** 渲染进程当前实际生效的页面缩放（取自 webFrame，不经主进程）。 */
 	getActualZoom(): number;
-	/** 直接把页面缩放写到渲染进程；只用来纠正与档位不一致的实际缩放，档位本身仍由 set 修改。 */
+	/** 直接把页面缩放写到渲染进程，并让它跟着页面而不是 URL 走；档位本身仍由 set 修改。 */
 	applyZoom(factor: number): void;
 	/** 在当前档位上走一档。preload 不暴露任意步长，快捷键与菜单共用这里。 */
 	step(direction: 1 | -1): Promise<number>;

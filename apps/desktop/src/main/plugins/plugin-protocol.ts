@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { type CustomScheme, protocol } from "electron";
+import { protocol } from "electron";
 import { createPluginAssetResponse } from "./plugin-asset-response.js";
 import { resolvePluginFilePath } from "./plugin-catalog.js";
 
@@ -190,6 +190,7 @@ export const PANEL_SHADOW_CLASS = ui.PANEL_SHADOW_CLASS;
 export const Popover = ui.Popover;
 export const PopoverAnchor = ui.PopoverAnchor;
 export const PopoverArrow = ui.PopoverArrow;
+export const PopoverBubbleContent = ui.PopoverBubbleContent;
 export const PopoverContent = ui.PopoverContent;
 export const PopoverDescription = ui.PopoverDescription;
 export const PopoverHeader = ui.PopoverHeader;
@@ -223,30 +224,8 @@ export const cn = ui.cn;
 	}
 	return new Response("Not found", { status: 404 });
 }
-/**
- * registerSchemesAsPrivileged 整个进程只能调用一次，
- * 故此处只导出特权声明，由 main.ts 合并所有自定义 scheme 统一注册。
- */
-export const PLUGIN_PROTOCOL_PRIVILEGES: CustomScheme[] = [
-	{
-		scheme: "astravia-plugin",
-		privileges: {
-			standard: true,
-			secure: true,
-			supportFetchAPI: true,
-			corsEnabled: true,
-		},
-	},
-	{
-		scheme: "astravia-host",
-		privileges: {
-			standard: true,
-			secure: true,
-			supportFetchAPI: true,
-			corsEnabled: true,
-		},
-	},
-];
+
+export { PLUGIN_PROTOCOL_PRIVILEGES } from "../protocol-privileges.js";
 
 export function registerPluginProtocols(): void {
 	protocol.handle("astravia-plugin", async (request) => {

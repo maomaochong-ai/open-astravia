@@ -78,10 +78,14 @@ export function git(
 	});
 }
 
-/** Git reports real paths; `~/.astravia` or a temp directory may sit behind a symlink. */
+/**
+ * Git reports real paths; `~/.astravia` or a temp directory may sit behind a symlink.
+ * The native lookup also expands Windows short names (`RUNNER~1`) and corrects letter
+ * case, as Git does; the plain one keeps both, and such a path never matches Git's.
+ */
 export function real(path: string): string {
 	try {
-		return realpathSync(path);
+		return realpathSync.native(path);
 	} catch {
 		return resolve(path);
 	}

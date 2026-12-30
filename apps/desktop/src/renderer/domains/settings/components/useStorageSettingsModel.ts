@@ -6,10 +6,10 @@ import { useModelOptions } from "@shared/components/ModelSelect";
 import {
 	activeSessionAtom,
 	automationSessionLinksAtom,
+	busySessionPathsAtom,
 	confirmDialogAtom,
 	defaultConversationCwdAtom,
 	openSessionFnRef,
-	runningSessionPathsAtom,
 } from "@shared/store/atoms";
 import { forgetRemovedSessionReferencesInDirectory } from "@shared/store/session-reference-cleanup";
 import { useNavigate, useSearch } from "@tanstack/react-router";
@@ -81,7 +81,7 @@ export function useStorageSettingsModel(): StorageSettingsViewProps {
 	const setConfirm = useSetAtom(confirmDialogAtom);
 	const store = useStore();
 	const conversationCwd = useAtomValue(defaultConversationCwdAtom);
-	const runningSessions = useAtomValue(runningSessionPathsAtom);
+	const runningSessions = useAtomValue(busySessionPathsAtom);
 	const automationLinks = useAtomValue(automationSessionLinksAtom);
 	const [activeSession, setActiveSession] = useAtom(activeSessionAtom);
 	const { deleteSession, removeProject } = useProjectActions();

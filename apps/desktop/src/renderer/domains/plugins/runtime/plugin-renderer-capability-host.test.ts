@@ -102,6 +102,8 @@ describe("PluginRendererCapabilityHost", () => {
 		await host.openWorkspaceView("allowed-session", "main");
 
 		expect(openRoute).toHaveBeenCalledExactlyOnceWith(route, expect.any(AbortSignal));
+		await host.openWorkspaceView("allowed-session", "main", { site: "acme" });
+		expect(openRoute).toHaveBeenLastCalledWith({ ...route, params: { site: "acme" } }, expect.any(AbortSignal));
 		await expect(host.openWorkspaceView("denied-session", "main")).rejects.toMatchObject({
 			code: CAPABILITY_ERROR_CODES.ACCESS_DENIED,
 		});

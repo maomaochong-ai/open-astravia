@@ -1,7 +1,8 @@
-import { Button } from "@astravia-org/ui";
+import { Button, cn } from "@astravia-org/ui";
 import { useTranslation } from "react-i18next";
 import type { PluginAbility } from "../../types";
 import { AbilityOperationStatus } from "../AbilityOperationStatus";
+import { DETAIL_BUTTON_FILL } from "./ability-detail-surface";
 
 /** 插件详情页头动作：高频重载在前，权限配置在后；更新失败时也在这里恢复。 */
 export function PluginAbilityHeaderActions({
@@ -19,7 +20,7 @@ export function PluginAbilityHeaderActions({
 	return (
 		<>
 			{item.installed ? (
-				<Button variant="secondary" size="lg" disabled={item.busy} onClick={onReload}>
+				<Button variant="secondary" size="lg" className={cn("px-3", DETAIL_BUTTON_FILL)} disabled={item.busy} onClick={onReload}>
 					{item.operation === "reloading" ? (
 					<AbilityOperationStatus
 						operation={item.operation}
@@ -37,7 +38,7 @@ export function PluginAbilityHeaderActions({
 				</Button>
 			) : null}
 			{item.permissions.length > 0 || item.commands.length > 0 ? (
-				<Button variant="secondary" size="lg" onClick={onOpenPermissions}>
+				<Button variant="secondary" size="lg" className={cn("px-3", DETAIL_BUTTON_FILL)} onClick={onOpenPermissions}>
 					<span className="icon-[solar--shield-keyhole-linear] h-4 w-4" />
 					{t("permission.page.open")}
 				</Button>

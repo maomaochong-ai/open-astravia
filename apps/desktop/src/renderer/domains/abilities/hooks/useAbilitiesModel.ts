@@ -316,6 +316,7 @@ export function useAbilitiesModel(options: UseAbilitiesModelOptions = {}): Abili
 		uninstallBundleMembers: actions.uninstallMembers,
 		importSkillArchive: actions.importSkillArchive,
 		importPluginArchive: actions.importPluginArchive,
+		sharePlugin: actions.sharePlugin,
 		addMarketplaceSource: data.addMarketplaceSource,
 		updateMarketplaceSource: data.updateMarketplaceSource,
 		removeMarketplaceSource: data.removeMarketplaceSource,

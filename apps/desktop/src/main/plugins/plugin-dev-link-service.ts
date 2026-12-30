@@ -189,6 +189,7 @@ export class PluginDevLinkService {
 			...projectPluginDecor(manifest, (path) => toDevPluginUrl(plugin.id, path, link.reloadToken)),
 			agent: manifest.agent,
 			cliProviders: manifest.providers?.cli ?? [],
+			oauthProviders: manifest.providers?.oauth ?? [],
 			serviceProviders: manifest.providers?.services ?? [],
 			styleUrls: link.entryUrl
 				? []
@@ -247,6 +248,7 @@ export class PluginDevLinkService {
 			...projectPluginDecor(manifest, (path) => toDevPluginUrl(manifest.id, path, now)),
 			agent: manifest.agent,
 			cliProviders: manifest.providers?.cli ?? [],
+			oauthProviders: manifest.providers?.oauth ?? [],
 			serviceProviders: manifest.providers?.services ?? [],
 			styleUrls: (manifest.styles ?? []).map((style) => toDevPluginUrl(manifest.id, style, now)),
 			permissions,

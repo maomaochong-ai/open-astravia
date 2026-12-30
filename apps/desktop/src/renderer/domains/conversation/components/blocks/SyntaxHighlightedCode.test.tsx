@@ -3,11 +3,19 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { MarkdownContent } from "@astravia-org/theme-ui/markdown";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { codeToHtml } = vi.hoisted(() => ({
-	codeToHtml: vi.fn(async () => "<pre>highlighted</pre>"),
-}));
+const { codeToHtml, highlighter } = vi.hoisted(() => {
+	const codeToHtml = vi.fn(async () => "<pre>highlighted</pre>");
+	return {
+		codeToHtml,
+		highlighter: {
+			loadLanguage: vi.fn(async () => undefined),
+			codeToHtml,
+			dispose: vi.fn(),
+		},
+	};
+});
 vi.mock("shiki", () => ({
-	codeToHtml,
+	createHighlighter: vi.fn(async () => highlighter),
 }));
 
 const { SyntaxHighlightedCode } = await import("@astravia-org/theme-ui/shared");

@@ -48,6 +48,16 @@ vi.mock("@astravia-org/theme-ui/settings", async (importOriginal) => {
 	};
 });
 
+// jsdom 没有 ResizeObserver，界面大小气泡的尖角定位要用。
+vi.stubGlobal(
+	"ResizeObserver",
+	class {
+		observe() {}
+		unobserve() {}
+		disconnect() {}
+	},
+);
+
 const { AppearanceSettingsView } = await import("./AppearanceSettingsView.js");
 
 function model(

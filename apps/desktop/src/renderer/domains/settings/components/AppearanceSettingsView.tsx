@@ -1,5 +1,5 @@
 import { Button } from "@shared/components/ui/button";
-import { Popover, PopoverContent, PopoverTrigger } from "@shared/components/ui/popover";
+import { Popover, PopoverBubbleContent, PopoverContent, PopoverTrigger } from "@shared/components/ui/popover";
 import { SegmentedControl } from "@shared/components/ui/segmented-control";
 import { SELECT_TRIGGER_CLASS, Switch } from "@astravia-org/ui";
 import { cn } from "@shared/lib/utils";
@@ -322,7 +322,7 @@ export function UiZoomControl({ model }: { model: AppearanceSettingsModel }): JS
 	);
 }
 
-/** 界面大小：设置项右侧只放当前百分比，点开 popover 再拖滑块 / 恢复默认。 */
+/** 界面大小：设置项右侧只放当前百分比，点开玻璃气泡（与 Tooltip 同一套外观）再拖滑块 / 恢复默认。 */
 function UiZoomPopover({ model }: { model: AppearanceSettingsModel }): JSX.Element {
 	const { factor, default: defaultFactor } = model.uiZoom;
 	return (
@@ -341,7 +341,7 @@ function UiZoomPopover({ model }: { model: AppearanceSettingsModel }): JSX.Eleme
 					<span className="icon-[mdi--chevron-down] ml-auto h-4 w-4 shrink-0 text-muted-foreground" />
 				</button>
 			</PopoverTrigger>
-			<PopoverContent align="end" className="w-[340px] p-3">
+			<PopoverBubbleContent variant="glass" side="bottom" align="end" surfaceOpacity={0.95} className="w-[340px] p-3">
 				<div className="flex items-center gap-2">
 					<div className="min-w-0 flex-1">
 						<UiZoomControl model={model} />
@@ -357,12 +357,12 @@ function UiZoomPopover({ model }: { model: AppearanceSettingsModel }): JSX.Eleme
 						<span aria-hidden className="icon-[solar--restart-linear] h-3.5 w-3.5" />
 					</Button>
 				</div>
-			</PopoverContent>
+			</PopoverBubbleContent>
 		</Popover>
 	);
 }
 
-/** 设置项右侧的下拉式触发器：显示当前选项名，点开 popover 里是方格预览网格；选中后自动收起。 */
+/** 设置项右侧的下拉式触发器
 /**
  * 超椭圆（n=5）轮廓：图标本身是满铺方图，用 clip-path 裁成与系统应用图标同一形状的圆角方块。
  *

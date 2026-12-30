@@ -1,5 +1,6 @@
 import { emitConversationListChanged } from "../conversations/conversation-list-events.js";
 import { assertOrdinaryConversationPath } from "../conversations/conversation-ownership-guard.js";
+import { getDesktopBusySessionPaths } from "../conversations/desktop-busy-session-paths.js";
 import { readSessionCwdFromHeader } from "../conversations/session-paths.js";
 import { getSharedRuntime } from "../runtime.js";
 import { type HandoffResult, type HandoffTarget, handoffSession } from "./worktree-handoff.js";
@@ -9,7 +10,7 @@ export async function handoffDesktopSession(sessionPath: string, target: Handoff
 	await assertOrdinaryConversationPath(sessionPath);
 	const runtime = getSharedRuntime();
 	const result = await handoffSession(sessionPath, target, {
-		runningSessionPaths: () => runtime.getRunningSessionPaths(),
+		runningSessionPaths: () => getDesktopBusySessionPaths(runtime),
 		readSessionCwd: readSessionCwdFromHeader,
 		relocateSession: (path, cwd) => runtime.relocateSession(path, cwd),
 	});

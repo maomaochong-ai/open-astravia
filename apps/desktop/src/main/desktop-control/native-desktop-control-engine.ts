@@ -28,16 +28,58 @@ function clampGrid(value: unknown): number {
 	return Math.max(0, Math.min(1000, Math.round(value)));
 }
 
-function openApplication(name: string): Promise<{ launched: boolean; message?: string }> {
-	if (process.platform !== "darwin") {
-		return Promise.resolve({ launched: false, message: "launch-app 仅支持 macOS" });
-	}
+const MACOS_APP_ALIASES: Record<string, readonly string[]> = {
+	飞书: ["Feishu", "Lark"],
+	feishu: ["Feishu", "Lark"],
+	lark: ["Lark", "Feishu"],
+	chrome: ["Google Chrome"],
+	谷歌浏览器: ["Google Chrome"],
+	"google chrome": ["Google Chrome"],
+	safari: ["Safari"],
+	finder: ["Finder"],
+	访达: ["Finder"],
+	notes: ["Notes"],
+	备忘录: ["Notes"],
+	系统设置: ["System Settings"],
+	"system settings": ["System Settings"],
+	terminal: ["Terminal"],
+	终端: ["Terminal"],
+	wechat: ["WeChat"],
+	微信: ["WeChat"],
+	剪映: ["JianyingPro", "CapCut"],
+	capcut: ["CapCut", "JianyingPro"],
+};
+
+/** 应用名 → `open -a` 候选列表（中文别名与拼写差异）。 */
+export function appLaunchCandidates(name: string): string[] {
+	const trimmed = name.trim();
+	const key = trimmed.toLowerCase();
+	const aliases = MACOS_APP_ALIASES[key] ?? MACOS_APP_ALIASES[trimmed];
+	return aliases ? [...aliases] : [trimmed];
+}
+
+function tryOpenApp(candidate: string, signal?: AbortSignal): Promise<{ ok: boolean; message?: string }> {
 	return new Promise((resolve) => {
-		execFile("open", ["-a", name], (error) => {
-			if (error) resolve({ launched: false, message: error.message });
-			else resolve({ launched: true });
+		execFile("open", ["-a", candidate], { timeout: 5000, ...(signal ? { signal } : {}) }, (error) => {
+			if (error) resolve({ ok: false, message: error.message });
+			else resolve({ ok: true });
 		});
 	});
+}
+
+async function openApplication(name: string, signal?: AbortSignal): Promise<{ launched: boolean; message?: string }> {
+	if (process.platform !== "darwin") {
+		return { launched: false, message: "launch-app 仅支持 macOS" };
+	}
+	const candidates = appLaunchCandidates(name);
+	let lastMessage: string | undefined;
+	for (const candidate of candidates) {
+		if (signal?.aborted) return { launched: false, message: "已取消" };
+		const result = await tryOpenApp(candidate, signal);
+		if (result.ok) return { launched: true };
+		lastMessage = result.message;
+	}
+	return { launched: false, ...(lastMessage !== undefined ? { message: lastMessage } : {}) };
 }
 
 function helperServiceFor(kind: DesktopPermissionRequestInput["permission"]): HelperPermissionService {
@@ -49,11 +91,18 @@ function helperServiceFor(kind: DesktopPermissionRequestInput["permission"]): He
  * 用 CGEvent 合成动作、`open -a` 启动/聚焦外部应用（仅 macOS）。
  */
 export class NativeDesktopControlEngine implements DesktopControlEngine {
-	async elementSnapshot(_input: DesktopElementSnapshotInput): Promise<readonly DesktopElement[]> {
-		const result = await captureFrontmostElements();
+	private lastWindowBounds: { x: number; y: number; w: number; h: number } | null = null;
+
+	async elementSnapshot(
+		_input: DesktopElementSnapshotInput,
+		signal?: AbortSignal,
+	): Promise<readonly DesktopElement[]> {
+		const result = await captureFrontmostElements(signal);
 		if (!result.ok) {
+			this.lastWindowBounds = null;
 			throw new DesktopControlError("engine_failed", result.message ?? result.error);
 		}
+		this.lastWindowBounds = { x: result.window.x, y: result.window.y, w: result.window.w, h: result.window.h };
 		return result.elements.map((element): DesktopElement => {
 			const mapped: DesktopElement = {
 				n: element.n,
@@ -80,10 +129,10 @@ export class NativeDesktopControlEngine implements DesktopControlEngine {
 		return `data:image/png;base64,${buffer.toString("base64")}`;
 	}
 
-	async act(input: { target: DesktopTarget; action: DesktopAction }): Promise<void> {
+	async act(input: { target: DesktopTarget; action: DesktopAction }, signal?: AbortSignal): Promise<void> {
 		showCursorOverlay();
 		try {
-			const result = await performFrontmostAction(input.action);
+			const result = await performFrontmostAction(input.action, signal);
 			if (!result.ok) {
 				throw new DesktopControlError("engine_failed", result.message ?? result.error);
 			}
@@ -92,8 +141,12 @@ export class NativeDesktopControlEngine implements DesktopControlEngine {
 		}
 	}
 
-	async launchApp(input: DesktopLaunchAppInput): Promise<DesktopLaunchAppResult> {
-		const { launched, message } = await openApplication(input.name);
+	async frontmostWindowBounds(): Promise<{ x: number; y: number; w: number; h: number } | null> {
+		return this.lastWindowBounds;
+	}
+
+	async launchApp(input: DesktopLaunchAppInput, signal?: AbortSignal): Promise<DesktopLaunchAppResult> {
+		const { launched, message } = await openApplication(input.name, signal);
 		return { launched, ...(message !== undefined ? { message } : {}) };
 	}
 

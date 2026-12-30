@@ -2,6 +2,7 @@ import { Button } from "@astravia-org/ui";
 import { useTranslation } from "react-i18next";
 import { useMcpSetupStatusModel } from "../../hooks/useMcpSetupStatusModel";
 import type { AbilitiesModel, McpAbility } from "../../types";
+import { DETAIL_LABEL } from "./ability-detail-surface";
 
 /** Lightweight login state for managed MCP abilities; advanced configuration stays in Settings. */
 export function McpAbilitySection({
@@ -30,8 +31,8 @@ export function McpAbilitySection({
 					: t("mcp.loginUnauthenticated");
 
 	return (
-		<section className="flex flex-col gap-3" aria-live="polite">
-			<h2 className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground/60">
+		<section className="flex flex-col gap-1.5" aria-live="polite">
+			<h2 className={DETAIL_LABEL}>
 				{t("mcp.loginStatusTitle")}
 			</h2>
 			<div className="flex items-center justify-between gap-4 py-1">

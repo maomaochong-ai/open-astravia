@@ -11,6 +11,7 @@ import { useAtom, useAtomValue } from "jotai";
 import { type JSX, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { TerminalEventEnvelope } from "../../../../shared/terminal-ipc";
+import { isWindowResizing, onWindowResizeEnd } from "../../../shared/lib/window-resize";
 import { bottomPanelFocusRequestAtom } from "../registry/instance-atoms";
 import { useBottomPanelInstance } from "../registry/instance-context";
 import { detectWebgl2Support, selectTerminalRenderer } from "./select-terminal-renderer";
@@ -228,12 +229,23 @@ export function TerminalSurface(): JSX.Element {
 			}
 		})();
 
+		let pendingFitAfterWindowResize = false;
 		const applyFit = (): void => {
+			if (isWindowResizing()) {
+				pendingFitAfterWindowResize = true;
+				return;
+			}
 			const size = fitIfMeasurable();
 			if (size && terminalId) void window.astravia.terminal.resize(terminalId, size.cols, size.rows);
 		};
+		const unsubscribeWindowResizeEnd = onWindowResizeEnd(() => {
+			if (!pendingFitAfterWindowResize) return;
+			pendingFitAfterWindowResize = false;
+			applyFit();
+		});
 		refitRef.current = applyFit;
 		cleanups.push(() => {
+			unsubscribeWindowResizeEnd();
 			if (refitRef.current === applyFit) refitRef.current = null;
 		});
 

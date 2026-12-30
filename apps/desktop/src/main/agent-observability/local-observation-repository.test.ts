@@ -81,6 +81,23 @@ describe("bounded local observability persistence and query", () => {
 			expect(await readFile(path, "utf8")).toBe(content);
 		},
 	);
+	it("reclaims in-memory records after flushing and reloads cleanly on later query or append", async () => {
+		const { repository } = await fixture({ maxRecords: 2 });
+		repository.append(row("a", 10));
+		repository.append(row("b", 20));
+		repository.append(row("c", 30));
+		await repository.reclaimMemory();
+
+		const afterReclaim = await repository.query({ sessionId: "session" });
+		expect(afterReclaim.records.map(({ id }) => id)).toEqual(["c", "b"]);
+		expect(afterReclaim.health.dropped).toBe(1);
+
+		await repository.reclaimMemory();
+		repository.append(row("d", 40));
+		const afterAppend = await repository.query({ sessionId: "session" });
+		expect(afterAppend.records.map(({ id }) => id)).toEqual(["d", "c"]);
+		expect(afterAppend.health.dropped).toBe(2);
+	});
 	it("serializes a concurrent append behind an in-flight checkpoint without losing the update", async () => {
 		let unblock!: () => void;
 		let started!: () => void;

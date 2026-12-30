@@ -1,5 +1,6 @@
 import type { PluginNetworkRequest, PluginNetworkResponse } from "@astravia-org/plugin-sdk";
 import type { InstalledPlugin } from "../../preload/api-types/plugins.js";
+import { decodeNetworkText, isSupportedEncoding } from "./plugin-network-encoding.js";
 
 const DEFAULT_TIMEOUT_MS = 120_000;
 const MAX_TIMEOUT_MS = 300_000;
@@ -12,6 +13,7 @@ export type PluginNetworkFailureReason =
 	| "cancelled"
 	| "host-not-allowed"
 	| "invalid-json"
+	| "invalid-options"
 	| "invalid-url"
 	| "redirect-limit"
 	| "redirect-location"
@@ -78,12 +80,15 @@ async function fetchAllowedTarget(
 	url: URL,
 	init: RequestInit,
 	fetchImpl: typeof fetch,
-): Promise<Response> {
+	followRedirects: boolean,
+): Promise<{ response: Response; url: URL }> {
 	let currentUrl = url;
 	for (let redirectCount = 0; redirectCount <= MAX_REDIRECTS; redirectCount++) {
 		assertAllowedNetworkTarget(policy, currentUrl);
 		const response = await fetchImpl(currentUrl, { ...init, redirect: "manual" });
-		if (![301, 302, 303, 307, 308].includes(response.status)) return response;
+		if (![301, 302, 303, 307, 308].includes(response.status) || !followRedirects) {
+			return { response, url: currentUrl };
+		}
 		if (redirectCount === MAX_REDIRECTS) {
 			throw failure("redirect-limit", "Plugin network request exceeded redirect limit");
 		}
@@ -146,12 +151,17 @@ function responseHeaders(headers: Headers): Record<string, string> {
 	return Object.fromEntries(headers.entries());
 }
 
-async function readResponseBytes(response: Response): Promise<Buffer> {
+async function readResponseBytes(
+	response: Response,
+	maxBytes: number,
+	truncate: boolean,
+): Promise<{ bytes: Buffer; truncated: boolean }> {
 	const contentLength = Number(response.headers.get("content-length"));
-	if (Number.isFinite(contentLength) && contentLength > MAX_RESPONSE_BYTES) {
-		throw failure("response-too-large", `Plugin network response exceeds ${MAX_RESPONSE_BYTES} bytes`);
+	if (!truncate && Number.isFinite(contentLength) && contentLength > maxBytes) {
+		await response.body?.cancel().catch(() => undefined);
+		throw failure("response-too-large", `Plugin network response exceeds ${maxBytes} bytes`);
 	}
-	if (!response.body) return Buffer.alloc(0);
+	if (!response.body) return { bytes: Buffer.alloc(0), truncated: false };
 	const reader = response.body.getReader();
 	const chunks: Uint8Array[] = [];
 	let size = 0;
@@ -159,17 +169,47 @@ async function readResponseBytes(response: Response): Promise<Buffer> {
 		for (;;) {
 			const chunk = await reader.read();
 			if (chunk.done) break;
-			size += chunk.value.byteLength;
-			if (size > MAX_RESPONSE_BYTES) {
+			if (size + chunk.value.byteLength > maxBytes) {
 				await reader.cancel();
-				throw failure("response-too-large", `Plugin network response exceeds ${MAX_RESPONSE_BYTES} bytes`);
+				if (!truncate) throw failure("response-too-large", `Plugin network response exceeds ${maxBytes} bytes`);
+				chunks.push(chunk.value.subarray(0, maxBytes - size));
+				return { bytes: Buffer.concat(chunks, maxBytes), truncated: true };
 			}
+			size += chunk.value.byteLength;
 			chunks.push(chunk.value);
 		}
 	} finally {
 		reader.releaseLock();
 	}
-	return Buffer.concat(chunks, size);
+	return { bytes: Buffer.concat(chunks, size), truncated: false };
+}
+
+function readResponseOptions(
+	request: PluginNetworkRequest,
+	responseType: NonNullable<PluginNetworkRequest["responseType"]>,
+): { maxBytes: number; truncate: boolean; followRedirects: boolean; encoding: string } {
+	const { redirect = "follow", maxBytes = MAX_RESPONSE_BYTES, overflow = "error", encoding = "utf-8" } = request;
+	if (redirect !== "follow" && redirect !== "manual") {
+		throw failure("invalid-options", 'Plugin network redirect must be "follow" or "manual"');
+	}
+	if (!Number.isInteger(maxBytes) || maxBytes <= 0) {
+		throw failure("invalid-options", "Plugin network maxBytes must be a positive integer");
+	}
+	if (overflow !== "error" && overflow !== "truncate") {
+		throw failure("invalid-options", 'Plugin network overflow must be "error" or "truncate"');
+	}
+	if (overflow === "truncate" && responseType === "json") {
+		throw failure("invalid-options", "Plugin network JSON responses cannot be truncated");
+	}
+	if (encoding !== "auto" && !isSupportedEncoding(encoding)) {
+		throw failure("invalid-options", `Plugin network encoding is not supported: ${String(encoding)}`);
+	}
+	return {
+		maxBytes: Math.min(maxBytes, MAX_RESPONSE_BYTES),
+		truncate: overflow === "truncate",
+		followRedirects: redirect === "follow",
+		encoding,
+	};
 }
 
 function transportErrorCode(error: unknown): string | undefined {
@@ -188,6 +228,8 @@ export async function requestForPlugin<T = unknown>(
 	fetchImpl: typeof fetch = fetch,
 ): Promise<PluginNetworkResponse<T>> {
 	const url = parseUrl(request.url);
+	const responseType = request.responseType ?? "json";
+	const { maxBytes, truncate, followRedirects, encoding } = readResponseOptions(request, responseType);
 	const timeoutMs = Math.min(Math.max(request.timeoutMs ?? DEFAULT_TIMEOUT_MS, 1), MAX_TIMEOUT_MS);
 	const controller = new AbortController();
 	const timeoutFailure = failure("timed-out", "Plugin network request timed out");
@@ -197,7 +239,7 @@ export async function requestForPlugin<T = unknown>(
 	else signal?.addEventListener("abort", abortFromCaller, { once: true });
 	try {
 		const { body, headers } = buildBody(request);
-		const response = await fetchAllowedTarget(
+		const { response, url: finalUrl } = await fetchAllowedTarget(
 			plugin,
 			url,
 			{
@@ -207,14 +249,14 @@ export async function requestForPlugin<T = unknown>(
 				signal: controller.signal,
 			},
 			fetchImpl,
+			followRedirects,
 		);
-		const bytes = await readResponseBytes(response);
-		const responseType = request.responseType ?? "json";
+		const { bytes, truncated } = await readResponseBytes(response, maxBytes, truncate);
 		let responseBody: unknown;
 		if (responseType === "base64") {
 			responseBody = bytes.toString("base64");
 		} else if (responseType === "text") {
-			responseBody = bytes.toString("utf8");
+			responseBody = decodeNetworkText(bytes, encoding, response.headers.get("content-type"));
 		} else {
 			const text = bytes.toString("utf8");
 			try {
@@ -230,6 +272,8 @@ export async function requestForPlugin<T = unknown>(
 			statusText: response.statusText,
 			headers: responseHeaders(response.headers),
 			body: responseBody as T,
+			url: finalUrl.toString(),
+			truncated,
 		};
 	} catch (error) {
 		if (error instanceof PluginNetworkError) throw error;

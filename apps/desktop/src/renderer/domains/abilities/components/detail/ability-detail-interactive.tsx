@@ -3,7 +3,7 @@ import { cn, Dialog, DialogContent, DialogDescription, DialogTitle } from "@astr
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AbilityIcon } from "../AbilityIcon";
-import { DETAIL_FLOW, DetailChapterTitle } from "./ability-detail-surface";
+import { DETAIL_FLOW, DETAIL_ICON_TILE, DetailChapterTitle } from "./ability-detail-surface";
 
 function padIndex(index: number): string {
 	return String(index + 1).padStart(2, "0");
@@ -25,17 +25,17 @@ export function FeatureInspector({
 			<DetailChapterTitle>{title}</DetailChapterTitle>
 			<div className={DETAIL_FLOW} data-detail-layout="catalog">
 				{items.map((item, index) => (
-					<article key={`${item.title}-${index}`} className="min-w-0">
-						<div className="flex items-center gap-2">
-							<AbilityIcon
-								icon={item.icon}
-								type={abilityType}
-								className="h-7 w-7 rounded-lg border-transparent bg-transparent"
-								iconClassName="h-3.5 w-3.5"
-							/>
+					<article key={`${item.title}-${index}`} className="flex min-w-0 gap-3">
+						<AbilityIcon
+							icon={item.icon}
+							type={abilityType}
+							className={cn("h-8 w-8 rounded-lg", DETAIL_ICON_TILE)}
+							iconClassName="h-4 w-4"
+						/>
+						<div className="min-w-0 pt-0.5">
 							<h3 className="text-[13px] font-medium text-foreground">{item.title}</h3>
+							<p className="mt-1 text-[12px] leading-relaxed text-muted-foreground">{item.description}</p>
 						</div>
-						<p className="mt-1.5 text-[12px] leading-relaxed text-muted-foreground">{item.description}</p>
 					</article>
 				))}
 			</div>
@@ -43,32 +43,26 @@ export function FeatureInspector({
 	);
 }
 
-/** 步骤：从上到下的流程轨，序号和连线表达先后，不是能力清单。 */
+/** 步骤：从上到下排列，序号表达先后，不是能力清单。 */
 export function StepWalkthrough({ title, items }: { title?: string; items: AbilityStepItem[] }): JSX.Element | null {
 	if (items.length === 0) return null;
 	return (
 		<section className="flex flex-col gap-4">
 			<DetailChapterTitle>{title}</DetailChapterTitle>
-			<ol className="flex flex-col" data-detail-layout="sequence">
-				{items.map((item, index) => {
-					const last = index === items.length - 1;
-					return (
-						<li key={`${item.title}-${index}`} className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4">
-							<div className="flex flex-col items-center self-stretch">
-								<span className="min-w-7 text-center text-[20px] font-semibold leading-none tabular-nums tracking-tight text-primary">
-									{padIndex(index)}
-								</span>
-								{last ? null : <span className="mt-2 w-px flex-1 bg-border/40" aria-hidden />}
-							</div>
-							<div className={cn("min-w-0", last ? "pb-0" : "pb-7")}>
-								<h3 className="text-[15px] font-semibold tracking-tight text-foreground">{item.title}</h3>
-								{item.description ? (
-									<p className="mt-1.5 text-[12px] leading-relaxed text-muted-foreground">{item.description}</p>
-								) : null}
-							</div>
-						</li>
-					);
-				})}
+			<ol className="flex flex-col gap-5" data-detail-layout="sequence">
+				{items.map((item, index) => (
+					<li key={`${item.title}-${index}`} className="flex gap-3">
+						<span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-foreground/[0.06] text-[12px] font-medium tabular-nums text-muted-foreground">
+							{padIndex(index)}
+						</span>
+						<div className="min-w-0 pt-0.5">
+							<h3 className="text-[13px] font-medium text-foreground">{item.title}</h3>
+							{item.description ? (
+								<p className="mt-1 text-[12px] leading-relaxed text-muted-foreground">{item.description}</p>
+							) : null}
+						</div>
+					</li>
+				))}
 			</ol>
 		</section>
 	);
@@ -91,7 +85,7 @@ export function ImageLightbox({
 		<>
 			<button type="button" className="block w-full text-left" onClick={() => setOpen(true)}>
 				<figure>
-					<img src={src} alt={alt ?? ""} loading="lazy" decoding="async" className="h-auto w-full object-contain" />
+					<img src={src} alt={alt ?? ""} loading="lazy" decoding="async" className="h-auto w-full rounded-xl object-contain" />
 					{caption ? <figcaption className="mt-2 text-[11px] text-muted-foreground">{caption}</figcaption> : null}
 				</figure>
 			</button>
@@ -130,7 +124,7 @@ export function GalleryTheater({ title, items }: { title?: string; items: Abilit
 								alt={item.alt ?? ""}
 								loading="lazy"
 								decoding="async"
-								className={cn("h-auto w-full object-cover", items.length === 1 ? "aspect-[2/1]" : "aspect-video")}
+								className={cn("h-auto w-full rounded-xl object-cover", items.length === 1 ? "aspect-[2/1]" : "aspect-video")}
 							/>
 							{item.caption ? (
 								<figcaption className="mt-2 text-[11px] text-muted-foreground">{item.caption}</figcaption>

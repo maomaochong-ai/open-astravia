@@ -10,12 +10,13 @@ import type { ExternalApplicationKind } from "../preload/api-types/system.js";
 import { resolveAppUserModelId } from "../shared/app-icon.js";
 import { APP_RUNTIME_NAME } from "../shared/app-identity.js";
 import { isCloudBuildEnabled } from "../shared/feature-flags.js";
+import { PLUGIN_PACKAGE_OPEN_EVENT } from "../shared/plugin-ipc.js";
 import { stopAllOpenMarketplaceMcpRuntimes } from "./abilities/open-marketplace/open-marketplace-mcp-runtime-host.js";
 import { prewarmDesktopApplicationMcp } from "./agent-runtime/composition.js";
+import { desktopSwarmActivity } from "./agent-swarm/swarm-activity.js";
 import { ActionApprovalBroker } from "./app-actions/approval-broker.js";
 import { createAppActionSystem } from "./app-actions/index.js";
 import { createActionRpcRuntime } from "./app-actions/rpc.js";
-import { APP_ASSET_PROTOCOL_PRIVILEGE, registerAppAssetProtocol } from "./app-asset-protocol.js";
 import { createAppDebugRuntime } from "./app-debug/index.js";
 import { createDebugRpcRuntime } from "./app-debug/rpc.js";
 import { configureRendererCdp } from "./app-debug/ui/renderer-cdp.js";
@@ -26,13 +27,10 @@ import { initializeAppMonitor, shutdownAppMonitor } from "./app-monitor/app-moni
 import { shutdownBatchTaskExecutor } from "./batch-tasks/batch-task-executor.js";
 import { initializeDesktopBatchTaskService } from "./batch-tasks/batch-task-service.js";
 import { shutdownBrowserAutomationService } from "./browser-automation/index.js";
-import { parseActionCliCommand, runActionCliCommand } from "./cli/action-command.js";
-import { parseAgentRpcCommand, runAgentRpcCommand } from "./cli/agent-rpc-command.js";
-import { parseHelpCliCommand, runHelpCliCommand } from "./cli/help-command.js";
-import { parseOcrCliCommand, runOcrCliCommand } from "./cli/ocr-command.js";
-import { parsePdfCliCommand, runPdfCliCommand } from "./cli/pdf-command.js";
+import { detectCliMode } from "./cli/detect-cli-mode.js";
 import type { CloudMainHandle } from "./cloud/index.js";
 import { readDesktopConfig } from "./config/desktop-config-store.js";
+import { getDesktopBusySessionPaths } from "./conversations/desktop-busy-session-paths.js";
 import { prewarmConversationOwnership } from "./conversations/desktop-conversation-service.js";
 import { startLocalCrashReporter } from "./crash-dumps.js";
 import { ensureAstraviaCommandShim, ensureDevAstraviaCliShim, ensureDevCliShim } from "./dev-cli-shim.js";
@@ -43,7 +41,6 @@ import {
 	registerLocalNetworkAccess,
 } from "./diagnostics.js";
 import { listExternalApplications, openPathWithApplication, openPathWithDefaultApplication } from "./external-apps.js";
-import { FILE_PROTOCOL_PRIVILEGE, registerFileProtocolHandler } from "./file-protocol.js";
 import { fixPathAsync } from "./fix-path.js";
 import { initAppLanguage } from "./i18n/index.js";
 import { getImHost } from "./im-host/index.js";
@@ -59,13 +56,12 @@ import {
 	teardownAllIpc,
 } from "./ipc/index.js";
 import { syncQuickPanelTrigger } from "./ipc/quickpanel.js";
-import { disposeAllTerminals } from "./ipc/terminal.js";
+import { disposeAllTerminals, hasActiveTerminals } from "./ipc/terminal.js";
 import { registerKnowledgeIpc } from "./knowledge/ipc.js";
 import { reloadKnowledgePoller, shutdownKnowledgePoller } from "./knowledge/poller.js";
 import { getLocalRpcServerEndpointFilePath } from "./local-rpc/endpoint-file.js";
 import { type DesktopLocalRpcServerHandle, startDesktopLocalRpcServer } from "./local-rpc/server.js";
 import { getAppLogger } from "./logger.js";
-import { MEDIA_PROTOCOL_PRIVILEGE, registerMediaProtocolHandler } from "./media-protocol.js";
 import { createMemorySampler } from "./memory/memory-sampler.js";
 import { startPresetModelsAutoSync } from "./models/presets/sync.js";
 import { openExternalUrl } from "./open-external.js";
@@ -82,8 +78,14 @@ import {
 import { startConfiguredPluginDevWatches } from "./plugins/plugin-dev-bootstrap.js";
 import { stopAllPluginDevWatches } from "./plugins/plugin-dev-watch.js";
 import { migrateLegacyPluginSettings } from "./plugins/plugin-legacy-settings-migration.js";
-import { createDesktopPluginPackageOpenService } from "./plugins/plugin-package-open.js";
-import { PLUGIN_PROTOCOL_PRIVILEGES, registerPluginProtocols } from "./plugins/plugin-protocol.js";
+import { pluginPackageOpenQueue } from "./plugins/plugin-package-open-queue.js";
+import {
+	APP_ASSET_PROTOCOL_PRIVILEGE,
+	FILE_PROTOCOL_PRIVILEGE,
+	MEDIA_PROTOCOL_PRIVILEGE,
+	PLUGIN_PROTOCOL_PRIVILEGES,
+	THEME_PROTOCOL_PRIVILEGE,
+} from "./protocol-privileges.js";
 import { refreshDesktopProxy } from "./proxy/proxy-host.js";
 import { stopAllUiohookConsumers } from "./quickpanel-trigger.js";
 import { createQuickPanelWindow } from "./quickpanel-window.js";
@@ -100,7 +102,13 @@ import { RemotePluginCallBridge } from "./remote-control/remote-plugin-call.js";
 import { RemotePluginViewsHost } from "./remote-control/remote-plugin-views.js";
 import { configureRemoteVideoEncoding } from "./remote-control/remote-video-encoding.js";
 import { startRendererAfterSessionPreparation } from "./renderer-startup.js";
-import { beginSharedRuntimeShutdown, disposeSharedRuntime, getSharedRuntime } from "./runtime.js";
+import {
+	beginSharedRuntimeShutdown,
+	disposeSharedRuntime,
+	getSharedRuntime,
+	onSharedRuntimeCreated,
+	peekSharedRuntime,
+} from "./runtime.js";
 import { getRuntimeManager } from "./runtimes/manager.js";
 import { initializeSandboxCapability } from "./sandbox/capability.js";
 import { createDesktopSchedulerDependencies } from "./scheduler/desktop-scheduler-wiring.js";
@@ -111,7 +119,6 @@ import { disposeSshPortForwardService } from "./ssh/port-forward-service.js";
 import { disposeSshRuntime } from "./ssh/ssh-runtime.js";
 import { createStartupTrace } from "./startup-trace.js";
 import { initializeMainTelemetry, shutdownMainTelemetry } from "./telemetry/index.js";
-import { registerThemeProtocol, THEME_PROTOCOL_PRIVILEGE } from "./themes/theme-protocol.js";
 import {
 	createTray,
 	getHideToTrayOnClose,
@@ -127,9 +134,15 @@ import {
 	createWindow,
 	getMainWindow,
 	loadMainWindow,
+	markMainWindowBootPainted,
+	markMainWindowRendererReady,
 	revealMainWindow,
 	setMainWindow,
+	setRendererSuspendedListener,
+	setRendererSuspensionBlocked,
+	setRendererSuspensionBlocker,
 	showMainWindow,
+	wakeSuspendedMainWindowRenderer,
 } from "./window-manager.js";
 import { initWindowsTaskbarIdentity } from "./windows-taskbar-identity.js";
 import { startDesktopWorktreeAutoCleanup } from "./worktrees/worktree-auto-cleanup-host.js";
@@ -158,28 +171,14 @@ const devMainEntryPath = join(appRoot, "dist/main/index.js");
 const packagedCliBinaryName = process.platform === "win32" ? "astravia.exe" : "astravia";
 const packagedCliPlatformTag = `${process.platform}-${process.arch}`;
 const packagedCliAppPath = join(process.resourcesPath, "cli-app", "bin", packagedCliPlatformTag, packagedCliBinaryName);
-// Command-specific parsers run before the top-level help parser so commands
-// like `action -h` and `ocr -h` can render their own help text.
-const ocrCliCommand = parseOcrCliCommand(process.argv);
-const actionCliCommand = ocrCliCommand === null ? parseActionCliCommand(process.argv) : null;
-const pdfCliCommand = ocrCliCommand === null && actionCliCommand === null ? parsePdfCliCommand(process.argv) : null;
-const helpCliCommand =
-	ocrCliCommand === null && actionCliCommand === null && pdfCliCommand === null
-		? parseHelpCliCommand(process.argv)
-		: null;
-// `--agent-rpc` is the IM sidecar's discriminator: when present we
-// short-circuit into @astravia/coding-agent's main and skip every UI/IPC
-// bring-up below. See cli/agent-rpc-command.ts for the full rationale.
-const agentRpcArgs =
-	pdfCliCommand === null && ocrCliCommand === null && actionCliCommand === null && helpCliCommand === null
-		? parseAgentRpcCommand(process.argv)
-		: null;
-const isCliMode =
-	pdfCliCommand !== null ||
-	ocrCliCommand !== null ||
-	actionCliCommand !== null ||
-	helpCliCommand !== null ||
-	agentRpcArgs !== null;
+// 轻量探测一次性 CLI / agent-rpc 模式：只扫描 argv，各命令模块在 whenReady 后
+// 按需动态导入，避免提前把完整 CLI 依赖图求值进常驻桌面主进程或短生命周期子进程。
+// 次序与各命令解析器优先级一致（ocr > action > pdf > help > agent-rpc）。
+// `--agent-rpc` 是 IM sidecar 的判别位：命中时直接短路进 coding-agent 的 main 并跳过
+// 下方全部 UI/IPC bring-up，见 cli/agent-rpc-command.ts。
+const cliMode = detectCliMode(process.argv);
+const isCliMode = cliMode !== null;
+const isAgentRpcMode = cliMode === "agent-rpc";
 
 initializeMainTelemetry({ enabled: !isCliMode });
 
@@ -190,6 +189,18 @@ initializeMainTelemetry({ enabled: !isCliMode });
 // 再上调；CLI 模式跑短任务，沿用默认值即可。
 if (!isCliMode) {
 	app.commandLine.appendSwitch("js-flags", "--max-old-space-size=4096");
+	if (isMac) {
+		// Electron 37 (Chromium 138) 在 macOS 上默认启用 SkiaGraphite，在毛玻璃窗口 +
+		// 全屏 backdrop-filter 浮层上会触发 GPU 合成卡顿；回退到 Ganesh Metal。
+		const disabled = app.commandLine
+			.getSwitchValue("disable-features")
+			.split(",")
+			.map((value) => value.trim())
+			.filter(Boolean);
+		if (!disabled.some((value) => value.split(/[<:]/)[0] === "SkiaGraphite")) {
+			app.commandLine.appendSwitch("disable-features", [...disabled, "SkiaGraphite"].join(","));
+		}
+	}
 	// 尽早启动，覆盖 ready 之前就可能发生的原生崩溃（例如拉起 GPU / 渲染进程时 Chromium 自己 CHECK 失败）。
 	startLocalCrashReporter();
 }
@@ -207,7 +218,7 @@ if (!isCliMode) {
 //      interleave with RPC NDJSON, corrupting the protocol. Redirect
 //      every console method to stderr in agent-rpc mode so the only
 //      thing on stdout is coding-agent's own JSON.
-if (agentRpcArgs) {
+if (isAgentRpcMode) {
 	const writeStderr = (level: string, args: unknown[]) => {
 		const line = args.map((a) => (typeof a === "string" ? a : JSON.stringify(a, null, 0))).join(" ");
 		process.stderr.write(`[${level}] ${line}\n`);
@@ -250,13 +261,13 @@ process.env[ASTRAVIA_HOME_ENV] = getAstraviaHomePath();
 
 if (isCliMode) {
 	const cliUserDataDir =
-		ocrCliCommand !== null
+		cliMode === "ocr"
 			? "astravia-ocr-cli"
-			: pdfCliCommand !== null
+			: cliMode === "pdf"
 				? "astravia-pdf-cli"
-				: actionCliCommand !== null
+				: cliMode === "action"
 					? `astravia-action-cli-${process.pid}`
-					: helpCliCommand !== null
+					: cliMode === "help"
 						? `astravia-help-cli-${process.pid}`
 						: `astravia-agent-rpc-${process.pid}`;
 	app.setPath("userData", join(tmpdir(), cliUserDataDir));
@@ -429,13 +440,12 @@ const gotSingleLock = isCliMode
 			retry: relaunchingAfterUpdate,
 		});
 startupTrace.mark("single-instance-lock-check-end");
-const pluginPackageOpenService = isCliMode ? undefined : createDesktopPluginPackageOpenService();
-pluginPackageOpenService?.enqueueFromArgv(process.argv);
+if (!isCliMode) pluginPackageOpenQueue.enqueueFromArgv(process.argv);
 
-// macOS Finder sends associated files through open-file. The service queues
-// startup events until language, window, and plugin infrastructure are ready.
+// macOS Finder sends associated files through open-file. The queue holds
+// startup events until the window can show the install authorization.
 app.on("open-file", (event, filePath) => {
-	if (!pluginPackageOpenService?.enqueue(filePath)) return;
+	if (!pluginPackageOpenQueue.enqueue(filePath)) return;
 	event.preventDefault();
 });
 
@@ -455,7 +465,7 @@ if (!gotSingleLock) {
 		if (protocolUrl) {
 			handleProtocolUrl(protocolUrl);
 		}
-		pluginPackageOpenService?.enqueueFromArgv(argv);
+		pluginPackageOpenQueue.enqueueFromArgv(argv);
 		showMainWindow();
 	});
 	/*
@@ -472,8 +482,10 @@ if (!gotSingleLock) {
 
 	app.whenReady().then(async () => {
 		startupTrace.mark("app-ready");
-		if (pdfCliCommand) {
-			const exitCode = await runPdfCliCommand(pdfCliCommand);
+		if (cliMode === "pdf") {
+			const { parsePdfCliCommand, runPdfCliCommand } = await import("./cli/pdf-command.js");
+			const command = parsePdfCliCommand(process.argv);
+			const exitCode = command ? await runPdfCliCommand(command) : 1;
 			// `app.quit()` does not honour `process.exitCode` reliably on macOS —
 			// the graceful-quit flow can race with stdio flush and end up reporting
 			// 0. Use `app.exit()` for headless one-shot CLI invocations.
@@ -481,25 +493,36 @@ if (!gotSingleLock) {
 			return;
 		}
 
-		if (ocrCliCommand) {
-			const exitCode = await runOcrCliCommand(ocrCliCommand);
+		if (cliMode === "ocr") {
+			const { parseOcrCliCommand, runOcrCliCommand } = await import("./cli/ocr-command.js");
+			const command = parseOcrCliCommand(process.argv);
+			const exitCode = command ? await runOcrCliCommand(command) : 1;
 			app.exit(exitCode);
 			return;
 		}
 
-		if (actionCliCommand) {
-			const exitCode = await runActionCliCommand(actionCliCommand);
+		if (cliMode === "action") {
+			const { parseActionCliCommand, runActionCliCommand } = await import("./cli/action-command.js");
+			const command = parseActionCliCommand(process.argv);
+			const exitCode = command ? await runActionCliCommand(command) : 1;
 			app.exit(exitCode);
 			return;
 		}
 
-		if (helpCliCommand) {
+		if (cliMode === "help") {
+			const { runHelpCliCommand } = await import("./cli/help-command.js");
 			const exitCode = runHelpCliCommand();
 			app.exit(exitCode);
 			return;
 		}
 
-		if (agentRpcArgs) {
+		if (cliMode === "agent-rpc") {
+			const { parseAgentRpcCommand, runAgentRpcCommand } = await import("./cli/agent-rpc-command.js");
+			const agentRpcArgs = parseAgentRpcCommand(process.argv);
+			if (agentRpcArgs === null) {
+				app.exit(1);
+				return;
+			}
 			// agent-rpc 子进程会发出 LLM 网络请求；macOS 15 Local Network
 			// Privacy 在 socket 层拦截 Node 默认 fetch 对 192.168.x / 10.x
 			// 等私网地址的访问，OpenAI/Anthropic SDK 在这种情况下只能抛
@@ -538,7 +561,11 @@ if (!gotSingleLock) {
 		// 若晚于 createWindow 注册会与异步 page-load 抢跑、读到 undefined 回落错语言（首帧闪）。
 		// i18n IPC 与具体窗口无关（广播给全部窗口），故脱离 registerAllIpc 独立早注册、app 级常驻。
 		registerI18nIpc();
-		const appLifecycle = registerAppLifecycleIpc();
+		const appLifecycle = registerAppLifecycleIpc({
+			onRendererSuspensionBlocked: (blocked) => setRendererSuspensionBlocked(blocked),
+			onRendererBootPainted: () => markMainWindowBootPainted(),
+			onRendererIpcReady: () => markMainWindowRendererReady(),
+		});
 
 		// 必须放在 whenReady 之后：早于 ready 调用时主进程 bundle identity
 		// 尚未在 launchd/TCC 子系统注册，syscall 关联不到 com.astravia.desktop，
@@ -548,6 +575,19 @@ if (!gotSingleLock) {
 		// 走 Chromium 网络栈替代 Node undici，绕过 macOS 15 LNP 对裸 socket 的拦截。
 		// 必须在 ready 之后调用（net.fetch 依赖 session）。
 		installChromiumFetchForMain();
+		const [
+			{ registerPluginProtocols },
+			{ registerThemeProtocol },
+			{ registerAppAssetProtocol },
+			{ registerMediaProtocolHandler },
+			{ registerFileProtocolHandler },
+		] = await Promise.all([
+			import("./plugins/plugin-protocol.js"),
+			import("./themes/theme-protocol.js"),
+			import("./app-asset-protocol.js"),
+			import("./media-protocol.js"),
+			import("./file-protocol.js"),
+		]);
 		registerPluginProtocols();
 		registerThemeProtocol();
 		registerAppAssetProtocol();
@@ -874,6 +914,34 @@ if (!gotSingleLock) {
 
 		if (mainWindow.isDestroyed()) return;
 		const actionApprovalBroker = new ActionApprovalBroker(mainWindow.webContents);
+		setRendererSuspensionBlocker(() => {
+			const runtime = peekSharedRuntime();
+			return (
+				(runtime ? getDesktopBusySessionPaths(runtime).length > 0 : desktopSwarmActivity.hasWorking()) ||
+				hasActiveTerminals() ||
+				actionApprovalBroker.hasPendingRequests()
+			);
+		});
+		setRendererSuspendedListener(() => {
+			ipcTeardown?.reclaimIdleSpeechInput();
+			void Promise.allSettled([
+				import("./ipc/markdown.js").then(({ reclaimMarkdownIdleMemory }) => reclaimMarkdownIdleMemory()),
+				ipcTeardown?.reclaimIdleSessions(),
+				import("./agent-runtime/composition.js").then(({ reclaimDesktopRuntimeIdleMemory }) =>
+					reclaimDesktopRuntimeIdleMemory(),
+				),
+			]).catch((error: unknown) => {
+				mainLog.warn("main idle memory reclamation failed", error);
+			});
+		});
+		onSharedRuntimeCreated((runtime) => {
+			runtime.onRunningChanged((_sessionPath, running) => {
+				if (running) wakeSuspendedMainWindowRenderer();
+			});
+		});
+		desktopSwarmActivity.onChanged((coordinatorSessionIds) => {
+			if (coordinatorSessionIds.length > 0) wakeSuspendedMainWindowRenderer();
+		});
 		const batchTaskService = initializeDesktopBatchTaskService(getSharedRuntime);
 		// 批量项目元数据参与恢复会话的 scenario 判定，需要尽早加载；初始化 Promise
 		// 本身不作为 appLifecycle ready 的门闩。
@@ -931,7 +999,9 @@ if (!gotSingleLock) {
 		// 后台 poller 等真实内容绘制后再启动。
 		registerKnowledgeIpc();
 		appLifecycle.markReady();
-		pluginPackageOpenService?.markReady();
+		pluginPackageOpenQueue.connect(() => {
+			showMainWindow().webContents.send(PLUGIN_PACKAGE_OPEN_EVENT);
+		});
 		void remoteAccessManager.restore().catch((error: unknown) => {
 			mainLog.error("remote access restore failed", error);
 		});

@@ -45,7 +45,7 @@ export function buildPluginCapabilityGrants(
 		},
 	] as const;
 
-	return [
+	const grants: CapabilityGrant[] = [
 		...(permissions.has(PLUGIN_CAPABILITY_PERMISSIONS.AI_MODELS_LIST)
 			? [createCapabilityGrant(DOMAIN_AI_CAPABILITIES.LIST_MODELS)]
 			: []),
@@ -135,6 +135,7 @@ export function buildPluginCapabilityGrants(
 					createCapabilityGrant(FOUNDATION_DESKTOP_CONTROL_CAPABILITIES.SCREEN_SNAPSHOT),
 					createCapabilityGrant(FOUNDATION_DESKTOP_CONTROL_CAPABILITIES.ACT),
 					createCapabilityGrant(FOUNDATION_DESKTOP_CONTROL_CAPABILITIES.LAUNCH_APP),
+					createCapabilityGrant(FOUNDATION_DESKTOP_CONTROL_CAPABILITIES.OVERLAY),
 					createCapabilityGrant(FOUNDATION_DESKTOP_CONTROL_CAPABILITIES.PERMISSION_STATUS),
 					createCapabilityGrant(FOUNDATION_DESKTOP_CONTROL_CAPABILITIES.PERMISSION_REQUEST),
 				]
@@ -205,6 +206,19 @@ export function buildPluginCapabilityGrants(
 			: []),
 		...(official ? buildOfficialDomainGrants() : []),
 	];
+	return dedupeCapabilityGrants(grants);
+}
+
+/** 能力会话每个能力 id 只接受一个授权；多个权限或官方域展开到同一能力时保留首个授权。 */
+function dedupeCapabilityGrants(grants: readonly CapabilityGrant[]): CapabilityGrant[] {
+	const seen = new Set<string>();
+	const result: CapabilityGrant[] = [];
+	for (const grant of grants) {
+		if (seen.has(grant.capabilityId)) continue;
+		seen.add(grant.capabilityId);
+		result.push(grant);
+	}
+	return result;
 }
 
 function buildOfficialDomainGrants(): CapabilityGrant[] {

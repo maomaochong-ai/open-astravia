@@ -1,6 +1,6 @@
 import { DetailDrawerEnter } from "@astravia-org/theme-ui/overlays";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { Button } from "@astravia-org/ui";
+import { Button, cn } from "@astravia-org/ui";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { resolveAbilityDetailContent } from "../../lib/ability-presentation";
@@ -10,6 +10,7 @@ import { AbilityDetailHeader } from "./AbilityDetailHeader";
 import { AbilityMarkdownBody } from "./AbilityMarkdownBody";
 import { AbilityMetaList } from "./AbilityMetaList";
 import { AbilityShowcaseList } from "./AbilityShowcaseList";
+import { DETAIL_BUTTON_FILL } from "./ability-detail-surface";
 import { BundleInstallDialog } from "./BundleInstallDialog";
 import { BundleMembersSection } from "./BundleMembersSection";
 import { BundleUninstallDialog } from "./BundleUninstallDialog";
@@ -110,7 +111,13 @@ export function AbilityDetailView({
 		}
 		if (item.type === "mcp" && item.installed && item.postInstallSetup) {
 			return (
-				<Button variant="secondary" size="lg" disabled={item.busy} onClick={() => setPage("mcp-settings")}>
+				<Button
+					variant="secondary"
+					size="lg"
+					className={cn("px-3", DETAIL_BUTTON_FILL)}
+					disabled={item.busy}
+					onClick={() => setPage("mcp-settings")}
+				>
 					<span className="icon-[solar--settings-linear] h-4 w-4" />
 					{t("mcp.connectionConfig")}
 				</Button>
@@ -120,7 +127,7 @@ export function AbilityDetailView({
 	})();
 
 	const detailPage = (
-		<div className="flex w-full flex-col gap-8">
+		<div className="flex w-full flex-col gap-10">
 			<DetailDrawerEnter index={0}>
 				<AbilityDetailHeader
 					item={item}
@@ -131,7 +138,7 @@ export function AbilityDetailView({
 			</DetailDrawerEnter>
 
 			{model.detailErrors.length > 0 ? (
-				<div className="rounded-lg bg-muted/60 px-3 py-2 text-[12px] text-muted-foreground/70">
+				<div className="rounded-lg bg-foreground/[0.04] px-3 py-2 text-[12px] text-muted-foreground/70">
 					{t("error.partial", { error: model.detailErrors.join(" / ") })}
 				</div>
 			) : null}
@@ -162,8 +169,8 @@ export function AbilityDetailView({
 				</>
 			)}
 
-			{/* 页尾附属信息：与正文之间只用一条分隔线 */}
-			<div className="mt-1 flex flex-col gap-6 border-t border-border/50 pt-6">
+			{/* 页尾附属信息：小标题比正文章节轻一级，靠留白分开 */}
+			<div className="flex flex-col gap-8">
 				<DetailDrawerEnter index={3}>
 					{item.type === "plugin" ? <PluginAbilitySection item={item} /> : null}
 					{item.type === "mcp" ? <McpAbilitySection item={item} model={model} /> : null}
@@ -206,7 +213,7 @@ export function AbilityDetailView({
 				<motion.div
 					key={page}
 					custom={transition}
-					className="absolute inset-0 overflow-y-auto overflow-x-hidden px-5 pb-8 pt-8"
+					className="absolute inset-0 overflow-y-auto overflow-x-hidden px-8 pb-10 pt-8"
 					variants={DETAIL_PAGE_VARIANTS}
 					initial="enter"
 					animate="center"

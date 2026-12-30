@@ -34,7 +34,10 @@ export function useAssistantMessageModel({
 	predicting = false,
 }: AssistantMessageModelInput): AssistantMessageModel {
 	const toolCallSlots = useAtomValue(pluginToolCallSlotsAtom);
-	const customToolNames = useMemo(() => new Set(toolCallSlots.map((slot) => slot.toolName)), [toolCallSlots]);
+	const customToolNames = useMemo(
+		() => new Set(toolCallSlots.filter((slot) => !slot.foldable).map((slot) => slot.toolName)),
+		[toolCallSlots],
+	);
 	const presentationToolCallIds = useMemo(
 		() => new Set(message.toolCallPresentations?.map((presentation) => presentation.toolCallId) ?? []),
 		[message.toolCallPresentations],

@@ -1,5 +1,5 @@
 import type { DesktopAction, DesktopElement, DesktopPermissionStatus } from "@astravia-org/capability-sdk";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { DesktopControlEngine } from "./contracts.js";
 import { DesktopControlService } from "./desktop-control-service.js";
 
@@ -42,6 +42,38 @@ const noopLogger = { info: () => {}, warn: () => {}, error: () => {} };
 const element: DesktopElement = { n: 0, role: "button", name: "发送", x: 100, y: 200, w: 80, h: 32 };
 
 describe("DesktopControlService", () => {
+	it("forwards frontmost overlay annotations using cached window bounds and clears on empty", async () => {
+		const state: FakeEngineState = {
+			elements: [element],
+			accessibility: false,
+			screenRecording: false,
+			executed: [],
+		};
+		const presenter = vi.fn();
+		const engine: DesktopControlEngine = {
+			...createFakeEngine(state),
+			async frontmostWindowBounds() {
+				return { x: 10, y: 20, w: 800, h: 600 };
+			},
+		};
+		const service = new DesktopControlService(engine, noopLogger, presenter);
+		await service.overlay({
+			target: "frontmost",
+			annotations: [{ kind: "point", point: { x: 500, y: 250 }, label: "发送", step: 1 }],
+			answer: "请点击发送",
+		});
+		expect(presenter).toHaveBeenLastCalledWith({
+			bounds: { x: 10, y: 20, w: 800, h: 600 },
+			annotations: [{ kind: "point", point: { x: 500, y: 250 }, label: "发送", step: 1 }],
+			answer: "请点击发送",
+		});
+		await service.overlay({ target: "frontmost", annotations: [] });
+		expect(presenter).toHaveBeenLastCalledWith({ bounds: null, annotations: [] });
+		await expect(service.overlay({ target: "own-window", annotations: [] })).rejects.toMatchObject({
+			code: "invalid_request",
+		});
+	});
+
 	it("element snapshot 递增 revision 并返回元素", async () => {
 		const state: FakeEngineState = {
 			elements: [element],

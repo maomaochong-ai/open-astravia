@@ -4,7 +4,8 @@ import { CompositeDesktopControlEngine } from "./composite-desktop-control-engin
 import type { DesktopControlLogger } from "./contracts.js";
 import { disposeCursorOverlay } from "./cursor-overlay.js";
 import { DesktopControlService } from "./desktop-control-service.js";
-import { NativeDesktopControlEngine } from "./native-desktop-control-engine.js";
+import { disposeGuideOverlay, presentGuideOverlay } from "./guide-overlay-window.js";
+import { createPlatformDesktopControlEngine } from "./platform-desktop-control-engine.js";
 import { RendererDesktopControlEngine } from "./renderer-desktop-control-engine.js";
 
 export {
@@ -28,9 +29,13 @@ export function getDesktopControlService(owner: WebContents): DesktopControlServ
 		error: (message, fields) => log.error(message, fields),
 	};
 	const rendererEngine = new RendererDesktopControlEngine(owner, logger);
-	const nativeEngine = new NativeDesktopControlEngine();
+	const nativeEngine = createPlatformDesktopControlEngine();
 	sharedRendererEngine = rendererEngine;
-	sharedService = new DesktopControlService(new CompositeDesktopControlEngine(rendererEngine, nativeEngine), logger);
+	sharedService = new DesktopControlService(
+		new CompositeDesktopControlEngine(rendererEngine, nativeEngine),
+		logger,
+		presentGuideOverlay,
+	);
 	return sharedService;
 }
 
@@ -45,6 +50,7 @@ export function requireDesktopControlService(): DesktopControlService {
 export function disposeDesktopControlService(): void {
 	sharedRendererEngine?.dispose();
 	disposeCursorOverlay();
+	disposeGuideOverlay();
 	sharedRendererEngine = undefined;
 	sharedService = undefined;
 }

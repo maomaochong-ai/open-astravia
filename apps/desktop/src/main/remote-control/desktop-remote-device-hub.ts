@@ -25,6 +25,8 @@ export interface RemoteDeviceHubHandlers {
 	readonly onDeviceOffline?: (deviceId: string) => void;
 	/** A link on this device just completed its handshake (also fires for extra links). */
 	readonly onLinkOnline?: (deviceId: string, link: RemoteDeviceLink) => void;
+	/** The phone on this link was told to reload; what it was sent when the link came up may not have counted. */
+	readonly onPeerResynced?: (deviceId: string, link: RemoteDeviceLink) => void;
 	/** Anything about a device's links changed: one came or went, or the device went offline. */
 	readonly onLinksChanged?: (deviceId: string) => void;
 }
@@ -73,6 +75,10 @@ export class DesktopRemoteDeviceHub {
 		const unsubscribe = link.connection.onEvent((event) => {
 			if (event.type === "remote-request") {
 				void this.serve(deviceId, link, event.request);
+				return;
+			}
+			if (event.type === "peer-resynced") {
+				this.handlers.onPeerResynced?.(deviceId, link);
 				return;
 			}
 			if (event.type === "state") {

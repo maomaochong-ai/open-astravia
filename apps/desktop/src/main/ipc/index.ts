@@ -68,12 +68,14 @@ interface IpcTeardown {
 	teardownAppMonitor: () => void;
 	teardownSession: () => void;
 	warmSessionRuntime: () => void;
+	reclaimIdleSessions: () => Promise<void>;
 	teardownSettings: () => void;
 	teardownUpdater: () => void;
 	teardownSkills: () => void;
 	teardownSpaces: () => void;
 	teardownSpeechInput: () => void;
 	preloadSpeechInput: () => Promise<void>;
+	reclaimIdleSpeechInput: () => void;
 	teardownThemes: () => void;
 	teardownUiZoom: () => void;
 	teardownAppIcon: () => void;
@@ -136,12 +138,14 @@ export function registerAllIpc(
 		teardownAppMonitor: registerAppMonitorIpc(),
 		teardownSession: sessionIpc.teardown,
 		warmSessionRuntime: sessionIpc.warmRuntime,
+		reclaimIdleSessions: sessionIpc.reclaimIdleSessions,
 		teardownSettings: registerSettingsIpc(),
 		teardownUpdater: registerUpdaterIpc(),
 		teardownSkills: registerSkillsIpc(),
 		teardownSpaces: registerSpacesIpc(),
 		teardownSpeechInput: speechInputIpc.teardown,
 		preloadSpeechInput: speechInputIpc.preload,
+		reclaimIdleSpeechInput: speechInputIpc.reclaimIdle,
 		teardownThemes: registerThemesIpc(),
 		teardownUiZoom: registerUiZoomIpc(),
 		teardownAppIcon: registerAppIconIpc(() => {}),

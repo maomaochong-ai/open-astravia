@@ -1,4 +1,5 @@
 import { useProjectActions } from "@domains/project/hooks/useProjects";
+import { listBusySessionPaths } from "@shared/lib/session-busy-paths";
 import { activeSessionAtom, confirmDialogAtom, type SessionInfo, sessionsMapAtom } from "@shared/store/atoms";
 import { showToast } from "@shared/store/toast-atoms";
 import { useNavigate } from "@tanstack/react-router";
@@ -115,7 +116,7 @@ export function useWorktreeRemoval(): {
 						.map((session) => [session.path, session]),
 				).values(),
 			];
-			const running = new Set(await window.astravia.session.listRunning().catch(() => [] as string[]));
+			const running = new Set(await listBusySessionPaths());
 			return { worktree, projectCwd, sessions, running: sessions.some((session) => running.has(session.path)) };
 		},
 		[loadSessions, store],

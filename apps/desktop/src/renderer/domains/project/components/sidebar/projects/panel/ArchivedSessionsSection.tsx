@@ -1,6 +1,6 @@
 import {
 	renamingSessionPathAtom,
-	runningSessionPathsAtom,
+	busySessionPathsAtom,
 	scheduledSessionPathsAtom,
 	sessionContextMenuAtom,
 	sessionDisplayLabel,
@@ -98,7 +98,7 @@ export function ArchivedSessionsSection({
 	const contentId = useId();
 	const setContextMenu = useSetAtom(sessionContextMenuAtom);
 	const setRenamingSessionPath = useSetAtom(renamingSessionPathAtom);
-	const runningSessionPaths = useAtomValue(runningSessionPathsAtom);
+	const runningSessionPaths = useAtomValue(busySessionPathsAtom);
 	const pendingInteractionPaths = useAtomValue(pendingInteractionPathsAtom);
 	const scheduledSessionPaths = useAtomValue(scheduledSessionPathsAtom);
 	const scheduledBasenames = useMemo(() => {

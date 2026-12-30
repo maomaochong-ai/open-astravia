@@ -11,6 +11,9 @@
  * 结果新增 external 时漏掉 staging 就成了必然（ws 即如此）。现在两边都从这里读。
  */
 
+import { existsSync, readdirSync, rmSync } from "node:fs";
+import { join } from "node:path";
+
 const DEFINITIONS = [
 	{ name: "@silvia-odwyer/photon-node", platforms: "all", unpack: true },
 	{ name: "builder-util-runtime", platforms: "all", unpack: false },
@@ -67,6 +70,36 @@ export function resolvePackagedNativeDependencies(platformFamilies, { speechInpu
 			.filter((definition) => definition.unpack)
 			.map((definition) => `node_modules/${definition.name}/**/*`),
 	};
+}
+
+/**
+ * koffi 的包把各平台预编译模块都放在 build/koffi/<triplet>/ 下，
+ * 但 index.js 只 require 当前进程平台对应的那一个目录。返回目标平台需要的目录名。
+ */
+export function resolveKoffiNativeTriplets(platformTags) {
+	return platformTags
+		.filter((platformTag) => platformTag.startsWith("win32-"))
+		.map((platformTag) => platformTag.replaceAll("-", "_"));
+}
+
+/**
+ * 删除掉 staging 后 koffi 包里非目标平台的预编译目录，避免单平台产物
+ * 带上其他系统的原生模块。目标目录缺失时直接失败，不产出起不来的包。
+ */
+export function pruneKoffiNativeBuilds(packageDir, platformTags) {
+	const keep = new Set(resolveKoffiNativeTriplets(platformTags));
+	if (keep.size === 0) return;
+	const buildDir = join(packageDir, "build", "koffi");
+	for (const triplet of keep) {
+		const nativeModule = join(buildDir, triplet, "koffi.node");
+		if (!existsSync(nativeModule)) {
+			throw new Error(`[prepare-pack] koffi native module missing for ${triplet}: ${nativeModule}`);
+		}
+	}
+	for (const entry of readdirSync(buildDir, { withFileTypes: true })) {
+		if (!entry.isDirectory() || keep.has(entry.name)) continue;
+		rmSync(join(buildDir, entry.name), { recursive: true, force: true });
+	}
 }
 
 /**

@@ -12,7 +12,7 @@
  *
  * 产物：`build/icons/<group>/<id>.ico`，与该分组的 png 源图放在一起，一个设置页分组一个目录；
  * `default` 直接复用打包图标 `build/icon.ico`（没有 png）。资源过滤（build-resource-filters.mjs）
- * 会把 `icons/**` 带进安装包。
+ * 只在 Windows 包带上组内的 `.ico` 与 `-round.png`，其余平台不重复携带。
  */
 
 import { execFileSync } from "node:child_process";

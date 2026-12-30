@@ -118,4 +118,96 @@ describe("plugin network host policy", () => {
 		});
 		expect(String(failure)).not.toContain("token=secret");
 	});
+
+	it("returns the redirect itself in manual mode so a plugin can walk the chain", async () => {
+		const requested: string[] = [];
+		const respond = async (url: string | URL | Request) => {
+			requested.push(String(url));
+			return new Response(null, { status: 301, headers: { location: "https://example.com/new" } });
+		};
+
+		await expect(
+			requestForPlugin(
+				unrestrictedPolicy,
+				{ url: "https://example.com/old", responseType: "text", redirect: "manual" },
+				undefined,
+				respond,
+			),
+		).resolves.toMatchObject({
+			ok: false,
+			status: 301,
+			headers: { location: "https://example.com/new" },
+			url: "https://example.com/old",
+		});
+		expect(requested).toEqual(["https://example.com/old"]);
+	});
+
+	it("reports the final url after following redirects", async () => {
+		const fetchMock = vi
+			.fn()
+			.mockResolvedValueOnce(new Response(null, { status: 302, headers: { location: "/new" } }))
+			.mockResolvedValueOnce(new Response("ok"));
+
+		await expect(
+			requestForPlugin(
+				unrestrictedPolicy,
+				{ url: "https://example.com/old", responseType: "text" },
+				undefined,
+				fetchMock,
+			),
+		).resolves.toMatchObject({ url: "https://example.com/new", truncated: false, body: "ok" });
+	});
+
+	it("fails or truncates when the body exceeds maxBytes", async () => {
+		const request = { url: "https://example.com/", responseType: "text", maxBytes: 5 } as const;
+		const respond = async () => new Response("0123456789");
+
+		await expect(requestForPlugin(unrestrictedPolicy, request, undefined, respond)).rejects.toMatchObject({
+			reason: "response-too-large",
+		});
+		await expect(
+			requestForPlugin(unrestrictedPolicy, { ...request, overflow: "truncate" }, undefined, respond),
+		).resolves.toMatchObject({ body: "01234", truncated: true });
+		await expect(
+			requestForPlugin(unrestrictedPolicy, { ...request, maxBytes: 10, overflow: "truncate" }, undefined, respond),
+		).resolves.toMatchObject({ body: "0123456789", truncated: false });
+	});
+
+	it("rejects option combinations that cannot work", async () => {
+		let requests = 0;
+		const respond = async () => {
+			requests += 1;
+			return new Response("ok");
+		};
+		for (const options of [
+			{ maxBytes: 0 },
+			{ maxBytes: 10, overflow: "truncate" as const },
+			{ responseType: "text" as const, encoding: "not-a-charset" },
+		]) {
+			await expect(
+				requestForPlugin(unrestrictedPolicy, { url: "https://example.com/", ...options }, undefined, respond),
+			).rejects.toMatchObject({ reason: "invalid-options" });
+		}
+		expect(requests).toBe(0);
+	});
+
+	it("decodes legacy charsets from the header, the page or an explicit label", async () => {
+		const gbk = Buffer.from([0xd6, 0xd0, 0xce, 0xc4]); // 中文
+		const page = Buffer.concat([Buffer.from('<meta charset="gb2312"><p>'), gbk]);
+		const read = async (body: Buffer, contentType: string, encoding?: string) =>
+			(
+				await requestForPlugin<string>(
+					unrestrictedPolicy,
+					{ url: "https://example.com/", responseType: "text", ...(encoding ? { encoding } : {}) },
+					undefined,
+					async () => new Response(new Uint8Array(body), { headers: { "content-type": contentType } }),
+				)
+			).body;
+
+		expect(await read(gbk, "text/plain; charset=GBK", "auto")).toBe("中文");
+		expect(await read(page, "text/html", "auto")).toContain("中文");
+		expect(await read(gbk, "text/plain", "gbk")).toBe("中文");
+		expect(await read(Buffer.from("中文"), "text/plain", "auto")).toBe("中文");
+		expect(await read(gbk, "text/plain; charset=GBK")).not.toBe("中文");
+	});
 });

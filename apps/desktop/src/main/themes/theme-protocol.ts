@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { extname } from "node:path";
-import { type CustomScheme, protocol } from "electron";
+import { protocol } from "electron";
 import type { DesktopThemePackageSource } from "../../preload/api-types/themes.js";
 import { resolveThemeFilePath } from "./theme-store.js";
 
@@ -26,15 +26,7 @@ function contentType(path: string): string {
 	}
 }
 
-export const THEME_PROTOCOL_PRIVILEGE: CustomScheme = {
-	scheme: "astravia-theme",
-	privileges: {
-		standard: true,
-		secure: true,
-		supportFetchAPI: true,
-		corsEnabled: true,
-	},
-};
+export { THEME_PROTOCOL_PRIVILEGE } from "../protocol-privileges.js";
 
 export function registerThemeProtocol(): void {
 	protocol.handle("astravia-theme", async (request) => {

@@ -4,6 +4,7 @@ import { dirname, join, resolve } from "node:path";
 /** 设置 → 存储空间：看到占用构成 → 确认后清理；让 Astravia 清理会跳到新会话页并预填请求。 */
 import type { StorageScan } from "@preload/api";
 import { confirmDialogAtom, defaultConversationCwdAtom, runningSessionPathsAtom } from "@shared/store/atoms";
+import { swarmWorkingSessionPathsAtom } from "@shared/store/running-sessions-atoms";
 import { activeSessionAtom, openSessionFnRef, sendMessageFnRef } from "@shared/store/chat-atoms";
 import {
 	loadSessionInputDraft,
@@ -114,6 +115,7 @@ beforeEach(() => {
 	route.search = {};
 	deleted.length = 0;
 	store.set(runningSessionPathsAtom, new Set<string>());
+	store.set(swarmWorkingSessionPathsAtom, new Set<string>());
 	models.options = [{ key: "a/b" }];
 	store.set(defaultConversationCwdAtom, "/home/.astravia/conversation");
 	store.set(confirmDialogAtom, null);
@@ -121,6 +123,7 @@ beforeEach(() => {
 	store.set(sessionInputDraftMapAtom, {});
 	(window as unknown as { astravia: unknown }).astravia = {
 		storage,
+		config: { get: async () => ({}), set: async () => undefined },
 		session: { listSessions: async () => [{ path: "/s/x.jsonl", name: "行业调研", firstMessage: "" }] },
 		conversationTags: { forgetConversations: async () => undefined },
 		shell: { showItemInFolder: async () => undefined },
@@ -168,6 +171,12 @@ describe("存储空间设置页", () => {
 		expect(deleted).toEqual(["/s/x.jsonl"]);
 
 		act(() => store.set(runningSessionPathsAtom, new Set(["/s/x.jsonl"])));
+		expect(screen.queryByRole("button", { name: "storage.delete 行业调研" })).toBeNull();
+
+		act(() => {
+			store.set(runningSessionPathsAtom, new Set());
+			store.set(swarmWorkingSessionPathsAtom, new Set(["/s/x.jsonl"]));
+		});
 		expect(screen.queryByRole("button", { name: "storage.delete 行业调研" })).toBeNull();
 	});
 

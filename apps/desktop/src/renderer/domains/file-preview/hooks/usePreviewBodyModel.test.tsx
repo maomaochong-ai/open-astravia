@@ -6,7 +6,11 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { createStore, Provider } from "jotai";
 import type { PropsWithChildren } from "react";
 import { isValidElement } from "react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+	registerDeferredFilePreviewActivator,
+	setDeferredFilePreviewPluginsPending,
+} from "../../plugins/runtime/plugin-file-preview-activation";
 
 const translations = vi.hoisted(() => ({
 	t: (key: string) => key,
@@ -27,6 +31,10 @@ function createWrapper(store = createStore()) {
 describe("usePreviewBodyModel", () => {
 	let readFile: ReturnType<typeof vi.fn>;
 	let readTextPreviewFile: ReturnType<typeof vi.fn>;
+
+	afterEach(() => {
+		setDeferredFilePreviewPluginsPending(false);
+	});
 
 	beforeEach(() => {
 		readFile = vi.fn();
@@ -91,6 +99,31 @@ describe("usePreviewBodyModel", () => {
 
 		expect(result.current.state.status).toBe("plugin");
 		expect(readTextPreviewFile).not.toHaveBeenCalled();
+	});
+
+	it("waits for deferred file preview plugins before falling back", async () => {
+		const store = createStore();
+		setDeferredFilePreviewPluginsPending(true);
+		let release!: () => void;
+		const unregister = registerDeferredFilePreviewActivator(
+			() =>
+				new Promise<void>((resolve) => {
+					release = resolve;
+				}),
+		);
+		const { result } = renderHook(
+			() => usePreviewBodyModel({ name: "notes.custom", path: "C:\\workspace\\notes.custom" }),
+			{ wrapper: createWrapper(store) },
+		);
+		expect(result.current.state.status).toBe("loading");
+
+		store.set(pluginFilePreviewsAtom, [
+			{ pluginId: "custom-viewer", extensions: ["custom"], component: () => null },
+		]);
+		setDeferredFilePreviewPluginsPending(false);
+		release();
+		await waitFor(() => expect(result.current.state.status).toBe("plugin"));
+		unregister();
 	});
 
 	it("continues to use the existing reader for declared text formats", async () => {

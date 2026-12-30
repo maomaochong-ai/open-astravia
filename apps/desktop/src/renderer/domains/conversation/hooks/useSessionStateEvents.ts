@@ -16,13 +16,13 @@ import {
 	contextCompactionEligibilityAtom,
 	contextUsageAtom,
 	conversationFeedAtom,
+	createSubagentsPublisher,
 	goalStateBySessionAtom,
 	isCompactingAtom,
 	isReloadingMcpAtom,
 	lastTurnUsageAtom,
 	planModeStateBySessionAtom,
 	retryProgressAtom,
-	subagentsBySessionAtom,
 	todoItemsBySessionAtom,
 } from "@shared/store/atoms";
 import {
@@ -33,8 +33,8 @@ import {
 	setQueuePausedAtom,
 } from "@shared/store/message-queue-atoms";
 import { showToast } from "@shared/store/toast-atoms";
-import { getDefaultStore, useSetAtom } from "jotai";
-import { type MutableRefObject, useCallback, useEffect } from "react";
+import { getDefaultStore, useSetAtom, useStore } from "jotai";
+import { type MutableRefObject, useCallback, useEffect, useMemo } from "react";
 import { toChatErrorDetails, turnStatsCache } from "../services/chat-service";
 import { clearCachedContextComposition, writeCachedContextComposition } from "../services/context-composition-cache";
 import { activeAssistantStartedAt } from "../services/conversation-feed";
@@ -67,7 +67,8 @@ export function useSessionStateEvents({ activeSessionRef, syncDurableHistory }: 
 	const setIsCompacting = useSetAtom(isCompactingAtom);
 	const setIsReloadingMcp = useSetAtom(isReloadingMcpAtom);
 	const setBackgroundTasks = useSetAtom(backgroundTasksBySessionAtom);
-	const setSubagents = useSetAtom(subagentsBySessionAtom);
+	const store = useStore();
+	const publishSubagents = useMemo(() => createSubagentsPublisher(store), [store]);
 	const setActiveToolNames = useSetAtom(activeToolNamesAtom);
 	const setTodoItems = useSetAtom(todoItemsBySessionAtom);
 	const setPlanModeStates = useSetAtom(planModeStateBySessionAtom);
@@ -102,7 +103,7 @@ export function useSessionStateEvents({ activeSessionRef, syncDurableHistory }: 
 			}
 			const subagents = readCodingAgentSubagentsObservation(event);
 			if (subagents) {
-				setSubagents((previous) => withSessionEntry(previous, runtimeId, subagents));
+				publishSubagents(runtimeId, subagents);
 				return;
 			}
 			const planModeState = readCodingAgentPlanModeObservation(event);
@@ -123,7 +124,7 @@ export function useSessionStateEvents({ activeSessionRef, syncDurableHistory }: 
 			const todoItems = readCodingAgentTodoObservation(event);
 			if (todoItems) setTodoItems((previous) => withSessionEntry(previous, runtimeId, todoItems));
 		},
-		[setBackgroundTasks, setGoalStates, setIsReloadingMcp, setPlanModeStates, setSubagents, setTodoItems],
+		[publishSubagents, setBackgroundTasks, setGoalStates, setIsReloadingMcp, setPlanModeStates, setTodoItems],
 	);
 
 	return useCallback(

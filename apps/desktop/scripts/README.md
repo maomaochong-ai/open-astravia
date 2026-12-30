@@ -123,8 +123,10 @@ electron-builder 阶段设置，否则编译产物与打包资源可能不一致
 
 - `coding-agent`: 排除 `**/*.map`
 - `vendor`: 排除 `**/*.pdb`
-- `build`: 按目标平台只复制运行时会查找的图标文件；应用图标集中在 `icons/**`（按设置页三个分组分子目录，
-  png 源图与 Windows 的 `.ico` 同组）；`icon-dock.png` 只在 macOS 带上（Dock 取图靠它）；桌宠资源 `pet/**/*` 保留。
+- `build`: 按目标平台只复制运行时会查找的图标文件：Windows 带 `icons/**/*-round.png` 与 `icons/**/*.ico`，
+  macOS 带 `icons/**/*-mac.png`，Linux 带 `icons/**/*-round.png`；满幅源图、其他平台取景与 `icon-drafts/` 草稿不带；
+  `icon-dock.png` 只在 macOS 带上（Dock 取图靠它）；`login-ui/` 由 Vite 随渲染层产物打包，不再重复复制；
+  桌宠资源 `pet/**/*` 保留。
 - `sandbox`: 按目标平台只复制对应沙箱运行时，Windows 包不带 Linux `bwrap`，Linux 包不带 Windows sandbox host。
 
 原因：
@@ -139,6 +141,22 @@ electron-builder 阶段设置，否则编译产物与打包资源可能不一致
 - 发布包不携带这些调试辅助文件。
 - 源包、构建缓存和下载的 vendor 解压目录不被删除；过滤只发生在 electron-builder 复制 extraResources 时。
 - 如果需要调试符号或 sourcemap，应使用未过滤的本地构建目录或专门调试包，不应把它们默认放进用户安装包。
+
+## koffi 原生模块
+
+`koffi` 的 npm 包把 18 个平台的预编译模块都放在 `build/koffi/<triplet>/` 下，但 `index.js` 只加载当前
+进程平台对应的目录。`prepare-pack.js` 在暂存 `koffi` 后调用 `pruneKoffiNativeBuilds`，只保留目标平台标签
+对应的 triplet（如 `win32-x64` → `win32_x64`），并校验目标 `koffi.node` 存在。
+
+原因：
+
+- Windows 远程输入注入只需要本平台的 `koffi.node`；其余 17 个平台目录对用户运行路径不可达。
+- 不裁剪时单平台安装包会多带约 24MB 其他系统的原生模块。
+
+影响：
+
+- 只影响 staging 副本，不修改仓库内的 `node_modules/koffi`。
+- 如果依赖升级后目录命名或目标文件变化，构建会因断言失败而停止，不会静默产出缺模块的包。
 
 ## 不裁剪的运行时能力
 

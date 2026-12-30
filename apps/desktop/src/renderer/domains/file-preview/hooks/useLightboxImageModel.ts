@@ -1,6 +1,9 @@
 import type { FilePreviewItem, LightboxImageViewProps } from "@astravia-org/theme-ui/file-preview";
 import { getExtension } from "@astravia-org/theme-ui/file-preview/types";
+import { previewConsentRevisionAtom } from "@shared/store/atoms";
+import { useAtomValue } from "jotai";
 import { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
 
 const MIME_MAP: Record<string, string> = {
 	png: "image/png",
@@ -15,6 +18,8 @@ const MIME_MAP: Record<string, string> = {
 export function useImageSrc(item: FilePreviewItem): { src: string; error: boolean } {
 	const [src, setSrc] = useState("");
 	const [error, setError] = useState(false);
+	const consentRevision = useAtomValue(previewConsentRevisionAtom);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: 用户放行后要重读，同一组里的缩略图此前都读取失败了
 	useEffect(() => {
 		setSrc("");
 		setError(false);
@@ -40,17 +45,18 @@ export function useImageSrc(item: FilePreviewItem): { src: string; error: boolea
 		return () => {
 			cancelled = true;
 		};
-	}, [item]);
+	}, [item, consentRevision]);
 	return { src, error };
 }
 
 export function useLightboxImageModel(item: FilePreviewItem, onClose: () => void): LightboxImageViewProps {
 	const { src, error } = useImageSrc(item);
+	const { t } = useTranslation("chat");
 	return {
 		src,
 		error,
 		alt: item.name,
-		errorLabel: "无法加载此图片",
+		errorLabel: t("imagePreview.loadError"),
 		onClose,
 	};
 }

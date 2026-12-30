@@ -16,6 +16,10 @@ export function clearPluginCliProviderReadiness(pluginId: string): void {
 	}
 }
 
-export function arePluginCliProvidersReady(pluginId: string, providers: readonly { id: string }[]): boolean {
-	return providers.every((provider) => readyProviders.has(key(pluginId, provider.id)));
+/** 可选 CLI 缺了不影响插件的 Agent 能力。 */
+export function arePluginCliProvidersReady(
+	pluginId: string,
+	providers: readonly { id: string; optional?: boolean }[],
+): boolean {
+	return providers.every((provider) => provider.optional || readyProviders.has(key(pluginId, provider.id)));
 }

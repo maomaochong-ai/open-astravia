@@ -53,10 +53,12 @@ export function startRemotePluginCallListener(): () => void {
  * Publishes which tools have a plugin view, so phones can show them. Called on every slot
  * republish; only a changed list crosses to the main process.
  */
-export function createRemoteViewSlotPublisher(): (slots: readonly { toolName: string; pluginId: string }[]) => void {
+export function createRemoteViewSlotPublisher(): (
+	slots: readonly { toolName: string; pluginId: string; foldable?: boolean }[],
+) => void {
 	let lastKey: string | undefined;
 	return (slots) => {
-		const list = slots.map(({ toolName, pluginId }) => ({ toolName, pluginId }));
+		const list = slots.filter((slot) => !slot.foldable).map(({ toolName, pluginId }) => ({ toolName, pluginId }));
 		const key = JSON.stringify(list);
 		if (key === lastKey) return;
 		lastKey = key;

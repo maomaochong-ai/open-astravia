@@ -50,7 +50,7 @@ export interface DesktopConfigData {
 	sandboxDirectories?: SandboxDirectories;
 	/** 未配置的辅助任务使用会话的模型与思考强度。 */
 	sessionAssistance?: DesktopSessionAssistancePreferences;
-	/** 输入框是否可引用 MCP（斜杠面板列出服务与工具）。缺省为开。 */
+	/** 输入框是否可引用 MCP（斜杠面板列出服务与工具）。缺省为关。 */
 	inputMcpReferences?: boolean;
 	/** 新会话的默认工作模式（agent_mode 轴）。缺省视为 "work"；已存在会话不受它影响。 */
 	defaultAgentMode?: string;

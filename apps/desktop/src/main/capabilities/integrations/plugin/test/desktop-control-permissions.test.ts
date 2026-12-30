@@ -34,6 +34,9 @@ describe("PluginCapabilityAdapter desktop-control permissions", () => {
 		expect(() => adapter.desktopElementSnapshot(sessionId, { target: "frontmost" })).toThrowError(
 			expect.objectContaining({ code: CAPABILITY_ERROR_CODES.ACCESS_DENIED }),
 		);
+		expect(() => adapter.desktopOverlay(sessionId, { target: "frontmost", annotations: [] })).toThrowError(
+			expect.objectContaining({ code: CAPABILITY_ERROR_CODES.ACCESS_DENIED }),
+		);
 	});
 
 	it("interact grants own-window actions only, and rejects frontmost targets", async () => {
@@ -66,6 +69,27 @@ describe("PluginCapabilityAdapter desktop-control permissions", () => {
 				granted: true,
 			},
 		);
+		await expect(
+			adapter.desktopOverlay(sessionId, {
+				target: "frontmost",
+				annotations: [{ kind: "point", point: { x: 10, y: 20 } }],
+			}),
+		).resolves.toBeUndefined();
+	});
+
+	it("opens a session when observe, interact and frontmost are all granted", async () => {
+		const { adapter, sessionId } = createAdapter([
+			PLUGIN_CAPABILITY_PERMISSIONS.DESKTOP_CONTROL_OBSERVE,
+			PLUGIN_CAPABILITY_PERMISSIONS.DESKTOP_CONTROL_INTERACT,
+			PLUGIN_CAPABILITY_PERMISSIONS.DESKTOP_CONTROL_FRONTMOST,
+		]);
+		await expect(adapter.desktopElementSnapshot(sessionId, { target: "frontmost" })).resolves.toMatchObject({
+			target: "own-window",
+		});
+		await expect(
+			adapter.desktopAct(sessionId, { target: "frontmost", action: { type: "key", combo: "Escape" } }),
+		).resolves.toMatchObject({ target: "own-window" });
+		await expect(adapter.desktopLaunchApp(sessionId, { name: "Finder" })).resolves.toMatchObject({ launched: true });
 	});
 
 	it("rejects malformed target and input before invoking", () => {

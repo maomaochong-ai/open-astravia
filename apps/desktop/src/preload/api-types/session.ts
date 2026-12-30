@@ -323,6 +323,11 @@ export interface DesktopSessionApi {
 	/** Snapshot of session paths currently in the agent loop. */
 	listRunning(): Promise<string[]>;
 	/**
+	 * 仍有工蜂在干活的蜂巢对应的蜂后会话路径。蜂后自身可以已经空闲，
+	 * 所以这些路径不在 {@link listRunning} 里。
+	 */
+	listSwarmWorking(): Promise<string[]>;
+	/**
 	 * 当前有会话在跑的项目 cwd（去重）。会话文件路径无法反推所属项目（默认落在
 	 * 按 cwd 编码的分片目录里，编码不可逆），需要项目粒度的运行态时用这个。
 	 */
@@ -338,6 +343,8 @@ export interface DesktopSessionApi {
 			cwd?: string;
 		}) => void,
 	): () => void;
+	/** 订阅「工蜂还在干活的蜂巢」会话路径集合变化（全量快照）。 */
+	onSwarmWorkingChanged(handler: (sessionPaths: string[]) => void): () => void;
 	/**
 	 * 清空默认「对话」或 Claw 项目的全部会话（保留产物），按 scope 分流（物理 cwd 分家）：
 	 * - "conversation"：清桌面「对话」cwd 的 .astravia/sessions

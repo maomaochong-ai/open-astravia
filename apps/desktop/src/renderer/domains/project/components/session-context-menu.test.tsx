@@ -124,6 +124,60 @@ describe("SessionContextMenuView", () => {
 		expect(onDelete).toHaveBeenCalledOnce();
 	});
 
+	it("copies the session id from active and archived menus", () => {
+		const copied: string[] = [];
+		const onCopySessionId = (): void => {
+			copied.push("proj-1");
+		};
+		const labels = {
+			pin: "Pin",
+			rename: "Rename",
+			openInFolder: "Open folder",
+			copySessionId: "Copy project session ID",
+			archive: "Archive",
+			delete: "Delete",
+		};
+		const { rerender } = render(
+			<SessionContextMenuView
+				canDelete
+				canRename
+				labels={labels}
+				onClose={vi.fn()}
+				onCopySessionId={onCopySessionId}
+				onDelete={vi.fn()}
+				onOpenInFolder={vi.fn()}
+				onRename={vi.fn()}
+				onTogglePin={vi.fn()}
+				x={10}
+				y={10}
+			/>,
+		);
+
+		fireEvent.click(screen.getByRole("menuitem", { name: "Copy project session ID" }));
+		expect(copied).toEqual(["proj-1"]);
+
+		rerender(
+			<SessionContextMenuView
+				archived
+				canDelete
+				canRename
+				labels={{ ...labels, archive: "Unarchive" }}
+				onClose={vi.fn()}
+				onCopySessionId={onCopySessionId}
+				onDelete={vi.fn()}
+				onOpenInFolder={vi.fn()}
+				onRename={vi.fn()}
+				onToggleArchive={vi.fn()}
+				onTogglePin={vi.fn()}
+				x={10}
+				y={10}
+			/>,
+		);
+		expect(screen.queryByRole("menuitem", { name: "Rename" })).toBeNull();
+		fireEvent.click(screen.getByRole("menuitem", { name: "Copy project session ID" }));
+		expect(copied).toEqual(["proj-1", "proj-1"]);
+	});
+
 	it("hides the folder action for a session with no counterpart on this computer", () => {
 		// 远程（SSH）项目下的会话：工作目录在那台机器上，点了只会毫无反应。
 		render(

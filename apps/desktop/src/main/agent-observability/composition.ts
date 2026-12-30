@@ -30,6 +30,7 @@ export function createDesktopAgentObservability(
 		tracer: recorder,
 		port: recorder,
 		query: (query: AgentObservationQuery) => repository.query(query),
+		reclaimMemory: () => repository.reclaimMemory(),
 		close: () => recorder.close(),
 	};
 }

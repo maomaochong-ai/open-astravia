@@ -522,6 +522,30 @@ describe("defaultExecutionMode Schema v3 默认沙盒与迁移", () => {
 	});
 });
 
+describe("设置页持久化字段", () => {
+	it("inputMcpReferences 缺省为关，写入后读回仍为开", async () => {
+		const store = await loadStoreWithConfig({ projects: [] });
+		expect((await store.readDesktopConfig()).inputMcpReferences).toBe(false);
+
+		await store.updateDesktopConfig((current) => ({ ...current, inputMcpReferences: true }));
+		expect((await store.readDesktopConfig()).inputMcpReferences).toBe(true);
+		expect(store.readConfigSync().inputMcpReferences).toBe(true);
+
+		const truthyStore = await loadStoreWithConfig({ projects: [], inputMcpReferences: "yes" });
+		expect((await truthyStore.readDesktopConfig()).inputMcpReferences).toBe(false);
+	});
+
+	it("worktreeCleanup 写入后从磁盘与同步缓存都能读回", async () => {
+		const store = await loadStoreWithConfig({ projects: [] });
+		const cleanup = { maxKept: 5, idleDays: 14 };
+		await store.updateDesktopConfig((current) => ({ ...current, worktreeCleanup: cleanup }));
+
+		expect((await store.readDesktopConfig()).worktreeCleanup).toEqual(cleanup);
+		expect(store.readConfigSync().worktreeCleanup).toEqual(cleanup);
+		expect((await store.readDisk()).worktreeCleanup).toEqual(cleanup);
+	});
+});
+
 describe("图片生成模型选择归一化", () => {
 	it("模型选择与固定 Provider/Model 互斥，固定偏好优先", async () => {
 		const { normalizeImageGeneration } = await loadStoreWithConfig(undefined);

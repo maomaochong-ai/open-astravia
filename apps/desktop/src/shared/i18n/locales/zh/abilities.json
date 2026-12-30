@@ -122,7 +122,8 @@
 		"refresh": "刷新",
 		"loadMore": "加载更多（剩余 {{remaining}} 项）",
 		"reload": "重载",
-		"cancel": "取消"
+		"cancel": "取消",
+		"share": "分享"
 	},
 	"add": {
 		"trigger": "添加能力",
@@ -153,7 +154,8 @@
 		"installSourceConflict": "同一能力标识已由其它来源安装，不会自动覆盖。请在详情页确认来源。",
 		"membersUnavailable": "以下成员暂不可用，未能安装：{{names}}",
 		"partial": "部分能力暂时无法加载：{{error}}",
-		"openMarketplaceSyncFailed": "开源能力同步失败，已保留上次可用内容"
+		"openMarketplaceSyncFailed": "开源能力同步失败，已保留上次可用内容",
+		"shareFailed": "导出 {{name}} 失败：{{error}}"
 	},
 	"message": {
 		"installed": "已安装 {{name}}",
@@ -163,7 +165,9 @@
 		"uninstalledCount": "已移除 {{count}} 项能力",
 		"imported": "已导入 {{name}}",
 		"updatedAndReloaded": "已更新并重载 {{name}} {{version}}",
-		"reloaded": "已重载 {{name}} {{version}}"
+		"reloaded": "已重载 {{name}} {{version}}",
+		"shared": "已将 {{name}} 导出为插件包，发给别人即可安装",
+		"sharedReveal": "在文件夹中显示"
 	},
 	"detail": {
 		"noContent": "暂无更多介绍。添加后即可在对话中使用该能力。",
@@ -208,7 +212,6 @@
 			"stepProgress": "{{current}} / {{total}}",
 			"stepPrevious": "上一步",
 			"stepNext": "下一步",
-			"replayScene": "演示对话",
 			"previewImage": "查看大图",
 			"closePreview": "关闭"
 		}
@@ -244,7 +247,57 @@
 		"contributedMcp": "MCP 服务",
 		"contributedSkills": "技能",
 		"expandList": "展开其余 {{count}} 项",
-		"collapseList": "收起"
+		"collapseList": "收起",
+		"connections": {
+			"title": "已连接的账号",
+			"connected": "已连接",
+			"needsReauth": "需要重新登录",
+			"disconnect": "断开",
+			"disconnectLabel": "断开 {{name}}",
+			"disconnectFailed": "断开失败，请重试"
+		},
+		"schedules": {
+			"title": "后台定时任务",
+			"hint": "Astravia 运行时才会执行，关掉窗口不影响；完全退出后不运行。",
+			"running": "正在运行",
+			"off": "已关闭",
+			"next": "下次 {{time}}",
+			"last": {
+				"success": "上次 {{time}} 完成",
+				"failed": "上次 {{time}} 失败",
+				"cancelled": "上次 {{time}} 已取消",
+				"interrupted": "上次 {{time}} 未运行完"
+			},
+			"toggle": "自动运行「{{name}}」",
+			"updateFailed": "设置没有保存，请重试"
+		},
+		"fileGrants": {
+			"title": "你授权的文件夹与文件",
+			"read": "只读",
+			"write": "可读写",
+			"unavailable": "暂时找不到",
+			"revoke": "撤销",
+			"revokeLabel": "撤销对 {{name}} 的访问",
+			"revokeFailed": "撤销失败，请重试"
+		},
+		"package": {
+			"title": "安装插件",
+			"hint": "确认要授予的权限和可执行命令，点击安装后才会写入并生效。",
+			"replaceHint": "将用 {{next}} 替换已安装的 {{version}}。新增权限默认勾选，已有的授权选择保持不变。",
+			"author": "作者 {{author}}",
+			"install": "安装",
+			"replace": "替换",
+			"installing": "正在安装…",
+			"reading": "正在读取插件包",
+			"readingHint": "读取完成后会列出它需要的权限。",
+			"failedTitle": "无法安装这个插件",
+			"failedHint": "文件可能已损坏，或不是有效的 Astravia 插件包。",
+			"blockedSystem": "它与 Astravia 内置插件的标识相同，不能覆盖内置插件。",
+			"blockedApi": "它需要的插件接口版本与当前 Astravia 不兼容，请更新 Astravia 或向作者索取适配的版本。",
+			"installed": "已安装 {{name}} {{version}}",
+			"installedDisabled": "已安装 {{name}} {{version}}，尚未启用",
+			"replaceTitle": "替换已安装的插件"
+		}
 	},
 	"mcp": {
 		"title": "连接配置",
@@ -464,6 +517,8 @@
 			"desktopControlObserve": "读取 Astravia 自有窗口的交互元素树与窗口截图。",
 			"desktopControlInteract": "在 Astravia 自有窗口内点击、输入、按键、滚动与拖拽。",
 			"desktopControlFrontmost": "读取并操作最前应用，并查询或申请辅助功能与屏幕录制权限。",
+			"speechInput": "通过宿主调用麦克风进行流式语音识别并接收识别结果。",
+			"downloadsManage": "通过宿主下载管理器下载文件、管理下载任务并定位到保存目录。",
 			"agentSystemPromptRead": "读取决定 Agent 基础行为的系统提示词内容。",
 			"agentSystemPromptWrite": "向 Agent 系统提示词添加或修改插件负责的内容。",
 			"agentSystemPromptFullControl": "替换或重新组织完整系统提示词，可显著改变 Agent 行为。",
@@ -503,7 +558,12 @@
 			"shellOpenExternalApp": "把某个路径交给本机的编辑器、文件管理器或终端打开。",
 			"modelsGateway": "让发往你已配置服务商的对话和 API Key 先经过插件在本机运行的服务，再到达服务商。每个服务商第一次开启时会单独询问你。",
 			"uiSlotComposerAction": "允许插件在输入框模型选择器左侧放置图标按钮，放不下时收进最右侧的收纳。",
-			"conversationDraftWrite": "允许插件改写输入框里尚未发送的内容，例如把草稿换成优化后的版本。发不发送仍由你决定。"
+			"conversationDraftWrite": "允许插件改写输入框里尚未发送的内容，例如把草稿换成优化后的版本。发不发送仍由你决定。",
+			"projectsRead": "查看你添加的所有项目（名称、文件夹路径、是否归档）与工作空间，不读取项目里的文件。",
+			"abilitiesRead": "查看能力页里的技能、MCP、插件与套装（名称、介绍、来源、是否已安装），不能安装或修改。",
+			"connectionsManage": "打开浏览器让你登录第三方服务，并代表你访问你同意的数据。令牌加密保存在本机，可以在插件详情页断开。",
+			"scheduleRegister": "在 Astravia 运行期间按设定的时间在后台执行插件任务，关掉窗口也会继续；可以在插件详情页单独关闭。",
+			"notificationsSystem": "Astravia 不在前台时，插件可以发送系统通知；次数有限制，也受通知总开关控制。"
 		},
 		"uiSlotGlobal": "全局 UI Slot",
 		"uiSlotAbilityDetail": "显示详情配置面板",
@@ -537,6 +597,8 @@
 		"desktopControlObserve": "观察桌面窗口",
 		"desktopControlInteract": "操作桌面窗口",
 		"desktopControlFrontmost": "控制最前应用",
+		"speechInput": "使用流式语音输入",
+		"downloadsManage": "管理宿主下载任务",
 		"agentSystemPromptRead": "读取 Agent 系统提示词",
 		"agentSystemPromptWrite": "修改 Agent 系统提示词",
 		"agentSystemPromptFullControl": "完全控制 Agent 系统提示词",
@@ -576,7 +638,12 @@
 		"shellOpenExternalApp": "用本机应用打开文件",
 		"modelsGateway": "转接模型请求",
 		"uiSlotComposerAction": "输入框按钮",
-		"conversationDraftWrite": "改写输入框草稿"
+		"conversationDraftWrite": "改写输入框草稿",
+		"projectsRead": "查看项目与工作空间列表",
+		"abilitiesRead": "查看能力列表",
+		"connectionsManage": "连接第三方账号",
+		"scheduleRegister": "定时在后台运行",
+		"notificationsSystem": "发送系统通知"
 	},
 	"meta": {
 		"title": "其他",

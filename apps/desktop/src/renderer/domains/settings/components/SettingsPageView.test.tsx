@@ -12,6 +12,7 @@ const model: SettingsPageModel = {
 	activeTab: "about",
 	betaBadgeLabel: "Beta",
 	narrow: false,
+	embeddedViewParams: {},
 	onSelectTab: vi.fn(),
 	groups: [],
 	onSelectNavigationChild: vi.fn(),

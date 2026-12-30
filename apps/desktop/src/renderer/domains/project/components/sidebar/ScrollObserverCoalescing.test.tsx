@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, fireEvent, render } from "@testing-library/react";
+import { act, fireEvent, render, within } from "@testing-library/react";
 import { QuickScrollOverlay } from "@astravia-org/theme-ui/project";
 import { ScrollFade } from "@astravia-org/theme-ui/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -117,23 +117,23 @@ describe("QuickScrollOverlay", () => {
 		}
 	});
 
-	it("连续 scroll 合帧，一帧后按滚动位置更新上下轨可见性", () => {
+	it("连续 scroll 合帧，一帧后按滚动位置更新上下按钮可见性", () => {
 		const scrollElement = document.createElement("div");
 		defineScrollMetrics(scrollElement, { scrollHeight: 1000, clientHeight: 100 });
 		scrollElement.scrollTop = 500;
 		document.body.appendChild(scrollElement);
 
-		const { getByLabelText } = renderOverlay(scrollElement);
+		const { container } = renderOverlay(scrollElement);
 		// 挂载时同步计算过一次；此后滚动全部合帧。
 		fireEvent.scroll(scrollElement);
 		fireEvent.scroll(scrollElement);
 		expect(frameQueue.size).toBe(1);
 		flushFrames();
 
-		const topRail = getByLabelText("回到顶部");
-		const bottomRail = getByLabelText("去底部");
-		expect(topRail.hasAttribute("disabled")).toBe(false);
-		expect(bottomRail.hasAttribute("disabled")).toBe(false);
+		const topButton = within(container).getByLabelText("回到顶部");
+		const bottomButton = within(container).getByLabelText("去底部");
+		expect(topButton.hasAttribute("disabled")).toBe(false);
+		expect(bottomButton.hasAttribute("disabled")).toBe(false);
 		scrollElement.remove();
 	});
 

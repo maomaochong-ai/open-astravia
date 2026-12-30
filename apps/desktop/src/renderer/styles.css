@@ -624,6 +624,23 @@ textarea:disabled,
 	pointer-events: none;
 }
 
+/* 玻璃只在 macOS 上画，其余平台按扁平画：Windows / Linux 的窗口底是不透明平涂，没有 macOS 毛玻璃窗口
+   那层透明与阴影做过渡，深色下的内高光、投影和背景模糊会显得突兀。组件本身不判断平台，这是应用层的取舍。 */
+:root:not([data-platform="mac"]) :is([data-slot="button-group"], [data-slot="glass-button"])[data-variant="glass"] {
+	backdrop-filter: none;
+}
+
+/* 阴影只在深色下清：浅色玻璃本来就不加阴影，调用方自带的阴影（如启动器的浮动按钮组）要留着。 */
+:root:not([data-platform="mac"])[data-mode="dark"]
+	:is([data-slot="button-group"], [data-slot="glass-button"])[data-variant="glass"] {
+	box-shadow: none;
+}
+
+/* 侧边栏列表两端的「回到顶部」「去底部」、消息流上的吸顶标题与滚动到底部压在文字上，没有玻璃亮边就用一圈细边和内容分开（浅色的细边在组件里）。 */
+:root:not([data-platform="mac"])[data-mode="dark"] [data-slot="glass-button"]:is([data-quick-scroll], [data-message-feed-floating]) {
+	border-color: rgb(255 255 255 / 0.14);
+}
+
 /* Splash 面板（⌘T 启动器、添加项目、管理会话、新会话选项目）在非 mac 上不要玻璃：实色底、不模糊，
    去掉内高光和打开时扫过的高光，只留外投影和一圈细边。背后的遮罩照常模糊，与 mac 一致。 */
 :root:not([data-platform="mac"]) [data-slot="splash-panel"] {
@@ -647,11 +664,48 @@ textarea:disabled,
 
 /* 拖动侧边栏 / 活动面板 / 底部面板时（ResizeHandle 在 <html> 上挂 data-resizing），宽度逐帧变化，
    带蒙版的大图层每帧都要整张重新光栅化：Windows 虚拟机 2.7x 缩放下实测会话页消息流渐隐把拖动拖到 13fps，
-   去掉后回到 60fps；非 mac 在拖动期间临时关掉消息流渐隐，松手即恢复。
-   涂鸦底纹另在 [data-chat-doodle] 里冻结尺寸重算、由 viewBox 拉伸补满，拖拽时保持显示不再隐藏。 */
+   去掉后回到 60fps。所以拖动期间临时关掉消息流的渐隐，松手即恢复，顶栏那一段换成实心底（见下面的
+   data-header-overlay 规则）；非 mac 的消息列蒙版也在拖动期间关掉。
+   涂鸦底纹另在 [data-chat-doodle] 里冻结尺寸重算、由 viewBox 拉伸补满，拖拽时保持显示不再隐藏；
+   macOS 上让它独立成层，和逐帧变宽的内容同层时不再连带重画。 */
+:root[data-resizing] .message-feed-fade {
+	mask-image: none;
+	-webkit-mask-image: none;
+}
+
 :root:not([data-platform="mac"])[data-resizing] [data-feed-fade] {
 	mask-image: none !important;
 	-webkit-mask-image: none !important;
+}
+
+:root[data-platform="mac"][data-resizing] [data-chat-doodle] {
+	will-change: transform;
+}
+
+/* 拖拽 OS 窗口外框缩放期间（window-resize.ts 在 <html> 上挂 data-window-resizing），
+   窗口尺寸每帧连续变化。临时停掉 CSS 过渡、大面积 mask-image 光栅化与嵌套 backdrop-filter，
+   把主线程和 GPU 合成开销压到最低，避免渲染落后于窗口边界并露出底层毛玻璃；停手后立即恢复。
+   例外是 macOS 的侧边栏列表与玻璃按钮：列表从底部按钮后面滚过，拖窗口时一关渐隐和模糊，文字就会突然变亮、
+   在按钮背后滑动，看起来像按钮在抖。这一窄条面积小，保留的开销可以接受。 */
+:root[data-window-resizing],
+:root[data-window-resizing] *,
+:root[data-window-resizing] *::before,
+:root[data-window-resizing] *::after {
+	transition: none !important;
+}
+
+:root[data-window-resizing] .message-feed-fade,
+:root[data-window-resizing] [data-feed-fade] {
+	mask-image: none !important;
+	-webkit-mask-image: none !important;
+}
+
+:root[data-window-resizing] .backdrop-blur,
+:root[data-window-resizing] [class*="backdrop-blur-"]:not([data-slot="glass-button"]),
+:root[data-window-resizing] .frosted-surface,
+:root[data-window-resizing] [data-slot="frosted-surface"] {
+	backdrop-filter: none !important;
+	-webkit-backdrop-filter: none !important;
 }
 
 /* ⌘T 里浮在列表上的按钮组：没有模糊时半透明底会透出下面的列表文字，改成实色。 */
@@ -864,6 +918,26 @@ textarea:disabled,
    与覆盖整行的顶栏遮罩使用同一组色标，观感不变。消息列在沉浸式顶栏下被负 margin
    上提到窗口顶端，所以这里从 top:0 起算即可与顶栏对齐。 */
 :root:not([data-platform="mac"]) [data-header-overlay="true"] :has(> [data-feed-fade])::before {
+	content: "";
+	position: absolute;
+	inset: 0 0 auto 0;
+	z-index: 20;
+	height: calc(2.5rem + 48px);
+	pointer-events: none;
+	background: linear-gradient(
+		to bottom,
+		var(--background) 0,
+		var(--background) 42px,
+		color-mix(in srgb, var(--background) 85%, transparent) 54px,
+		color-mix(in srgb, var(--background) 50%, transparent) 70px,
+		transparent 100%
+	);
+}
+
+/* macOS 平时靠消息流渐隐处理顶栏；拖动面板或窗口期间渐隐临时关掉，换成同一条实心底，
+   滚上来的消息不会与标题、按钮叠在一起，松手后恢复渐隐。 */
+:root[data-platform="mac"][data-resizing] [data-header-overlay="true"] :has(> [data-feed-fade])::before,
+:root[data-platform="mac"][data-window-resizing] [data-header-overlay="true"] :has(> [data-feed-fade])::before {
 	content: "";
 	position: absolute;
 	inset: 0 0 auto 0;

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { WebContents } from "electron";
 import { getAppLogger } from "../logger.js";
-import { showMainWindow } from "../window-manager.js";
+import { showMainWindow, waitForMainWindowRendererReady } from "../window-manager.js";
 import {
 	type ActionApprovalDecision,
 	type ActionApprovalRequest,
@@ -121,8 +121,15 @@ export class ActionApprovalBroker implements ActionApprovalRequester {
 				timeoutMs: this.timeoutMs,
 			});
 			showMainWindow();
-			this.webContents.send(ACTION_APPROVAL_REQUEST_CHANNEL, { approvalId, expiresAt, ...request });
+			void waitForMainWindowRendererReady().then(() => {
+				if (!this.pending.has(approvalId) || this.webContents.isDestroyed()) return;
+				this.webContents.send(ACTION_APPROVAL_REQUEST_CHANNEL, { approvalId, expiresAt, ...request });
+			});
 		});
+	}
+
+	hasPendingRequests(): boolean {
+		return this.pending.size > 0;
 	}
 
 	respond(approvalId: string, approved: boolean, input?: JsonValue): boolean {

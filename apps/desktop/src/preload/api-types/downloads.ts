@@ -17,6 +17,10 @@ export interface DownloadItem {
 export interface DownloadStartParams {
 	url: string;
 	filename?: string;
+	/** 相对 saveDir 的文件路径（保留多文件模型的子目录结构），拒绝绝对路径与路径穿越。 */
+	relativePath?: string;
+	/** 为 true 时复用同名目标文件（从 .part 断点续传），不再追加 (1) 之类的后缀。 */
+	overwrite?: boolean;
 	headers?: Record<string, string>;
 	saveDir?: string;
 }

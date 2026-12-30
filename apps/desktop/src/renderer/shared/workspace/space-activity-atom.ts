@@ -1,4 +1,4 @@
-import { activeSessionAtom, projectsAtom, runningSessionPathsAtom, sessionsMapAtom } from "@shared/store/atoms";
+import { activeSessionAtom, busySessionPathsAtom, projectsAtom, sessionsMapAtom } from "@shared/store/atoms";
 import { waitingSessionPathsAtom } from "@shared/store/session-waiting-atoms";
 import { MAIN_SPACE, type SpaceState, spacesAtom } from "@shared/store/spaces";
 import { atom } from "jotai";
@@ -33,7 +33,7 @@ let cachedProjectSpaces: CachedProjectSpaces | undefined;
  * 项目要先解析成 cwd，因为团队会话与默认对话区都不带项目键。
  */
 export const spaceActivityAtom = atom<ReadonlyMap<string, SpaceActivity>>((get) => {
-	const runningPaths = get(runningSessionPathsAtom);
+	const runningPaths = get(busySessionPathsAtom);
 	const waitingPaths = get(waitingSessionPathsAtom);
 	// 没有会话在跑 / 在等时直接返回共享空表：不读空间、项目、会话列表，切换工作空间时也就
 	// 不会因为 selected 改变而重新扫描全部会话。

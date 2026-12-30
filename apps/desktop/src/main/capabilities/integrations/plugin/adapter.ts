@@ -162,6 +162,10 @@ export class PluginCapabilityAdapter implements PluginCapabilitySessionAccess {
 		return this.options.resolveBrowserAllowedHosts?.(pluginId) ?? [];
 	}
 
+	fileGrantRoots(sessionId: string, access: "read" | "write"): readonly string[] {
+		return this.options.resolveFileGrantRoots?.(this.session(sessionId, {}).pluginId, access) ?? [];
+	}
+
 	claimBrowserSession(sessionId: string, browserSessionId: string): void {
 		const owner = this.session(sessionId, {});
 		for (const candidateId of this.sessionIdsByPlugin.get(owner.pluginId) ?? []) {

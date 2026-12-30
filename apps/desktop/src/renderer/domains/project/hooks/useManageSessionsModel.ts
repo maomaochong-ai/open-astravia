@@ -8,13 +8,13 @@ import type {
 import { notifyTeamSessionsChanged } from "@shared/agent-teams/team-session-events";
 import {
 	automationSessionLinksAtom,
+	busySessionPathsAtom,
 	confirmDialogAtom,
 	conversationTagEditorAtom,
 	conversationTagsAtom,
 	manageSessionsProjectAtom,
 	pinnedSessionPathsAtom,
 	projectDisplayName,
-	runningSessionPathsAtom,
 	sessionDisplayLabel,
 	setSessionPinnedAtom,
 } from "@shared/store/atoms";
@@ -59,7 +59,7 @@ export function useManageSessionsModel(panel: ProjectsPanelModel): ManageSession
 	const shown = project ?? lastProjectRef.current;
 
 	const pinnedPaths = useAtomValue(pinnedSessionPathsAtom);
-	const runningPaths = useAtomValue(runningSessionPathsAtom);
+	const runningPaths = useAtomValue(busySessionPathsAtom);
 	const automationLinks = useAtomValue(automationSessionLinksAtom);
 	const tags = useAtomValue(conversationTagsAtom);
 	const setPinned = useSetAtom(setSessionPinnedAtom);
@@ -89,7 +89,8 @@ export function useManageSessionsModel(panel: ProjectsPanelModel): ManageSession
 	const isDefault = shown?.isDefault === true;
 	const isClaw = isDefault && panel.defaultConversationFilter === "claw";
 	const allowMutations = !isClaw;
-	const canTag = isDefault && !isClaw;
+	// 至少有一个标签，标签页才有切换的意义；Claw 会话不能打标签。
+	const canTag = !isClaw;
 	const sessionsCwd = shown ? (isDefault ? panel.defaultSessionsCwd || shown.cwd : shown.cwd) : "";
 	// 项目没展开过时 sessionsMap 里还没有它的会话，打开面板就主动加载。
 	const loadSessionsRef = useRef(panel.actions.loadSessions);
@@ -116,7 +117,7 @@ export function useManageSessionsModel(panel: ProjectsPanelModel): ManageSession
 		});
 	}, [rawSessions, pinnedPaths, t, i18n.language]);
 
-	// 标签页只给「对话」：项目内会话没有标签，且至少有一个标签才有切换的意义。
+	// 普通项目与「对话」都可使用标签，Claw 除外；至少有一个标签才有切换的意义。
 	const tabs = useMemo<ManageSessionsTabView[]>(
 		() =>
 			canTag && tags.tags.length > 0

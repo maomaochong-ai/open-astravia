@@ -23,7 +23,7 @@ export interface PluginRendererCapabilitySubject {
 
 export interface PluginRendererHostedRouteSession {
 	readonly pluginId: string;
-	openWorkspaceView(viewId: string): Promise<void>;
+	openWorkspaceView(viewId: string, params?: HostedRouteRef["params"]): Promise<void>;
 	revoke(): void;
 }
 
@@ -57,12 +57,24 @@ export function createPluginRendererHostedRouteSession(
 function createHostedRouteSession(pluginId: string, access: CapabilityAccessHandle): PluginRendererHostedRouteSession {
 	return {
 		pluginId,
-		openWorkspaceView: (viewId) =>
-			access.client.invoke(DOMAIN_NAVIGATION_CAPABILITIES.OPEN_HOSTED_ROUTE, pluginWorkspaceRoute(pluginId, viewId)),
+		openWorkspaceView: (viewId, params) =>
+			access.client.invoke(
+				DOMAIN_NAVIGATION_CAPABILITIES.OPEN_HOSTED_ROUTE,
+				pluginWorkspaceRoute(pluginId, viewId, params),
+			),
 		revoke: () => access.revoke(),
 	};
 }
 
-export function pluginWorkspaceRoute(pluginId: string, viewId: string): HostedRouteRef {
-	return { namespace: PLUGIN_RENDERER_ROUTE_NAMESPACE, ownerId: pluginId, pageId: viewId };
+export function pluginWorkspaceRoute(
+	pluginId: string,
+	viewId: string,
+	params?: HostedRouteRef["params"],
+): HostedRouteRef {
+	return {
+		namespace: PLUGIN_RENDERER_ROUTE_NAMESPACE,
+		ownerId: pluginId,
+		pageId: viewId,
+		...(params && Object.keys(params).length > 0 ? { params } : {}),
+	};
 }

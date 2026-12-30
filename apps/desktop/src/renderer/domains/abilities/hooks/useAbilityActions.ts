@@ -71,6 +71,8 @@ export interface AbilityActions {
 	uninstallMembers: (members: AbilityItem[]) => void;
 	importSkillArchive: (file: File) => void;
 	importPluginArchive: (file: File) => void;
+	/** 把已装插件导出成插件包；`name` 是界面上显示的名字。 */
+	sharePlugin: (item: PluginAbility, name: string) => Promise<void>;
 	importing: boolean;
 	/** 刚装好、待提示配置权限的插件 slug；用完由 dismissPermissionPrompt 清空。 */
 	permissionPromptSlug: string | null;
@@ -541,6 +543,26 @@ export function useAbilityActions({
 		[refresh],
 	);
 
+	const sharePlugin = useCallback(async (item: PluginAbility, name: string): Promise<void> => {
+		try {
+			const { path } = await window.astravia.plugins.exportPackage(item.slug);
+			if (!path) return;
+			showToast({
+				variant: "success",
+				message: i18n.t("abilities:message.shared", { name }),
+				action: {
+					label: i18n.t("abilities:message.sharedReveal"),
+					onClick: () => void window.astravia.shell.showItemInFolder(path),
+				},
+			});
+		} catch (reason) {
+			showToast({
+				variant: "error",
+				message: i18n.t("abilities:error.shareFailed", { name, error: errorMessage(reason) }),
+			});
+		}
+	}, []);
+
 	const dismissPermissionPrompt = useCallback(() => {
 		setPermissionPromptSlug(null);
 		setPendingPluginSetup(null);
@@ -564,6 +586,7 @@ export function useAbilityActions({
 		uninstallMembers,
 		importSkillArchive,
 		importPluginArchive,
+		sharePlugin,
 		importing,
 		permissionPromptSlug,
 		pendingPluginSetup,

@@ -43,6 +43,23 @@ export function parseWorkspaceViewRef(value: string): { pluginId: string; viewId
 	return { pluginId, viewId };
 }
 
+const NO_PARAMS: Readonly<Record<string, string>> = Object.freeze({});
+
+export function isWorkspaceViewParams(value: unknown): value is Readonly<Record<string, string>> {
+	return (
+		typeof value === "object" &&
+		value !== null &&
+		!Array.isArray(value) &&
+		Object.values(value).every((entry) => typeof entry === "string")
+	);
+}
+
+/** 从路由 search 里取视图参数；手改过的地址不合法时当作没有参数。 */
+export function readWorkspaceViewParams(search: unknown): Readonly<Record<string, string>> {
+	const params = (search as { params?: unknown } | undefined)?.params;
+	return isWorkspaceViewParams(params) ? params : NO_PARAMS;
+}
+
 /** 从导航 key 反解出 pluginId / viewId；不是工作区视图时返回 null。 */
 export function parseWorkspaceViewNavKey(key: string): { pluginId: string; viewId: string } | null {
 	if (!key.startsWith(NAV_KEY_PREFIX)) return null;

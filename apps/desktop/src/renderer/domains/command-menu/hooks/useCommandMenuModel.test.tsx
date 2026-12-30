@@ -44,7 +44,7 @@ import { commandMenuOpenAtom, defaultConversationCwdAtom, projectsAtom, sessions
 import { attentionSessionPathsAtom } from "@shared/store/attention-sessions-atoms";
 import { pendingInteractionPathsAtom } from "@shared/store/pending-interactions-atoms";
 import { recentSessionVisitsAtom } from "@shared/store/recent-sessions-atoms";
-import { runningSessionPathsAtom } from "@shared/store/running-sessions-atoms";
+import { runningSessionPathsAtom, swarmWorkingSessionPathsAtom } from "@shared/store/running-sessions-atoms";
 import { INITIAL_SPACES, spacesAtom } from "@shared/store/spaces";
 import { useCommandMenuModel } from "./useCommandMenuModel";
 
@@ -86,6 +86,7 @@ beforeEach(() => {
 	sessionSearchState.loading = false;
 	sessionSearchCalls.length = 0;
 	store.set(runningSessionPathsAtom, new Set<string>());
+	store.set(swarmWorkingSessionPathsAtom, new Set<string>());
 	store.set(pendingInteractionPathsAtom, new Map<string, number>());
 	store.set(attentionSessionPathsAtom, new Set<string>());
 	store.set(recentSessionVisitsAtom, []);
@@ -297,6 +298,15 @@ it("lists running and waiting sessions on top before anything is typed", () => {
 		["Both", "waiting", "Proj"],
 		["Run", "running", "Proj"],
 	]);
+});
+
+it("lists a conversation whose swarm workers are still working in the active group", () => {
+	store.set(swarmWorkingSessionPathsAtom, new Set(["/w/queen.jsonl"]));
+	sessionSearchState.results = [sessionResult("/w/queen.jsonl", "Queen")];
+	const { result } = render();
+
+	expect(result.current.groups[0].key).toBe("activeSessions");
+	expect(result.current.groups[0].items.map((item) => [item.title, item.status])).toEqual([["Queen", "running"]]);
 });
 
 it("lists a running team session in the active group before anything is typed", async () => {

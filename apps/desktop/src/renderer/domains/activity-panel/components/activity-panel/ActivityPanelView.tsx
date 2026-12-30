@@ -129,7 +129,7 @@ export function ActivityPanelView({
 			{/* 有标签栏时左上角用 6px 小圆角：这个角露在第一个标签左侧，与标签同档。 */}
 			<Frame compactTopLeft={Boolean(tabBar)}>
 				<ActivityPanelPrimitive.Body ref={model.panelRef}>
-					<div ref={registerDockedOutlet} className="flex min-h-0 flex-1 flex-col" />
+					<div ref={registerDockedOutlet} className="flex min-h-0 flex-1 flex-col" data-resize-pin="start" />
 				</ActivityPanelPrimitive.Body>
 			</Frame>
 		</>

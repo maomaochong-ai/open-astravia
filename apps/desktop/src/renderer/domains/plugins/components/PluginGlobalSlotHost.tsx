@@ -43,6 +43,12 @@ import { installPluginHostBridge } from "../runtime/plugin-host-bridge";
 import { installPluginHostShim } from "../runtime/plugin-host-shim";
 import { PluginI18nBoundary } from "../runtime/plugin-i18n";
 import { createRemoteViewSlotPublisher, startRemotePluginCallListener } from "../runtime/plugin-remote-views";
+import {
+	isDeferredFilePreviewPlugin,
+	partitionDeferredFilePreviewPlugins,
+	registerDeferredFilePreviewActivator,
+	setDeferredFilePreviewPluginsPending,
+} from "../runtime/plugin-file-preview-activation";
 import { loadPlugin, type LoadedPlugin } from "../runtime/plugin-loader";
 import { logPluginRuntimeError, logPluginRuntimeWarn } from "../runtime/plugin-runtime-log";
 import { loadPluginSnapshot } from "./plugin-snapshot";
@@ -53,10 +59,21 @@ import { collectFileExplorerContributions } from "./plugin-file-explorer-publica
 // 串行加载插件快照，避免并发 reload 交叉提交 activation。
 let pluginHostLifecycle = Promise.resolve();
 
+function collectFilePreviews(plugins: readonly LoadedPlugin[]): RegisteredFilePreview[] {
+	return plugins.flatMap((plugin) =>
+		plugin.filePreviews.map((preview) => ({
+			pluginId: plugin.id,
+			extensions: preview.extensions,
+			component: preview.component,
+		})),
+	);
+}
+
 export function PluginGlobalSlotHost(): JSX.Element | null {
 	const [plugins, setPlugins] = useState<LoadedPlugin[]>([]);
 	const [revision, forceUpdate] = useReducer((value: number) => value + 1, 0);
 	const [reloadRevision, reloadPlugins] = useReducer((value: number) => value + 1, 0);
+	const [deferredActivationRevision, requestDeferredActivation] = useReducer((value: number) => value + 1, 0);
 	/** True while remotes are (re)loading — keep last published contributions to avoid tab flash. */
 	const [hostLoading, setHostLoading] = useState(true);
 	const setFilePreviews = useSetAtom(pluginFilePreviewsAtom);
@@ -78,7 +95,13 @@ export function PluginGlobalSlotHost(): JSX.Element | null {
 	const setPluginI18n = useSetAtom(pluginI18nByIdAtom);
 	const publishRemoteViewSlots = useMemo(createRemoteViewSlotPublisher, []);
 	const loadedPluginsRef = useRef<LoadedPlugin[]>([]);
-	const scheduledRevisionRef = useRef<number | undefined>(undefined);
+	const scheduledRevisionRef = useRef<string | undefined>(undefined);
+	const deferredActivationRequestedRef = useRef(false);
+	const deferredActivationWaitersRef = useRef<Array<() => void>>([]);
+	const resolveDeferredActivators = (): void => {
+		const waiters = deferredActivationWaitersRef.current.splice(0);
+		for (const resolve of waiters) resolve();
+	};
 	/** undefined = idle, null = pending full reload, Set = pending targeted reload. */
 	const pendingPluginIdsRef = useRef<Set<string> | null | undefined>(null);
 	const unmountedRef = useRef(false);
@@ -108,11 +131,32 @@ export function PluginGlobalSlotHost(): JSX.Element | null {
 	}, [reloadPlugins]);
 
 	useEffect(() => {
+		const unregister = registerDeferredFilePreviewActivator(
+			() =>
+				new Promise<void>((resolve) => {
+					deferredActivationWaitersRef.current.push(resolve);
+					if (deferredActivationRequestedRef.current) return;
+					deferredActivationRequestedRef.current = true;
+					// 只加载尚未激活的延迟插件；已加载的立即继续插件沿用 last-known-good。
+					pendingPluginIdsRef.current = new Set<string>();
+					requestDeferredActivation();
+				}),
+		);
+		return () => {
+			unregister();
+			setDeferredFilePreviewPluginsPending(false);
+			resolveDeferredActivators();
+		};
+	}, [requestDeferredActivation]);
+
+	useEffect(() => {
 		// React StrictMode 会用相同 revision 重放 effect；只排入一次生命周期。
-		if (scheduledRevisionRef.current === reloadRevision) return;
-		scheduledRevisionRef.current = reloadRevision;
+		const scheduleKey = `${reloadRevision}:${deferredActivationRevision}`;
+		if (scheduledRevisionRef.current === scheduleKey) return;
+		scheduledRevisionRef.current = scheduleKey;
 		const pendingPluginIds = pendingPluginIdsRef.current;
 		pendingPluginIdsRef.current = undefined;
+		const includeDeferred = deferredActivationRequestedRef.current;
 		setHostLoading(true);
 
 		const lifecycle = pluginHostLifecycle.then(async () => {
@@ -125,9 +169,16 @@ export function PluginGlobalSlotHost(): JSX.Element | null {
 			const previousPlugins = loadedPluginsRef.current;
 			const loadedPlugins = await window.astravia.plugins
 				.list()
-				.then((installedPlugins) =>
-					loadPluginSnapshot(
-						installedPlugins,
+				.then((installedPlugins) => {
+					const { deferred } = partitionDeferredFilePreviewPlugins(
+						installedPlugins.filter((plugin) => plugin.enabled),
+					);
+					if (!includeDeferred) setDeferredFilePreviewPluginsPending(deferred.length > 0);
+					const loadablePlugins = includeDeferred
+						? installedPlugins
+						: installedPlugins.filter((plugin) => !isDeferredFilePreviewPlugin(plugin));
+					return loadPluginSnapshot(
+						loadablePlugins,
 						previousPlugins,
 						pendingPluginIds instanceof Set ? pendingPluginIds : undefined,
 						(plugin) => loadPlugin(plugin, forceUpdate),
@@ -142,8 +193,8 @@ export function PluginGlobalSlotHost(): JSX.Element | null {
 									reason: error instanceof Error ? error.name : "unknown",
 								},
 							),
-					),
-				)
+					);
+				})
 				.catch((error: unknown) => {
 					logPluginRuntimeError("snapshot load failed", { stage: "list-installed-plugins" }, error);
 					return previousPlugins;
@@ -160,6 +211,7 @@ export function PluginGlobalSlotHost(): JSX.Element | null {
 			// 新 activation 已在 loadPlugin 内提交；此处一次性发布新贡献，再释放未被
 			// last-known-good 保留的旧实例。旧 activation 的清理因 id 不匹配不会误删新 Action。
 			loadedPluginsRef.current = loadedPlugins;
+			if (includeDeferred) setFilePreviews(collectFilePreviews(loadedPlugins));
 			setPlugins(loadedPlugins);
 			try {
 				await window.astravia.plugins.reportAgentContributionHostReady();
@@ -174,10 +226,16 @@ export function PluginGlobalSlotHost(): JSX.Element | null {
 				"snapshot-replaced",
 			);
 		});
-		pluginHostLifecycle = lifecycle.catch((error: unknown) => {
-			logPluginRuntimeError("snapshot replacement failed", { stage: "replace-snapshot" }, error);
-		});
-	}, [reloadRevision]);
+		pluginHostLifecycle = lifecycle
+			.catch((error: unknown) => {
+				logPluginRuntimeError("snapshot replacement failed", { stage: "replace-snapshot" }, error);
+			})
+			.finally(() => {
+				if (!includeDeferred) return;
+				setDeferredFilePreviewPluginsPending(false);
+				resolveDeferredActivators();
+			});
+	}, [reloadRevision, deferredActivationRevision]);
 
 	useEffect(() => {
 		unmountedRef.current = false;
@@ -211,13 +269,7 @@ export function PluginGlobalSlotHost(): JSX.Element | null {
 	// can dispatch by extension. Republished on every plugin/slot revision.
 	// While hostLoading, skip empty publishes so dispose/reload does not flash UI.
 	useEffect(() => {
-		const previews: RegisteredFilePreview[] = plugins.flatMap((plugin) =>
-			plugin.filePreviews.map((preview) => ({
-				pluginId: plugin.id,
-				extensions: preview.extensions,
-				component: preview.component,
-			})),
-		);
+		const previews = collectFilePreviews(plugins);
 		if (previews.length > 0 || !hostLoading) setFilePreviews(previews);
 	}, [plugins, revision, hostLoading, setFilePreviews]);
 
@@ -420,6 +472,7 @@ export function PluginGlobalSlotHost(): JSX.Element | null {
 				slotId: slot.id,
 				toolName: slot.toolName,
 				component: slot.component,
+				foldable: slot.foldable,
 			})),
 		);
 		if (toolCallSlots.length > 0 || !hostLoading) {

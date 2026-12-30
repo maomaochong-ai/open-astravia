@@ -407,6 +407,8 @@ describe("MessageListView virtualization", () => {
 		render(<MessageListView {...viewProps} />);
 
 		const button = screen.getByRole("button", { name: "messageList.scrollToBottom" });
+		expect(button.dataset.slot).toBe("glass-button");
+		expect(button.hasAttribute("data-message-feed-floating")).toBe(true);
 		expect(button.className).toContain("bottom-3");
 		expect(button.className).toContain("left-1/2");
 		expect(button.querySelector("[aria-hidden='true']")?.className).toContain("solar--arrow-down-linear");

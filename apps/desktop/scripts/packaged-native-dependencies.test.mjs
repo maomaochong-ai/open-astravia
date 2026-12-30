@@ -1,6 +1,14 @@
 import assert from "node:assert/strict";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import test from "node:test";
-import { resolveMainBundleExternals, resolvePackagedNativeDependencies } from "./packaged-native-dependencies.mjs";
+import {
+	pruneKoffiNativeBuilds,
+	resolveKoffiNativeTriplets,
+	resolveMainBundleExternals,
+	resolvePackagedNativeDependencies,
+} from "./packaged-native-dependencies.mjs";
 
 test("stages the sherpa runtime only on the platforms it is built for", () => {
 	const windows = resolvePackagedNativeDependencies(new Set(["win32"]));
@@ -85,6 +93,31 @@ test("keeps ws in every artifact and koffi only on Windows", () => {
 	assert.ok(resolvePackagedNativeDependencies(new Set(["win32"])).asarUnpack.includes("node_modules/koffi/**/*"));
 	for (const platform of ["darwin", "linux"]) {
 		assert.ok(!resolvePackagedNativeDependencies(new Set([platform])).required.includes("koffi"));
+	}
+});
+
+test("prunes koffi native builds down to the target platform", () => {
+	assert.deepEqual(resolveKoffiNativeTriplets(["win32-x64", "darwin-arm64"]), ["win32_x64"]);
+	assert.deepEqual(resolveKoffiNativeTriplets(["darwin-arm64", "linux-x64"]), []);
+
+	const pkgDir = mkdtempSync(join(tmpdir(), "astravia-koffi-"));
+	try {
+		for (const triplet of ["win32_x64", "win32_arm64", "linux_x64", "darwin_arm64"]) {
+			mkdirSync(join(pkgDir, "build", "koffi", triplet), { recursive: true });
+			writeFileSync(join(pkgDir, "build", "koffi", triplet, "koffi.node"), triplet);
+		}
+
+		pruneKoffiNativeBuilds(pkgDir, ["win32-x64", "win32-arm64"]);
+		assert.deepEqual(readdirSync(join(pkgDir, "build", "koffi")).sort(), ["win32_arm64", "win32_x64"]);
+
+		pruneKoffiNativeBuilds(pkgDir, ["win32-x64"]);
+		assert.deepEqual(readdirSync(join(pkgDir, "build", "koffi")), ["win32_x64"]);
+		assert.equal(existsSync(join(pkgDir, "build", "koffi", "win32_x64", "koffi.node")), true);
+
+		// 目标原生模块缺失要构建期失败，而不是静默产出起不来的安装包。
+		assert.throws(() => pruneKoffiNativeBuilds(pkgDir, ["win32-arm64"]), /koffi native module missing for win32_arm64/);
+	} finally {
+		rmSync(pkgDir, { recursive: true, force: true });
 	}
 });
 

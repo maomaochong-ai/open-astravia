@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { act, render, screen } from "@testing-library/react";
 import { ORNAMENT_MIN_SLOT_WIDTH } from "../../constants";
-import { MaomaoOrnament } from "./MaomaoOrnament";
+import { MaomaoOrnament, MaomaoWinterOrnament } from "./MaomaoOrnament";
 
 type ResizeCallback = (entries: { contentRect: { width: number } }[]) => void;
 
@@ -52,6 +52,13 @@ describe("MaomaoOrnament", () => {
 		expect(screen.getByTestId("maomao-ornament")).toBeTruthy();
 		expect(screen.queryByRole("button")).toBeNull();
 		expect(document.querySelector("video")).toBeNull();
+	});
+
+	it("冬季造型与经典同图，不再戴圣诞帽", () => {
+		render(<MaomaoWinterOrnament autoplay={false} mounted />);
+
+		const image = screen.getByTestId("maomao-ornament");
+		expect(image.getAttribute("src")).toBe("./new-session/maomao.webp");
 	});
 
 	it("插槽过窄时整块 MaoMao不渲染", () => {

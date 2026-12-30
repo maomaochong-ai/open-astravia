@@ -40,6 +40,7 @@ export function createPluginCliProviderApi(
 			return { dispose: unsubscribe };
 		},
 		retry: (providerId) => window.astravia.plugins.retryCliProvider(plugin.id, assertDeclared(providerId)),
+		install: (providerId) => window.astravia.plugins.installCliProvider(plugin.id, assertDeclared(providerId)),
 		run: (providerId, args, options) =>
 			window.astravia.plugins.runCliProvider(plugin.id, assertDeclared(providerId), args ?? [], options),
 		spawn: async (providerId, args, options): Promise<PluginCommandSpawnHandle> => {

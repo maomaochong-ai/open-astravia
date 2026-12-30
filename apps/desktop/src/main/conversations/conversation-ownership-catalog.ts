@@ -30,12 +30,19 @@ interface ConversationOwnershipDocument {
 	readonly records: readonly ConversationOwnershipRecord[];
 }
 
+interface OwnershipIndex {
+	readonly byPath: ReadonlyMap<string, ConversationOwnershipRecord>;
+	readonly ownedKeys: ReadonlySet<string>;
+	readonly byTeam: ReadonlyMap<string, readonly ConversationOwnershipRecord[]>;
+}
+
 /** 目录文件的解析结果按 (size, mtime, ino) 记一份：列表每重列一次都要过一遍归属过滤。 */
 interface CachedOwnershipDocument {
 	readonly ino: number;
 	readonly size: number;
 	readonly mtimeMs: number;
 	readonly document: ConversationOwnershipDocument;
+	readonly index: OwnershipIndex;
 }
 
 /**
@@ -72,7 +79,7 @@ export class ConversationOwnershipCatalog implements ConversationOwnershipCatalo
 			.then(async () => {
 				const current = await this.read();
 				const byPath = new Map(
-					current.records.map((record) => [conversationOwnershipPathKey(record.sessionPath), record]),
+					current.document.records.map((record) => [conversationOwnershipPathKey(record.sessionPath), record]),
 				);
 				for (const record of records) {
 					byPath.set(conversationOwnershipPathKey(record.sessionPath), cloneRecord(record));
@@ -92,10 +99,10 @@ export class ConversationOwnershipCatalog implements ConversationOwnershipCatalo
 			.catch(() => undefined)
 			.then(async () => {
 				const current = await this.read();
-				const records = current.records.filter(
+				const records = current.document.records.filter(
 					(record) => record.owner.teamId !== teamId || record.owner.teamSessionId !== teamSessionId,
 				);
-				if (records.length === current.records.length) return;
+				if (records.length === current.document.records.length) return;
 				await atomicWriteJSONAsync(this.path, {
 					schemaVersion: 1,
 					records,
@@ -107,46 +114,48 @@ export class ConversationOwnershipCatalog implements ConversationOwnershipCatalo
 	}
 
 	async listByTeam(teamId: string): Promise<readonly ConversationOwnershipRecord[]> {
-		return (await this.read()).records.filter((record) => record.owner.teamId === teamId).map(cloneRecord);
+		return ((await this.read()).index.byTeam.get(teamId) ?? []).map(cloneRecord);
 	}
 
 	async getOwner(sessionPath: string): Promise<ConversationOwner | undefined> {
-		const key = conversationOwnershipPathKey(sessionPath);
-		const record = (await this.read()).records.find(
-			(candidate) => conversationOwnershipPathKey(candidate.sessionPath) === key,
-		);
+		const record = (await this.read()).index.byPath.get(conversationOwnershipPathKey(sessionPath));
 		return record ? { ...record.owner } : undefined;
 	}
 
 	async filterUserSessions<T extends { readonly path: string }>(sessions: readonly T[]): Promise<T[]> {
 		if (sessions.length === 0) return [];
-		const owned = new Set(
-			(await this.read()).records.map((record) => conversationOwnershipPathKey(record.sessionPath)),
-		);
+		const owned = (await this.read()).index.ownedKeys;
 		return sessions.filter((session) => !owned.has(conversationOwnershipPathKey(session.path)));
 	}
 
-	private async read(): Promise<ConversationOwnershipDocument> {
+	private async read(): Promise<CachedOwnershipView> {
 		let stats: Stats;
 		try {
 			stats = await stat(this.path);
 		} catch (error) {
 			if (isMissingFile(error)) {
 				this.cachedRead = undefined;
-				return { schemaVersion: 1, records: [] };
+				return EMPTY_OWNERSHIP_VIEW;
 			}
 			throw error;
 		}
 		const cached = this.cachedRead;
-		if (cached && isUnchanged(cached, stats)) return cached.document;
+		if (cached && isUnchanged(cached, stats)) return cached;
 		try {
 			const document = parseDocument(JSON.parse(await readFile(this.path, "utf8")));
-			this.cachedRead = { ino: stats.ino, size: stats.size, mtimeMs: stats.mtimeMs, document };
-			return document;
+			const entry: CachedOwnershipDocument = {
+				ino: stats.ino,
+				size: stats.size,
+				mtimeMs: stats.mtimeMs,
+				document,
+				index: indexOwnershipDocument(document),
+			};
+			this.cachedRead = entry;
+			return entry;
 		} catch (error) {
 			if (isMissingFile(error)) {
 				this.cachedRead = undefined;
-				return { schemaVersion: 1, records: [] };
+				return EMPTY_OWNERSHIP_VIEW;
 			}
 			throw error;
 		}
@@ -154,6 +163,29 @@ export class ConversationOwnershipCatalog implements ConversationOwnershipCatalo
 }
 
 export const conversationOwnershipCatalog = new ConversationOwnershipCatalog();
+
+interface CachedOwnershipView {
+	readonly document: ConversationOwnershipDocument;
+	readonly index: OwnershipIndex;
+}
+
+function indexOwnershipDocument(document: ConversationOwnershipDocument): OwnershipIndex {
+	const byPath = new Map<string, ConversationOwnershipRecord>();
+	const byTeam = new Map<string, ConversationOwnershipRecord[]>();
+	for (const record of document.records) {
+		byPath.set(conversationOwnershipPathKey(record.sessionPath), record);
+		const team = byTeam.get(record.owner.teamId);
+		if (team) team.push(record);
+		else byTeam.set(record.owner.teamId, [record]);
+	}
+	return { byPath, ownedKeys: new Set(byPath.keys()), byTeam };
+}
+
+const EMPTY_OWNERSHIP_DOCUMENT: ConversationOwnershipDocument = { schemaVersion: 1, records: [] };
+const EMPTY_OWNERSHIP_VIEW: CachedOwnershipView = {
+	document: EMPTY_OWNERSHIP_DOCUMENT,
+	index: indexOwnershipDocument(EMPTY_OWNERSHIP_DOCUMENT),
+};
 
 function parseDocument(value: unknown): ConversationOwnershipDocument {
 	if (!isRecord(value) || value.schemaVersion !== 1 || !Array.isArray(value.records)) {

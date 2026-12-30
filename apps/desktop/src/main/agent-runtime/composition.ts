@@ -46,6 +46,7 @@ import {
 	PathFilteredRuntimeSessionCatalog,
 	setDesktopSshConnectionResolver,
 } from "@astravia/runtime-desktop";
+import type { McpServerSupervisor } from "@astravia/runtime-mcp";
 import {
 	createFileSessionInfoIndex,
 	FileConversationOwnershipManager,
@@ -102,7 +103,25 @@ import { readRegisteredSessionReadRoots } from "./session-read-root-registry.js"
 const log = getAppLogger("runtime");
 
 let activeMcpResources: DesktopMcpResourceManager | undefined;
+let activeFileHistoryReader: FileConversationRuntimeSessionFileHistoryReader | undefined;
+let activeObservabilityReclaim: (() => Promise<void>) | undefined;
+const activeMcpSupervisors = new Set<McpServerSupervisor>();
 let applicationMcpPrewarmRequested = false;
+
+/** 闲时/挂起时释放在主进程缓存的只读历史、Trace 内存记录与空闲 stdio MCP 子进程。 */
+export async function reclaimDesktopRuntimeIdleMemory(): Promise<void> {
+	activeFileHistoryReader?.clear();
+	await Promise.allSettled([
+		activeObservabilityReclaim?.().catch((error: unknown) => {
+			log.warn("[agent-runtime] observability memory reclaim failed", error);
+		}),
+		...[...activeMcpSupervisors].map((supervisor) =>
+			supervisor.reclaimIdleStdioServers().catch((error: unknown) => {
+				log.warn("[agent-runtime] idle stdio MCP reclaim failed", error);
+			}),
+		),
+	]);
+}
 
 /**
  * 在首屏内容绘制完成后触发应用级 MCP 预热，避免在冷启动关键路径上同步执行 DPAPI 解密或拉起 MCP 进程。
@@ -121,6 +140,10 @@ export function createDesktopRuntimeComposition(): DesktopRuntimeComposition {
 	// runtime-desktop 不能反向依赖它，所以在这里把实现注册进去。
 	setDesktopSshConnectionResolver(getSshConnection);
 	const observability = createDesktopAgentObservability(getAgentDir(), log);
+	const reclaimObservability = () => observability.reclaimMemory();
+	activeObservabilityReclaim = reclaimObservability;
+	const fileHistoryReader = new FileConversationRuntimeSessionFileHistoryReader();
+	activeFileHistoryReader = fileHistoryReader;
 	const observationHub = new RuntimeObservationHub({
 		onIssue: (issue) => log.warn("[runtime-observation] application hub issue", issue),
 	});
@@ -201,18 +224,31 @@ export function createDesktopRuntimeComposition(): DesktopRuntimeComposition {
 				debug: readDesktopMcpDebug(cwd, agentDir),
 				resourceScope,
 			});
-			const source = await createCodingAgentMcpRuntimeToolSource({
-				supervisor,
-				resultPolicy: resultArtifacts.mcpToolResultPolicy,
-				taskCoordinator: mcpTaskCoordinator,
-				appHost: mcpAppHost,
-			});
+			activeMcpSupervisors.add(supervisor);
+			let source: Awaited<ReturnType<typeof createCodingAgentMcpRuntimeToolSource>>;
+			try {
+				source = await createCodingAgentMcpRuntimeToolSource({
+					supervisor,
+					resultPolicy: resultArtifacts.mcpToolResultPolicy,
+					taskCoordinator: mcpTaskCoordinator,
+					appHost: mcpAppHost,
+				});
+			} catch (error) {
+				activeMcpSupervisors.delete(supervisor);
+				throw error;
+			}
 			log.info("MCP source initialization completed", {
 				resourceScope,
 				elapsedMs: Date.now() - startedAt,
 				...supervisor.getStats(),
 			});
-			return source;
+			return {
+				source: source.source,
+				dispose: async () => {
+					activeMcpSupervisors.delete(supervisor);
+					await source.dispose();
+				},
+			};
 		};
 		const mcpResources = new DesktopMcpResourceManager({
 			createApplicationSource: (agentDir) =>
@@ -325,6 +361,9 @@ export function createDesktopRuntimeComposition(): DesktopRuntimeComposition {
 			record: (record) => observationHub.record(record),
 			flush: () => observationHub.flush(),
 			close: async () => {
+				if (activeObservabilityReclaim === reclaimObservability) activeObservabilityReclaim = undefined;
+				if (activeFileHistoryReader === fileHistoryReader) activeFileHistoryReader = undefined;
+				fileHistoryReader.clear();
 				await observationHub.close();
 				await observability.close();
 			},
@@ -369,7 +408,7 @@ export function createDesktopRuntimeComposition(): DesktopRuntimeComposition {
 		),
 		sessionFileHistoryReader: new CompositeRuntimeSessionFileHistoryReader([
 			historicalFormat.sessionFileHistoryReader,
-			new FileConversationRuntimeSessionFileHistoryReader(),
+			fileHistoryReader,
 		]),
 		sessionAccessResolver: new CatalogRoutedRuntimeSessionAccessResolver([
 			{

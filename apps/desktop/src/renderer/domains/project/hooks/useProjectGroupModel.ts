@@ -5,10 +5,11 @@ import { pathBasename } from "@shared/lib/utils";
 import type { Project, ProjectType } from "@shared/store/atoms";
 import {
 	automationSessionLinksAtom,
+	busySessionPathsAtom,
+	conversationTagsAtom,
 	pinnedSessionPathsAtom,
 	projectContextMenuAtom,
 	renamingSessionPathAtom,
-	runningSessionPathsAtom,
 	scheduledSessionPathsAtom,
 	sessionContextMenuAtom,
 	sessionDisplayLabel,
@@ -25,6 +26,7 @@ import {
 	collapseAutomationSessions,
 	expandAutomationGroupRows,
 } from "../services/automation-session-groups";
+import { sessionTagColors } from "../services/session-tag-colors";
 import {
 	isSidebarConversationActive,
 	type SidebarConversationInfo,
@@ -55,6 +57,7 @@ export interface ProjectGroupSessionView extends AutomationGroupRowFields {
 	iconClassName?: string;
 	trailingAvatarUrls?: readonly string[];
 	titleExtra?: string;
+	tagColors?: readonly string[];
 	session: SidebarConversationInfo;
 }
 
@@ -95,7 +98,7 @@ export function useProjectGroupModel({
 	const viewCacheRef = useRef(new Map<string, ProjectGroupSessionView>());
 	const [showAllSessions, setShowAllSessions] = useState(false);
 	const revealedActiveSessionRef = useRef<string | null>(null);
-	const runningSessionPaths = useAtomValue(runningSessionPathsAtom);
+	const runningSessionPaths = useAtomValue(busySessionPathsAtom);
 	const pinnedSessionPaths = useAtomValue(pinnedSessionPathsAtom);
 	const scheduledSessionPaths = useAtomValue(scheduledSessionPathsAtom);
 	const waitingSessionPaths = useAtomValue(waitingSessionPathsAtom);
@@ -116,6 +119,11 @@ export function useProjectGroupModel({
 	);
 	// 同一自动化「每次新建会话」产生的会话折叠成一行，排序与「显示更多」都按折叠后的行数算。
 	const automationLinks = useAtomValue(automationSessionLinksAtom);
+	const conversationTags = useAtomValue(conversationTagsAtom);
+	const tagColorById = useMemo(
+		() => new Map(conversationTags.tags.map((tag) => [tag.id, tag.color])),
+		[conversationTags.tags],
+	);
 	const collapsed = useMemo(
 		() => collapseAutomationSessions(sessions, automationLinks, pinnedSessionPaths),
 		[automationLinks, pinnedSessionPaths, sessions],
@@ -220,6 +228,7 @@ export function useProjectGroupModel({
 					identity.iconClassName ?? (isWorktreeSession(session, project.cwd) ? WORKTREE_SESSION_ICON : undefined),
 				trailingAvatarUrls: identity.trailingAvatarUrls,
 				titleExtra: identity.titleExtra,
+				tagColors: sessionTagColors(conversationTags, tagColorById, session.path),
 				session,
 			};
 		};
@@ -235,6 +244,7 @@ export function useProjectGroupModel({
 		activeSessionPath,
 		activeTeamSessionId,
 		collapsed.groupsByHeadPath,
+		conversationTags,
 		expandedTaskIds,
 		i18n.language,
 		renamingSessionPath,
@@ -244,6 +254,7 @@ export function useProjectGroupModel({
 		scheduledBasenames,
 		scheduledSessionPaths,
 		t,
+		tagColorById,
 		ordering.visible,
 		project.cwd,
 	]);
@@ -269,7 +280,7 @@ export function useProjectGroupModel({
 				y: event.clientY,
 				session,
 				allowMutations: true,
-				canTag: false,
+				canTag: true,
 				// 项目行下的会话跟着项目走，不能单独换空间。
 				independent: false,
 			});

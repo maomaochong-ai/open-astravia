@@ -13,7 +13,7 @@ import {
 import { LINUX_PACKAGE_METADATA, LINUX_RELEASE_TARGETS } from "./linux-packaging-contract.mjs";
 import { loadBuildEnv } from "./load-build-env.mjs";
 import { resolveInstalledPackageRoot } from "./installed-package-root.mjs";
-import { resolvePackagedNativeDependencies } from "./packaged-native-dependencies.mjs";
+import { pruneKoffiNativeBuilds, resolvePackagedNativeDependencies } from "./packaged-native-dependencies.mjs";
 import { resolveReleaseInfo } from "./resolve-release-info.mjs";
 import { prepareSpeechModels, SPEECH_MODEL_RESOURCE_ROOT } from "./fetch-speech-models.mjs";
 import { prepareVendorRuntimes } from "./fetch-vendor-runtimes.mjs";
@@ -382,7 +382,11 @@ if (process.platform === "darwin") {
 }
 
 for (const { dep, dir } of externalDepInfos) {
-	stageDepTree(dep, dir, join(buildStageDir, "node_modules", dep));
+	const stagedDepDir = join(buildStageDir, "node_modules", dep);
+	stageDepTree(dep, dir, stagedDepDir);
+	if (dep === "koffi") {
+		pruneKoffiNativeBuilds(stagedDepDir, resolvePlatformTagsFromEnv());
+	}
 }
 
 // =============================================================================

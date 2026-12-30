@@ -14,9 +14,15 @@ export const PLUGIN_MANAGEMENT_CHANNELS = {
 	REVOKE_COMMANDS: "astravia:plugins:revoke-commands",
 	APPLY_SETUP: "astravia:plugins:apply-setup",
 	RELOAD: "astravia:plugins:reload",
+	PREVIEW_PACKAGE: "astravia:plugins:preview-package",
+	TAKE_OPENED_PACKAGES: "astravia:plugins:take-opened-packages",
+	EXPORT_PACKAGE: "astravia:plugins:export-package",
 	DEV_WATCH_START: "astravia:plugins:dev-watch-start",
 	DEV_WATCH_STOP: "astravia:plugins:dev-watch-stop",
 } as const;
+
+/** Main → renderer: package files opened from the OS are waiting in TAKE_OPENED_PACKAGES. */
+export const PLUGIN_PACKAGE_OPEN_EVENT = "astravia:plugins:package-opened";
 
 export const PLUGIN_EXECUTION_CHANNELS = {
 	COMMAND_RUN: "astravia:plugins:command-run",
@@ -31,6 +37,7 @@ export const PLUGIN_EXECUTION_CHANNELS = {
 	CLI_PROVIDER_STATUS_GET: "astravia:plugins:cli-provider:status-get",
 	CLI_PROVIDER_STATUS: "astravia:plugins:cli-provider:status",
 	CLI_PROVIDER_RETRY: "astravia:plugins:cli-provider:retry",
+	CLI_PROVIDER_INSTALL: "astravia:plugins:cli-provider:install",
 	CLI_PROVIDER_RUN: "astravia:plugins:cli-provider:run",
 	CLI_PROVIDER_SPAWN: "astravia:plugins:cli-provider:spawn",
 	CLI_PROVIDER_SPAWN_STOP: "astravia:plugins:cli-provider:spawn-stop",

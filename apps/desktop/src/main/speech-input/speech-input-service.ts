@@ -13,6 +13,8 @@ import { isSpeechHostEvent, type SpeechHostCommand, type SpeechHostEvent } from 
 const log = getAppLogger("speech-input");
 const HOST_SPAWN_TIMEOUT_MS = 10_000;
 const HOST_INITIALIZE_TIMEOUT_MS = 60_000;
+/** 录音结束后空闲超过该时长即关闭独立识别子进程，释放 sherpa-onnx 与模型权重原生内存。 */
+export const DEFAULT_SPEECH_IDLE_SHUTDOWN_MS = 5 * 60_000;
 
 interface SpeechHostChild {
 	on(event: "message", listener: (message: unknown) => void): unknown;
@@ -50,6 +52,8 @@ export interface SpeechInputServiceOptions {
 	sendEvent: (event: SpeechInputEvent) => void;
 	forkChild?: () => SpeechHostChild;
 	modelManager?: SpeechModelAccess;
+	/** 识别宿主空闲多久后自动退出；传 0 可禁用定时释放。 */
+	idleShutdownMs?: number;
 }
 
 export interface SpeechModelAccess {
@@ -62,6 +66,7 @@ export class SpeechInputService {
 	private readonly sendEvent: (event: SpeechInputEvent) => void;
 	private readonly forkChild: () => SpeechHostChild;
 	private readonly modelManager: SpeechModelAccess;
+	private readonly idleShutdownMs: number;
 	private child: SpeechHostChild | null = null;
 	private initialized = false;
 	private initializeWaiter: Deferred | null = null;
@@ -71,9 +76,11 @@ export class SpeechInputService {
 	private activeSessionId: string | null = null;
 	private transientStatus: SpeechInputStatus | null = null;
 	private preloadPromise: Promise<void> | null = null;
+	private idleTimer: ReturnType<typeof setTimeout> | null = null;
 
 	constructor(options: SpeechInputServiceOptions) {
 		this.sendEvent = options.sendEvent;
+		this.idleShutdownMs = options.idleShutdownMs ?? DEFAULT_SPEECH_IDLE_SHUTDOWN_MS;
 		this.forkChild =
 			options.forkChild ??
 			(() =>
@@ -115,7 +122,10 @@ export class SpeechInputService {
 				if (status.phase !== "ready") return;
 				this.publishTransient("loading");
 				await this.ensureInitialized();
-				if (!this.activeSessionId) this.publishTransient("ready");
+				if (!this.activeSessionId) {
+					this.publishTransient("ready");
+					this.scheduleIdleShutdown();
+				}
 			} catch {
 				this.publishTransient("error", "recognizer-start-failed");
 			}
@@ -130,6 +140,7 @@ export class SpeechInputService {
 
 	async start(): Promise<{ sessionId: string }> {
 		if (this.activeSessionId) return { sessionId: this.activeSessionId };
+		this.clearIdleTimer();
 		const status = await this.modelManager.getStatus();
 		if (status.phase !== "ready") throw new Error("Speech recognition model is not ready");
 
@@ -153,6 +164,7 @@ export class SpeechInputService {
 		} catch (error) {
 			this.activeSessionId = null;
 			this.publishTransient("error", "recognizer-start-failed");
+			this.scheduleIdleShutdown();
 			throw error;
 		}
 	}
@@ -177,7 +189,20 @@ export class SpeechInputService {
 		await this.sessionWaiter.promise;
 	}
 
+	/** 无活动录音时立刻关闭识别宿主，供隐藏/挂起窗口时回收原生内存。 */
+	reclaimIdle(): void {
+		if (this.activeSessionId || this.initializeWaiter || !this.child) return;
+		this.clearIdleTimer();
+		const child = this.child;
+		this.child = null;
+		this.initialized = false;
+		this.hostDiagnostic = null;
+		child.kill();
+		log.info("speech recognition host reclaimed while idle");
+	}
+
 	dispose(): void {
+		this.clearIdleTimer();
 		this.rejectWaiters(new Error("Speech input service disposed"));
 		this.activeSessionId = null;
 		this.initialized = false;
@@ -198,8 +223,13 @@ export class SpeechInputService {
 		child.on("spawn", () => {
 			if (this.hostDiagnostic) this.hostDiagnostic.phase = "spawned";
 		});
-		child.on("message", (message) => this.handleHostMessage(message));
-		child.on("exit", (code) => this.handleHostExit(code));
+		// 被回收/替换的宿主稍后才退出，那时可能已有新宿主在用；只认当前宿主的事件。
+		child.on("message", (message) => {
+			if (this.child === child) this.handleHostMessage(message);
+		});
+		child.on("exit", (code) => {
+			if (this.child === child) this.handleHostExit(code);
+		});
 		const waiter = createDeferred();
 		this.initializeWaiter = waiter;
 
@@ -260,6 +290,7 @@ export class SpeechInputService {
 				this.activeSessionId = null;
 				this.resolveSessionWaiter();
 				this.publishTransient("ready");
+				this.scheduleIdleShutdown();
 				break;
 			case "error":
 				this.handleHostError(message);
@@ -281,6 +312,7 @@ export class SpeechInputService {
 	}
 
 	private handleHostExit(code: number): void {
+		this.clearIdleTimer();
 		this.child = null;
 		this.initialized = false;
 		if (!this.initializeWaiter && !this.activeSessionId) return;
@@ -318,6 +350,23 @@ export class SpeechInputService {
 	private resolveSessionWaiter(): void {
 		this.sessionWaiter?.resolve();
 		this.sessionWaiter = null;
+	}
+
+	private clearIdleTimer(): void {
+		if (this.idleTimer !== null) {
+			clearTimeout(this.idleTimer);
+			this.idleTimer = null;
+		}
+	}
+
+	private scheduleIdleShutdown(): void {
+		this.clearIdleTimer();
+		if (this.idleShutdownMs <= 0 || this.activeSessionId || !this.child) return;
+		this.idleTimer = setTimeout(() => {
+			this.idleTimer = null;
+			this.reclaimIdle();
+		}, this.idleShutdownMs);
+		this.idleTimer.unref?.();
 	}
 
 	private rejectWaiters(error: Error): void {

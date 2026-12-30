@@ -27,6 +27,7 @@ vi.mock("@astravia-org/theme-ui/chat/ProgressGroupView", async (importOriginal) 
 			<div data-group-status={done ? "done" : "running"}>{children}</div>
 		),
 		Frame: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+		StickyHeader: ({ children }: { children: ReactNode }) => <div>{children}</div>,
 		Trigger: ({ children }: { children: ReactNode }) => <div>{children}</div>,
 		Status: () => <span data-testid="group-status" />,
 		Title: ({ children }: { children: ReactNode }) => <span data-testid="group-title">{children}</span>,

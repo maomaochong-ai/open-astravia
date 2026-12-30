@@ -10,6 +10,7 @@ import { useAtom } from "jotai";
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AddProjectMenu } from "../../add-project/AddProjectMenu";
+import { SIDEBAR_BOTTOM_INSET } from "../../bottom-bar-layout";
 import { SidebarSessionViewMenuButton } from "../../SidebarSessionViewMenuButton";
 import { useConversationTagsSync } from "../../../../hooks/useConversationTagsSync";
 import { ArchivedSessionsSection } from "./ArchivedSessionsSection";
@@ -84,6 +85,7 @@ export function ProjectsPanel(props: ProjectsPanelProps): JSX.Element {
 	return (
 		<ProjectsPanelView
 			archivedSection={archivedSection}
+			bottomInset={SIDEBAR_BOTTOM_INSET}
 			defaultSection={defaultSection}
 			emptyState={<ProjectsPanelEmptyState onNewConversation={newConversation} />}
 			menus={<ProjectsPanelMenus model={model} />}

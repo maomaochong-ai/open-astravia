@@ -89,7 +89,7 @@ export function McpAbilitySettingsView({
 				</div>
 			</div>
 
-			<section className="rounded-xl border border-border/60 bg-card/40 p-4">
+			<section className="rounded-xl bg-foreground/[0.04] p-5">
 				<h2 className="text-[13px] font-semibold text-foreground">{t("mcp.loginStatusTitle")}</h2>
 				<div className="mt-3 flex flex-wrap items-center justify-between gap-3">
 					<div className="flex items-center gap-2 text-[12px] text-muted-foreground">
@@ -137,7 +137,7 @@ export function McpAbilitySettingsView({
 			</section>
 
 			{preset?.secrets?.length ? (
-				<section className="rounded-xl border border-border/60 bg-card/40 p-4">
+				<section className="rounded-xl bg-foreground/[0.04] p-5">
 					<h2 className="text-[13px] font-semibold text-foreground">{t("mcp.settings.runtimeTitle")}</h2>
 					<p className="mt-1 text-[11px] text-muted-foreground">{t("mcp.settings.runtimeDescription")}</p>
 					<div className="mt-4 flex flex-col gap-3">

@@ -2,6 +2,8 @@ import { type IpcMainEvent, ipcMain } from "electron";
 import {
 	APP_LIFECYCLE_RENDERER_BOOT_PAINTED_CHANNEL,
 	APP_LIFECYCLE_RENDERER_CONTENT_PAINTED_CHANNEL,
+	APP_LIFECYCLE_RENDERER_IPC_READY_CHANNEL,
+	APP_LIFECYCLE_RENDERER_SUSPENSION_BLOCKED_CHANNEL,
 	APP_LIFECYCLE_WHEN_READY_CHANNEL,
 } from "../shared/app-lifecycle-ipc.js";
 
@@ -30,7 +32,16 @@ export interface AppLifecycleController {
 	markReady(): void;
 }
 
-export function registerAppLifecycleIpc(): AppLifecycleController {
+export interface AppLifecycleIpcOptions {
+	/** 渲染进程上报是否应暂缓回收隐藏窗口的 renderer（未保存修改、草稿等）。 */
+	readonly onRendererSuspensionBlocked?: (blocked: boolean) => void;
+	/** 启动骨架已绘制；与只记首次的 waitForRendererBootPaint 不同，每次重新加载都会回调。 */
+	readonly onRendererBootPainted?: () => void;
+	/** 渲染进程完成 React 挂载、可以接收主进程 IPC 事件。 */
+	readonly onRendererIpcReady?: () => void;
+}
+
+export function registerAppLifecycleIpc(options?: AppLifecycleIpcOptions): AppLifecycleController {
 	let isReady = false;
 	let isRendererBootPainted = false;
 	let isRendererContentPainted = false;
@@ -48,7 +59,14 @@ export function registerAppLifecycleIpc(): AppLifecycleController {
 		resolveRendererContentPainted = resolve;
 	});
 
+	const handleRendererSuspensionBlocked = (_event: IpcMainEvent, blocked: unknown): void => {
+		options?.onRendererSuspensionBlocked?.(blocked === true);
+	};
+	const handleRendererIpcReady = (): void => {
+		options?.onRendererIpcReady?.();
+	};
 	const handleRendererBootPainted = (_event: IpcMainEvent): void => {
+		options?.onRendererBootPainted?.();
 		if (isRendererBootPainted) return;
 		isRendererBootPainted = true;
 		resolveRendererBootPainted?.();
@@ -61,6 +79,8 @@ export function registerAppLifecycleIpc(): AppLifecycleController {
 
 	ipcMain.on(APP_LIFECYCLE_RENDERER_BOOT_PAINTED_CHANNEL, handleRendererBootPainted);
 	ipcMain.on(APP_LIFECYCLE_RENDERER_CONTENT_PAINTED_CHANNEL, handleRendererContentPainted);
+	ipcMain.on(APP_LIFECYCLE_RENDERER_SUSPENSION_BLOCKED_CHANNEL, handleRendererSuspensionBlocked);
+	ipcMain.on(APP_LIFECYCLE_RENDERER_IPC_READY_CHANNEL, handleRendererIpcReady);
 	ipcMain.handle(APP_LIFECYCLE_WHEN_READY_CHANNEL, async () => {
 		await readyPromise;
 	});

@@ -4,9 +4,10 @@ import type { NotificationEventType } from "../../shared/notification-preference
 import { mainT } from "../i18n/index.js";
 import { readConfigSync } from "../ipc/fs.js";
 import { PANE_URLS } from "../ipc/permission-panes.js";
-import { getMainWindow, iconPath, showMainWindow } from "../window-manager.js";
+import { getMainWindow, iconPath, showMainWindow, waitForMainWindowRendererReady } from "../window-manager.js";
 import { createElectronDockBadgeHost, type DockAttentionKind, DockAttentionTracker } from "./dock-attention-badge.js";
 import { decideNotificationDelivery } from "./notification-policy.js";
+import { PluginNotificationLimiter } from "./plugin-notification-limiter.js";
 
 /** 渲染端→主进程：上报聊天页当前所在 session（离开聊天页传 null）。 */
 export const NOTIFICATION_SET_FOREGROUND_CHANNEL = "astravia:notification:set-foreground-session";
@@ -57,6 +58,14 @@ export type AppNotification =
 			deviceName: string;
 			screen: boolean;
 			input: boolean;
+	  }
+	| {
+			/** 插件用 `ctx.ui.notify({ system: true })` 发出；应用内提示由渲染端另外显示。 */
+			type: "plugin";
+			pluginId: string;
+			title: string;
+			message: string;
+			openView?: { viewId: string; params?: Readonly<Record<string, string>> };
 	  };
 
 /** 点击通知后推给渲染端的路由意图（按 type 分流）。 */
@@ -66,14 +75,16 @@ export type NotificationNavigatePayload =
 			sessionPath: string;
 			cwd: string;
 	  }
-	| { type: "remote-settings" };
+	| { type: "remote-settings" }
+	| { type: "plugin-view"; pluginId: string; viewId: string; params?: Readonly<Record<string, string>> };
 
 interface NotificationDescriptor {
 	title: string;
 	body: string;
 	/** 同 key 的通知互相替换（合并为一条）。 */
 	coalesceKey: string;
-	navigate: NotificationNavigatePayload;
+	/** 省略时点击只把应用切到前台。 */
+	navigate?: NotificationNavigatePayload;
 	/** 点击后改为打开这个地址（如系统设置的隐私面板），不再切回应用。 */
 	openUrl?: string;
 }
@@ -126,6 +137,8 @@ export function forgetDeletedSessionAttention(isDeleted: (sessionPath: string) =
 	dockAttention.forget(isDeleted);
 }
 
+const pluginLimiter = new PluginNotificationLimiter();
+
 /** 已展示且未关闭的通知，按 coalesceKey 索引，用于「同 session 合并为一条」。 */
 const activeNotifications = new Map<string, Notification>();
 
@@ -155,6 +168,9 @@ function shouldSuppress(n: AppNotification): boolean {
 		case "remote-screen-permission":
 			// 手机那头正等着画面，不弹就没人知道该去授权。
 			return false;
+		case "plugin":
+			// 用户正看着 Astravia，应用内提示已经在眼前。最后才记次数，没弹的不占额度。
+			return (getMainWindow()?.isFocused() ?? false) || !pluginLimiter.tryAcquire(n.pluginId);
 	}
 }
 
@@ -208,6 +224,14 @@ async function buildDescriptor(n: AppNotification): Promise<NotificationDescript
 				openUrl: PANE_URLS[n.screen ? "screen-recording" : "accessibility"],
 			};
 		}
+		case "plugin":
+			return {
+				title: n.title,
+				body: n.message,
+				// 同一插件只留最新一条。
+				coalesceKey: `plugin:${n.pluginId}`,
+				...(n.openView ? { navigate: { type: "plugin-view", pluginId: n.pluginId, ...n.openView } } : {}),
+			};
 	}
 }
 
@@ -260,9 +284,13 @@ export async function notify(n: AppNotification): Promise<void> {
 			return;
 		}
 		showMainWindow();
-		if (webContents && !webContents.isDestroyed()) {
-			webContents.send(NOTIFICATION_NAVIGATE_CHANNEL, desc.navigate);
-		}
+		const { navigate } = desc;
+		if (!navigate) return;
+		void waitForMainWindowRendererReady().then(() => {
+			if (webContents && !webContents.isDestroyed()) {
+				webContents.send(NOTIFICATION_NAVIGATE_CHANNEL, navigate);
+			}
+		});
 	});
 	notification.on("close", () => {
 		if (activeNotifications.get(desc.coalesceKey) === notification) {

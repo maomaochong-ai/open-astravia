@@ -9,6 +9,7 @@ import { prepareInputPrompt } from "../../renderer/shared/lib/input-tokens/prepa
 import type { AutomationSuspendReason, ScheduledTask, TaskExecutionRecord } from "../../shared/automation.js";
 import { formatScheduleSessionName } from "../../shared/scheduled-session.js";
 import { recordAutomationRunStarted } from "../app-monitor/app-monitor-service.js";
+import { releaseBackgroundSession } from "../conversations/background-session-release.js";
 import {
 	type DesktopConversationSession,
 	getDesktopConversationService,
@@ -209,6 +210,9 @@ async function executeTaskInner(task: ScheduledTask, runtime: RuntimeHost, optio
 		log.warn(`automation run failed: ${task.name} (${task.id})`, error);
 	} finally {
 		executingTasks.delete(task.id);
+		if (executing.sessionId) {
+			await releaseBackgroundSession(runtime, executing.sessionId);
+		}
 	}
 
 	const notifyError = await notifyAutomationFinished(task, record, reply);

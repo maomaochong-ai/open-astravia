@@ -6,6 +6,7 @@ import { useAtomValue } from "jotai";
 import { usePreviewBodyModel } from "../hooks/usePreviewBodyModel";
 import { downloadItem, isPreviewSupported, isTextExtension } from "../preview-utils";
 import { EditableTextFileView } from "./EditableTextFileView";
+import { PreviewConsentGate } from "./PreviewConsentGate";
 
 export {
 	AUDIO_EXTENSIONS,
@@ -41,7 +42,11 @@ export function PreviewBody({
 			/>
 		);
 	}
-	return <ReadonlyPreviewBody item={item} refreshNonce={refreshNonce} />;
+	return (
+		<PreviewConsentGate item={item}>
+			<ReadonlyPreviewBody item={item} refreshNonce={refreshNonce} />
+		</PreviewConsentGate>
+	);
 }
 
 function ReadonlyPreviewBody({

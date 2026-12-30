@@ -1167,6 +1167,22 @@ describe("conversation feed", () => {
 			expect(visible(cancelled.items).at(-1)).toMatchObject({ blocks: ["text:first"] });
 		});
 
+		it("shows a settled compaction step even when its start event was missed", () => {
+			const state = reduce(
+				freshFeed(),
+				events(
+					turnStarted("t1", 10),
+					userAppended("t1", "u1", "go", 11),
+					textDelta("t1", 0, "first", 12),
+					compactionEnd(21, { success: true, summary: "earlier work" }),
+				),
+			);
+			expect(visible(state.items).at(-1)).toMatchObject({ blocks: ["text:first", "compaction:success"] });
+			const reply = state.items.at(-1);
+			const compaction = reply?.kind === "agent" ? reply.blocks.at(-1) : undefined;
+			expect(compaction).toMatchObject({ summary: "earlier work", tokensBefore: 120_000 });
+		});
+
 		it("streams the summary into the running step before it settles", () => {
 			const running = reduce(
 				freshFeed(),

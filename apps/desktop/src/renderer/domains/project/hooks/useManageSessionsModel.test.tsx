@@ -34,7 +34,7 @@ vi.stubGlobal(
 
 const PROJECT: Project = { cwd: "/work/demo", name: "demo", sessionCount: 3, type: "normal" };
 
-/** 「对话」档项目：只有它有标签页（`canTag = isDefault && !isClaw`）。 */
+/** 「对话」档项目有标签页；普通项目也支持标签（`canTag = !isClaw`）。 */
 const CONVERSATION_PROJECT: Project = {
 	cwd: "/home/user/.astravia/desktop-app/conversation",
 	name: "对话",
@@ -216,15 +216,17 @@ describe("管理会话面板模型", () => {
 		expect(result.current.activeTabId).toBe("t1");
 	});
 
-	it("普通项目不提供标签页：标签只属于「对话」档", () => {
-		const { model } = buildPanel([session("/a.jsonl", "甲", 2)]);
+	it("普通项目会话也可打标签并显示标签页", () => {
+		const { model } = buildPanel([session("/a.jsonl", "甲", 2), session("/b.jsonl", "乙", 1)]);
 		const { result } = renderPanel(PROJECT, model, {
 			tags: [{ id: "t1", name: "待办", color: "#ff5f57", createdAt: 1 }],
 			assignments: { "/a.jsonl": ["t1"] },
 		});
 
-		// 项目内会话没有标签维度：列出标签页只会切出一份空列表。
-		expect(result.current.tabs).toEqual([]);
-		expect(result.current.rows.map((row) => row.tagColors)).toEqual([undefined]);
+		expect(result.current.tabs).toHaveLength(2);
+		expect(result.current.rows.map((row) => row.tagColors)).toEqual([["#ff5f57"], undefined]);
+		pressKey({ key: "Tab" });
+		expect(result.current.activeTabId).toBe("t1");
+		expect(titles(result.current.rows)).toEqual(["甲"]);
 	});
 });

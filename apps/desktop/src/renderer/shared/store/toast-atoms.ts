@@ -93,6 +93,13 @@ function clearToastTimer(id: string): void {
 	}
 }
 
+/** 提示还在屏幕上，没被用户关掉也没到时间。 */
+export function isToastVisible(id: string): boolean {
+	return getDefaultStore()
+		.get(toastsAtom)
+		.some((toast) => toast.id === id);
+}
+
 export function dismissToast(id: string): void {
 	clearToastTimer(id);
 	getDefaultStore().set(toastsAtom, (prev) => prev.filter((toast) => toast.id !== id));

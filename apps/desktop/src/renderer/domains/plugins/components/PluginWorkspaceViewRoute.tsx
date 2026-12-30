@@ -6,7 +6,7 @@ import type { ErrorInfo, JSX, ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { waitForPluginHostReady } from "../runtime/plugin-events";
 import { PluginI18nBoundary } from "../runtime/plugin-i18n";
-import { findWorkspaceView } from "../runtime/workspace-view-registry";
+import { findWorkspaceView, readWorkspaceViewParams } from "../runtime/workspace-view-registry";
 
 class WorkspaceViewErrorBoundary extends Component<
 	{ viewKey: string; fallback: ReactNode; children: ReactNode },
@@ -47,10 +47,13 @@ function WorkspaceViewMessage({ text }: { text: string }): JSX.Element {
 export function PluginWorkspaceViewSurface({
 	pluginId,
 	viewId,
+	params,
 	onMissing,
 }: {
 	pluginId: string | undefined;
 	viewId: string | undefined;
+	/** 深链参数；变化时只更新 props，不重新挂载视图。 */
+	params: Readonly<Record<string, string>>;
 	/** 宿主已就绪但视图确实不存在时调用；不传则原地显示缺失文案。 */
 	onMissing?: () => void;
 }): JSX.Element {
@@ -87,7 +90,7 @@ export function PluginWorkspaceViewSurface({
 		>
 			<WorkspaceViewErrorBoundary fallback={<WorkspaceViewMessage text={t("workspaceView.failed")} />} viewKey={viewKey}>
 				<PluginI18nBoundary pluginId={view.pluginId}>
-					<ViewComponent pluginId={view.pluginId} viewId={view.viewId} />
+					<ViewComponent pluginId={view.pluginId} viewId={view.viewId} params={params} />
 				</PluginI18nBoundary>
 			</WorkspaceViewErrorBoundary>
 		</div>
@@ -98,10 +101,18 @@ export function PluginWorkspaceViewSurface({
 export function PluginWorkspaceViewRoute(): JSX.Element | null {
 	const navigate = useNavigate();
 	const matches = useMatches();
-	const params = matches[matches.length - 1]?.params as { pluginId?: string; viewId?: string } | undefined;
+	const match = matches[matches.length - 1];
+	const params = match?.params as { pluginId?: string; viewId?: string } | undefined;
 	const onMissing = useCallback(() => {
 		void navigate({ to: "/", replace: true });
 	}, [navigate]);
 
-	return <PluginWorkspaceViewSurface pluginId={params?.pluginId} viewId={params?.viewId} onMissing={onMissing} />;
+	return (
+		<PluginWorkspaceViewSurface
+			pluginId={params?.pluginId}
+			viewId={params?.viewId}
+			params={readWorkspaceViewParams(match?.search)}
+			onMissing={onMissing}
+		/>
+	);
 }

@@ -72,6 +72,13 @@ export const CUSTOMIZABLE_SHORTCUT_ACTIONS = [
 		scope: "app",
 	},
 	{
+		id: "toggle-farsight-capsule",
+		labelKey: "shortcutToggleFarsightCapsuleLabel",
+		descriptionKey: "shortcutToggleFarsightCapsuleDesc",
+		defaultShortcut: "alt+space",
+		scope: "app",
+	},
+	{
 		id: "open-model-selector",
 		labelKey: "shortcutOpenModelSelectorLabel",
 		descriptionKey: "shortcutOpenModelSelectorDesc",

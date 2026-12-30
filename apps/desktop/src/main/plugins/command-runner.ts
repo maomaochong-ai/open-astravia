@@ -7,7 +7,7 @@ import type {
 } from "../../preload/api-types/plugins.js";
 import { getAppLogger } from "../logger.js";
 import { getRuntimeManager } from "../runtimes/manager.js";
-import { createPluginCommandEnvironment } from "./command-environment.js";
+import { createPluginCommandEnvironment, resolvePluginSystemProxyEnv } from "./command-environment.js";
 import { spawnCrossPlatformCommand } from "./command-launcher.js";
 import { listPlugins } from "./plugin-catalog.js";
 import { runRemotePluginCommand } from "./remote-command-runner.js";
@@ -110,11 +110,12 @@ export async function runPluginCommand(
 		throw new Error(`Command failed to start: ${file} (ENOENT)`);
 	}
 
+	const systemProxyEnv = await resolvePluginSystemProxyEnv();
 	let child: ChildProcess;
 	try {
 		child = spawnCrossPlatformCommand(file, normalizedArgs, {
 			cwd,
-			env: createPluginCommandEnvironment(env),
+			env: createPluginCommandEnvironment(env, systemProxyEnv),
 			windowsHide: true,
 			stdio: ["ignore", "pipe", "pipe"],
 		});

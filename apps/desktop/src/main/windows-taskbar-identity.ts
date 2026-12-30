@@ -16,6 +16,10 @@ export const WINDOWS_APP_USER_MODEL_ID = "com.astravia.desktop";
 
 const EXECUTABLE_NAME = "Astravia.exe";
 
+// 读取属性类型不规范的快捷方式会触发 Chromium 断言并让主进程直接退出，try/catch 拦不住；
+// 任务栏目录只按名称筛选可能属于本应用的快捷方式。旧版本固定项可能叫 Electron.lnk。
+const PINNED_SHORTCUT_NAME = /^(?:astravia|electron).*\.lnk$/i;
+
 export interface WindowsInstallPaths {
 	execPath: string;
 	localAppData: string;
@@ -202,8 +206,7 @@ export function initWindowsTaskbarIdentity(): { sync(): Promise<void> } | undefi
 			"User Pinned",
 			"TaskBar",
 		);
-		// 旧版本固定出来的快捷方式可能叫 Electron.lnk，任务栏目录不能按名字筛。
-		await repairShortcutsIn(pinnedDir, /\.lnk$/i, launcher, icon);
+		await repairShortcutsIn(pinnedDir, PINNED_SHORTCUT_NAME, launcher, icon);
 		await repairShortcutsIn(startMenuDir, /\.lnk$/i, launcher, icon);
 		await repairShortcutsIn(app.getPath("desktop"), /astravia.*\.lnk$/i, launcher, icon);
 	};

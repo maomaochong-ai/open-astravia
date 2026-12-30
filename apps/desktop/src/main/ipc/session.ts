@@ -46,8 +46,10 @@ import type { DesktopMcpElicitationResponse, DesktopMcpElicitationValue } from "
 import { PLUGIN_CONTRIBUTION_CHANNELS } from "../../shared/plugin-ipc.js";
 import { SESSION_SEARCH_CHANNELS } from "../../shared/session-search.js";
 import { DEFAULT_AGENT_MODE, isAgentMode, MODE_PROMPTS } from "../agent-modes/index.js";
+import { hasSessionBackgroundWork } from "../agent-runtime/session-background-work.js";
 import { stopSessionBackgroundWork } from "../agent-runtime/stop-session-work.js";
-import { swarmSessionService } from "../agent-swarm/swarm-session-service.js";
+import { desktopSwarmActivity } from "../agent-swarm/swarm-activity.js";
+import { swarmSessionService } from "../agent-swarm/swarm-session-service-instance.js";
 import { agentTeamSessionService } from "../agent-teams/team-session-service.js";
 import { stopMonitoringRuntimeSession } from "../app-monitor/app-monitor-service.js";
 import { withUserExecutionMode } from "../config/desktop-config-store.js";
@@ -67,6 +69,7 @@ import {
 } from "../conversations/externalize-images-for-ipc.js";
 import {
 	collectRunningInteractiveSessionIds,
+	IDLE_RESIDENT_SESSION_TTL_MS,
 	InteractiveSessionResidencyTracker,
 	reconcileIdleInteractiveSessions,
 } from "../conversations/idle-session-residency.js";
@@ -80,6 +83,8 @@ import { parsePromptRequest } from "../conversations/prompt-request-schema.js";
 import type { DesktopCodingAgentSessionConfig } from "../conversations/resolve-session-config.js";
 import { getDesktopSandboxAuthorizationBroker } from "../conversations/sandbox-authorization-broker.js";
 import { SandboxGrantPendingRegistry } from "../conversations/sandbox-grant-pending.js";
+import { forgetInteractiveSessionOwned, markInteractiveSessionOwned } from "../conversations/session-activity.js";
+import { collectBusySessionPaths } from "../conversations/session-busy-paths.js";
 import { isConversationSubCwd, readSessionCwdFromHeader } from "../conversations/session-paths.js";
 import { listRuntimeSessionProjects, listSessionHistory } from "../conversations/session-query-service.js";
 import { slimSessionEventForIpc } from "../conversations/slim-session-event-for-ipc.js";
@@ -104,7 +109,7 @@ import {
 	filterSystemPromptInvocationForPlugin,
 	tryNormalizeDynamicSystemPromptOperations,
 } from "../plugins/system-prompt-operations.js";
-import { getSharedRuntime } from "../runtime.js";
+import { getSharedRuntime, peekSharedRuntime } from "../runtime.js";
 import { assertSandboxAvailableForMode } from "../sandbox/capability.js";
 import { notifyAutomationSessionsDeleted } from "../scheduler/session-deletion.js";
 import { settleWithin } from "../utils/deadline.js";
@@ -272,9 +277,12 @@ const CHANNELS = {
 	BACKGROUND_TASKS_READ_OUTPUT: "astravia:session:background-tasks-read-output",
 	SUBAGENT_INTERRUPT: "astravia:session:subagent-interrupt",
 	LIST_RUNNING: "astravia:session:list-running",
+	/** 有工蜂在干活的蜂巢对应的蜂后会话路径；蜂后可以空闲，所以不在 LIST_RUNNING 里。 */
+	LIST_SWARM_WORKING: "astravia:session:list-swarm-working",
 	/** 有会话在跑的项目 cwd 列表；会话路径无法反推项目，见处理器上的说明。 */
 	LIST_RUNNING_CWDS: "astravia:session:list-running-cwds",
 	RUNNING_CHANGED: "astravia:session:running-changed",
+	SWARM_WORKING_CHANGED: "astravia:session:swarm-working-changed",
 	// 某 session 是否有待回答的 ask_user_question；广播给所有窗口（侧栏 + 快捷面板）。
 	PENDING_QUESTION_CHANGED: "astravia:session:pending-question-changed",
 	CLEAR_DEFAULT_CONVERSATION: "astravia:session:clear-default-conversation",
@@ -452,7 +460,11 @@ function assertMcpAppSender(sender: WebContents, expected: WebContents): void {
 	if (sender !== expected || sender.isDestroyed()) throw new Error("Untrusted MCP App IPC sender");
 }
 
-export function registerSessionIpc(webContents: WebContents): { warmRuntime: () => void; teardown: () => void } {
+export function registerSessionIpc(webContents: WebContents): {
+	warmRuntime: () => void;
+	reclaimIdleSessions: () => Promise<void>;
+	teardown: () => void;
+} {
 	const resolveDefaultExecutionMode = async (): Promise<SessionExecutionMode> => {
 		const config = await readDesktopConfig();
 		return config.defaultExecutionMode;
@@ -471,11 +483,23 @@ export function registerSessionIpc(webContents: WebContents): { warmRuntime: () 
 
 	let pluginToolBusy = false;
 	const runningSessionPaths = new Set<string>();
+	let swarmWorkingSessionPaths = new Set<string>();
 	const syncBackgroundThrottling = (): void => {
 		if (webContents.isDestroyed()) return;
 		// 会话进行中即使窗口退到后台也保持渲染：侧栏转圈不能冻住，回合结束时状态也要及时落地。
-		webContents.setBackgroundThrottling(!(pluginToolBusy || runningSessionPaths.size > 0));
+		webContents.setBackgroundThrottling(
+			!(pluginToolBusy || runningSessionPaths.size > 0 || swarmWorkingSessionPaths.size > 0),
+		);
 	};
+
+	const resolveSwarmWorkingPaths = (runtime: RuntimeHost | null | undefined): string[] => {
+		if (!runtime) return [];
+		return desktopSwarmActivity.workingCoordinatorSessionIds().flatMap((sessionId) => {
+			const path = runtime.getSessionPath(sessionId);
+			return path ? [path] : [];
+		});
+	};
+	const swarmWorkingPaths = (): string[] => resolveSwarmWorkingPaths(runtimeInstance ?? peekSharedRuntime());
 
 	const broadcastRunningChanged = (payload: {
 		sessionPath: string;
@@ -505,12 +529,13 @@ export function registerSessionIpc(webContents: WebContents): { warmRuntime: () 
 			runtimeInstance = getSharedRuntime();
 			if (!disposed) {
 				for (const path of runtimeInstance.getRunningSessionPaths()) runningSessionPaths.add(path);
+				swarmWorkingSessionPaths = new Set(resolveSwarmWorkingPaths(runtimeInstance));
 				syncBackgroundThrottling();
 				unsubscribeRunning = runtimeInstance.onRunningChanged((sessionPath, running, sessionId, reason) => {
 					const cwd = sessionId ? sessionCwdMap.get(sessionId) : undefined;
 					broadcastRunningChanged({ sessionPath, running, sessionId, reason, ...(cwd ? { cwd } : {}) });
 					if (!sessionId || !interactiveResidency.has(sessionId)) return;
-					interactiveResidency.touch(sessionId);
+					touchInteractiveSession(sessionId);
 					if (!running) scheduleIdleInteractiveSessionReconcile();
 				});
 			}
@@ -584,6 +609,19 @@ export function registerSessionIpc(webContents: WebContents): { warmRuntime: () 
 		broadcastToAllWindows(CHANNELS.SESSIONS_CHANGED, event);
 	});
 	const subscriptionMap = new Map<string, () => void>();
+	const subscriptionSessionMap = new Map<string, string>();
+	// ----- read-only viewer (no lock) -----------------------------------
+	// Tracks live fs watchers per subscription id so the renderer can
+	// open/close many concurrent viewers (e.g. preview hover) without
+	// leaking watchers.
+	interface ViewerSub {
+		watcher: FSWatcher;
+		path: string;
+		/** 取消挂起的合并定时器；不调用的话订阅释放后还会再读一次文件。 */
+		dispose: () => void;
+	}
+	const viewerSubs = new Map<string, ViewerSub>();
+	let viewerSeq = 0;
 	const questionMap = new Map<string, (result: CodingAgentQuestionResult) => void>();
 	const mcpElicitationMap = new Map<string, (result: DesktopMcpElicitationResponse) => void>();
 	const sandboxGrants = new SandboxGrantPendingRegistry();
@@ -605,6 +643,19 @@ export function registerSessionIpc(webContents: WebContents): { warmRuntime: () 
 	/** Track turn start time per session for duration calculation */
 	const turnStartMap = new Map<string, number>();
 	const interactiveResidency = new InteractiveSessionResidencyTracker();
+	let idleTtlTimer: ReturnType<typeof setTimeout> | undefined;
+	const clearIdleTtlTimer = (): void => {
+		if (idleTtlTimer !== undefined) {
+			clearTimeout(idleTtlTimer);
+			idleTtlTimer = undefined;
+		}
+	};
+	const subscribedSessionIds = (): Set<string> => new Set(subscriptionSessionMap.values());
+	const touchInteractiveSession = (sessionId: string): void => {
+		interactiveResidency.touch(sessionId);
+		markInteractiveSessionOwned(sessionId);
+		scheduleIdleTtlSweep();
+	};
 	/**
 	 * 交互式 session 的常驻通知订阅（独立于渲染端视图订阅，不随
 	 * 切换 session 销毁）。只有经本 IPC CHANNELS.CREATE 创建的 session 才会挂，
@@ -643,6 +694,7 @@ export function registerSessionIpc(webContents: WebContents): { warmRuntime: () 
 
 	const forgetInteractiveSession = (sessionId: string): void => {
 		interactiveResidency.forget(sessionId);
+		forgetInteractiveSessionOwned(sessionId);
 		sessionCwdMap.delete(sessionId);
 		debugSeqMap.delete(sessionId);
 		turnStartMap.delete(sessionId);
@@ -656,25 +708,60 @@ export function registerSessionIpc(webContents: WebContents): { warmRuntime: () 
 		forgetInteractiveSession(sessionId);
 	};
 
-	const scheduleIdleInteractiveSessionReconcile = (): void => {
-		const runningIds = collectRunningInteractiveSessionIds(
+	const busySessionPaths = (runtime: RuntimeHost): string[] =>
+		collectBusySessionPaths(runtime, {
+			swarmWorkingCoordinatorSessionIds: desktopSwarmActivity.workingCoordinatorSessionIds(),
+			extraSessionPaths: agentTeamSessionService.getRunningCoordinationSessionPaths(),
+		});
+	const collectTrackedRunningIds = (runtime: RuntimeHost): Set<string> =>
+		collectRunningInteractiveSessionIds(
 			interactiveResidency.trackedIds(),
-			(sessionId) => getRuntime().getSessionPath(sessionId),
-			getRuntime().getRunningSessionPaths(),
+			(sessionId) => runtime.getSessionPath(sessionId),
+			busySessionPaths(runtime),
 		);
-		// 蜂巢工蜂在独立子会话里工作，蜂后自身空闲时 RuntimeHost 不会把它算作 running；
-		// 不清掉的话蜂后会被当成空闲会话回收，正在工作的工蜂也随之失去协调者。
-		for (const coordinatorSessionId of swarmSessionService.workingCoordinatorSessionIds()) {
-			runningIds.add(coordinatorSessionId);
-		}
-		void reconcileIdleInteractiveSessions({
+
+	const scheduleIdleTtlSweep = (): void => {
+		clearIdleTtlTimer();
+		if (disposed || !runtimeInstance) return;
+		const runningIds = collectTrackedRunningIds(runtimeInstance);
+		const delayMs = interactiveResidency.nextExpiryDelayMs(runningIds, IDLE_RESIDENT_SESSION_TTL_MS, {
+			protectedIds: subscribedSessionIds(),
+		});
+		if (delayMs === undefined) return;
+		idleTtlTimer = setTimeout(() => {
+			idleTtlTimer = undefined;
+			void reconcileInteractiveSessions();
+		}, delayMs);
+		idleTtlTimer.unref?.();
+	};
+
+	const reconcileInteractiveSessions = async (idleLimit?: number): Promise<void> => {
+		if (disposed) return;
+		const runtime = runtimeInstance;
+		if (!runtime) return;
+		const runningIds = collectTrackedRunningIds(runtime);
+		await reconcileIdleInteractiveSessions({
 			tracker: interactiveResidency,
 			runningIds,
+			idleLimit,
+			maxIdleMs: idleLimit === 0 ? undefined : IDLE_RESIDENT_SESSION_TTL_MS,
+			protectedIds: idleLimit === 0 ? undefined : subscribedSessionIds(),
 			dispose: disposeInteractiveSession,
+			isBusy: async (sessionId) => {
+				if (await hasSessionBackgroundWork(runtime, sessionId)) return true;
+				// 前面的会话逐个释放需要时间，这期间本会话可能又开始了一轮。
+				const sessionPath = runtime.getSessionPath(sessionId);
+				return sessionPath !== undefined && busySessionPaths(runtime).includes(sessionPath);
+			},
 			onDisposeError: (sessionId, error) => {
 				sessionLog.warn("idle interactive session dispose failed", sessionId, error);
 			},
 		});
+		scheduleIdleTtlSweep();
+	};
+
+	const scheduleIdleInteractiveSessionReconcile = (): void => {
+		void reconcileInteractiveSessions();
 	};
 
 	const CANCELLED_QUESTION: CodingAgentQuestionResult = { cancelled: true, answers: [] };
@@ -1152,7 +1239,7 @@ export function registerSessionIpc(webContents: WebContents): { warmRuntime: () 
 			const traceContext = parseSessionTraceContext(rawTraceContext);
 			const result = await getConversationService().createSession(config, kind, "interactive", traceContext);
 			const effectiveCwd = result.cwd;
-			interactiveResidency.touch(result.sessionId);
+			touchInteractiveSession(result.sessionId);
 			if (effectiveCwd) {
 				sessionCwdMap.set(result.sessionId, effectiveCwd);
 			}
@@ -1194,7 +1281,7 @@ export function registerSessionIpc(webContents: WebContents): { warmRuntime: () 
 
 	ipcMain.handle(CHANNELS.PROMPT, async (_event, sessionId: unknown, request: unknown, rawTraceContext: unknown) => {
 		assertNonEmptyString(sessionId, "sessionId");
-		interactiveResidency.touch(sessionId);
+		touchInteractiveSession(sessionId);
 		const traceContext = parseSessionTraceContext(rawTraceContext);
 		const req = parsePromptRequest(request);
 		sessionLog.info(
@@ -1504,12 +1591,9 @@ export function registerSessionIpc(webContents: WebContents): { warmRuntime: () 
 		...new Set([
 			...getRuntime().getRunningSessionPaths(),
 			...agentTeamSessionService.getRunningCoordinationSessionPaths(),
-			...swarmSessionService.workingCoordinatorSessionIds().flatMap((sessionId) => {
-				const path = getRuntime().getSessionPath(sessionId);
-				return path ? [path] : [];
-			}),
 		]),
 	]);
+	ipcMain.handle(CHANNELS.LIST_SWARM_WORKING, () => swarmWorkingPaths());
 
 	/**
 	 * 当前有会话在跑的项目 cwd（去重）。
@@ -1522,7 +1606,7 @@ export function registerSessionIpc(webContents: WebContents): { warmRuntime: () 
 	 */
 	ipcMain.handle(CHANNELS.LIST_RUNNING_CWDS, async () => {
 		tagLoopPhase("ipc:list-running-cwds");
-		const paths = getRuntime().getRunningSessionPaths();
+		const paths = busySessionPaths(getRuntime());
 		const cwds = await Promise.all(paths.map((path) => readSessionCwdFromHeader(path).catch(() => undefined)));
 		return [...new Set(cwds.filter((cwd): cwd is string => typeof cwd === "string" && cwd.length > 0))];
 	});
@@ -1539,13 +1623,7 @@ export function registerSessionIpc(webContents: WebContents): { warmRuntime: () 
 			scope === "claw" ? DEFAULT_IM_CONVERSATION_SESSION_DIR : DEFAULT_CONVERSATION_SESSION_DIR,
 		);
 
-		const running = [
-			...getRuntime().getRunningSessionPaths(),
-			...swarmSessionService.workingCoordinatorSessionIds().flatMap((sessionId) => {
-				const path = getRuntime().getSessionPath(sessionId);
-				return path ? [path] : [];
-			}),
-		];
+		const running = busySessionPaths(getRuntime());
 		const sessionDirWithSep = `${targetSessionDir}/`;
 		const blocking = running.filter((p) => resolve(p).startsWith(sessionDirWithSep));
 		if (blocking.length > 0) {
@@ -1617,6 +1695,16 @@ export function registerSessionIpc(webContents: WebContents): { warmRuntime: () 
 	const unsubscribeTeamRunning = agentTeamSessionService.onRunningChanged((sessionPath, running, sessionId) =>
 		broadcastRunningChanged({ sessionPath, running, sessionId }),
 	);
+	swarmWorkingSessionPaths = new Set(swarmWorkingPaths());
+	syncBackgroundThrottling();
+	const unsubscribeSwarmActivity = desktopSwarmActivity.onChanged(() => {
+		if (disposed) return;
+		const paths = swarmWorkingPaths();
+		swarmWorkingSessionPaths = new Set(paths);
+		syncBackgroundThrottling();
+		broadcastToAllWindows(CHANNELS.SWARM_WORKING_CHANGED, paths);
+		scheduleIdleInteractiveSessionReconcile();
+	});
 
 	ipcMain.handle(CHANNELS.QUESTION_LIST_PENDING, () => questionBroker.listPendingQuestions());
 	// 「正在等用户处理」的会话路径快照：与上面那份请求列表互补，这里只给路径且含计划复核 /
@@ -1936,6 +2024,8 @@ export function registerSessionIpc(webContents: WebContents): { warmRuntime: () 
 			unsubscribe();
 			forwarder.dispose();
 		});
+		subscriptionSessionMap.set(subscriptionId, sessionId);
+		scheduleIdleTtlSweep();
 		await replaySessionRegistries(sessionId, subscriptionId);
 		return { subscriptionId };
 	});
@@ -1952,6 +2042,8 @@ export function registerSessionIpc(webContents: WebContents): { warmRuntime: () 
 			attachment.unsubscribe();
 			forwarder.dispose();
 		});
+		subscriptionSessionMap.set(subscriptionId, sessionId);
+		scheduleIdleTtlSweep();
 		// 渲染端刚用预览读过同一份历史时，不再把整份历史回传一次：只有游标对得上
 		// 且没有正在跑的 Turn 才允许省略（运行中的 Turn 消息来自事件回放）。
 		const cursor = parseHistoryCursor(historyCursor);
@@ -1972,6 +2064,8 @@ export function registerSessionIpc(webContents: WebContents): { warmRuntime: () 
 		if (unsubscribe) {
 			unsubscribe();
 			subscriptionMap.delete(subscriptionId);
+			subscriptionSessionMap.delete(subscriptionId);
+			scheduleIdleTtlSweep();
 		}
 	});
 
@@ -1992,6 +2086,16 @@ export function registerSessionIpc(webContents: WebContents): { warmRuntime: () 
 			unsubscribe();
 		}
 		subscriptionMap.clear();
+		subscriptionSessionMap.clear();
+		for (const sub of viewerSubs.values()) {
+			sub.dispose();
+			try {
+				sub.watcher.close();
+			} catch {
+				// already closed
+			}
+		}
+		viewerSubs.clear();
 		for (const resolve of questionMap.values()) {
 			resolve(CANCELLED_QUESTION);
 		}
@@ -2018,19 +2122,6 @@ export function registerSessionIpc(webContents: WebContents): { warmRuntime: () 
 		pluginSystemPromptMap.clear();
 	};
 	webContents.on("render-process-gone", onRenderGone);
-
-	// ----- read-only viewer (no lock) -----------------------------------
-	// Tracks live fs watchers per subscription id so the renderer can
-	// open/close many concurrent viewers (e.g. preview hover) without
-	// leaking watchers.
-	interface ViewerSub {
-		watcher: FSWatcher;
-		path: string;
-		/** 取消挂起的合并定时器；不调用的话订阅释放后还会再读一次文件。 */
-		dispose: () => void;
-	}
-	const viewerSubs = new Map<string, ViewerSub>();
-	let viewerSeq = 0;
 
 	ipcMain.handle(CHANNELS.VIEWER_OPEN, async (_event, path: unknown) => {
 		assertNonEmptyString(path, "path");
@@ -2164,8 +2255,12 @@ export function registerSessionIpc(webContents: WebContents): { warmRuntime: () 
 			if (disposed || webContents.isDestroyed()) return;
 			getRuntime();
 		},
+		reclaimIdleSessions: async () => {
+			await reconcileInteractiveSessions(0);
+		},
 		teardown: () => {
 			disposed = true;
+			clearIdleTtlTimer();
 			unsubscribeConversationListChanged();
 			webContents.removeListener("did-start-navigation", onDidStartNavigation);
 			webContents.removeListener("render-process-gone", onRenderGone);
@@ -2174,6 +2269,7 @@ export function registerSessionIpc(webContents: WebContents): { warmRuntime: () 
 			ipcMain.removeHandler(CHANNELS.VIEWER_OPEN_TAIL);
 			pluginToolRendererHost.dispose();
 			for (const sub of viewerSubs.values()) {
+				sub.dispose();
 				try {
 					sub.watcher.close();
 				} catch {
@@ -2183,6 +2279,7 @@ export function registerSessionIpc(webContents: WebContents): { warmRuntime: () 
 			viewerSubs.clear();
 			unsubscribeRunning?.();
 			unsubscribeTeamRunning();
+			unsubscribeSwarmActivity();
 			for (const unsubscribe of notificationSubs.values()) {
 				unsubscribe();
 			}
@@ -2192,6 +2289,7 @@ export function registerSessionIpc(webContents: WebContents): { warmRuntime: () 
 				unsubscribe();
 			}
 			subscriptionMap.clear();
+			subscriptionSessionMap.clear();
 			for (const resolve of questionMap.values()) {
 				resolve(CANCELLED_QUESTION);
 			}

@@ -443,7 +443,8 @@
 	"pluginNotify": {
 		"copyStack": "复制堆栈",
 		"stackCopied": "错误堆栈已复制到剪贴板",
-		"stackCopyFailed": "复制失败，请手动从控制台复制"
+		"stackCopyFailed": "复制失败，请手动从控制台复制",
+		"view": "查看"
 	},
 	"extensions": {
 		"title": "更多选项",
@@ -1598,6 +1599,7 @@
 	"tabAppshot": "应用快照",
 	"tabFarsight": "千里眼",
 	"farsight": {
+		"description": "语音与屏幕操控伴侣：本地语音识别、看屏决策与跨应用操控。",
 		"permission": {
 			"granted": "已开启",
 			"required": "需开启",
@@ -1608,7 +1610,8 @@
 			"accessibility": "辅助功能",
 			"accessibilityHint": "跨应用点击与打字",
 			"screen": "屏幕录制",
-			"screenHint": "跨应用看屏"
+			"screenHint": "跨应用看屏",
+			"notRequired": "当前平台无需额外授权"
 		},
 		"brain": {
 			"model": "默认看屏模型",
@@ -1626,6 +1629,9 @@
 			"sttLocal": "本地精修 SenseVoice",
 			"sttDuplex": "全双工 AmphionLive",
 			"screenControl": "操控屏幕",
+			"controlTarget": "操控目标",
+			"controlTargetOwn": "Astravia 自有窗口",
+			"controlTargetFrontmost": "最前应用（跨应用）",
 			"duplex": "全双工交互",
 			"tts": "语音反馈播报",
 			"capsule": "悬浮胶囊形态",
@@ -1636,6 +1642,18 @@
 		},
 		"models": {
 			"download": "下载",
+			"pause": "暂停",
+			"resume": "继续",
+			"retry": "重试",
+			"cancel": "取消",
+			"reveal": "显示位置",
+			"remove": "删除",
+			"mirror": "下载镜像",
+			"mirrorHint": "模型权重的下载源，自动会先测速再选择",
+			"mirrorAuto": "自动选择",
+			"mirrorCn": "国内镜像",
+			"mirrorDirect": "海外直连",
+			"managedOnly": "需受管服务安装",
 			"running": "运行中",
 			"role": {
 				"streaming": "中文实时流式识别（随包）",
@@ -1724,7 +1742,7 @@
 	"ornamentMaomaoTitle": "MaoMao",
 	"ornamentMaomaoHint": "Astravia 的宠物 MaoMao，趴在输入框顶边上；右键可在经典与冬季造型间切换。",
 	"ornamentMaomaoWinterTitle": "冬季 MaoMao",
-	"ornamentMaomaoWinterHint": "戴圣诞帽的白色毛毛虫，趴在输入框顶边上；输入框顶边积雪、两角结霜。右键装饰件可快速切换。",
+	"ornamentMaomaoWinterHint": "趴在积雪上的白色毛毛虫，输入框顶边积雪、两角结霜。右键装饰件可快速切换。",
 	"ornamentMarioTitle": "马里奥",
 	"ornamentMarioHint": "一排像素砖块，顶一下中间的问号砖块会蹦出蘑菇。",
 	"section_appearance-texture": "纹理",
@@ -2363,6 +2381,8 @@
 	"shortcutOpenSettingsDesc": "打开设置页面",
 	"shortcutOpenCommandMenuLabel": "打开命令面板",
 	"shortcutOpenCommandMenuDesc": "居中弹出，搜索项目、会话、能力、设置与插件视图",
+	"shortcutToggleFarsightCapsuleLabel": "显示/隐藏千里眼胶囊",
+	"shortcutToggleFarsightCapsuleDesc": "切换千里眼悬浮胶囊的显示状态",
 	"shortcutOpenModelSelectorLabel": "打开模型选择器",
 	"shortcutOpenModelSelectorDesc": "在输入框上方弹出模型与思考强度面板",
 	"shortcutSaveFileLabel": "保存文件",
