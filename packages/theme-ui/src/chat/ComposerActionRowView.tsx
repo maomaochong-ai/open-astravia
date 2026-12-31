@@ -65,7 +65,7 @@ const BUTTON_CLASS =
 	"relative flex size-7 shrink-0 items-center justify-center rounded-lg text-foreground outline-none transition-[transform,background-color] duration-150 ease-out hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring data-[state=open]:bg-accent/60 disabled:pointer-events-none disabled:opacity-30";
 /** hover / press 缩放走 CSS：这一行常驻输入栏，和 InputBarToolbarButton 一样不用 motion。 */
 const INTERACTION_CLASS = "will-change-transform hover:scale-[1.06] active:scale-[0.92]";
-const SPINNER = <span className="icon-[solar--refresh-linear] size-3.5 animate-spin" />;
+const SPINNER = <span className="astravia-live-spin size-3.5" />;
 
 const DIALOG_WIDTH = {
 	sm: "w-max max-w-[min(92vw,16rem)]",

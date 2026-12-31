@@ -1,4 +1,5 @@
 import { AppBootLoadingView } from "@astravia-org/theme-ui/app-boot";
+import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { waitForAppReady } from "./shared/lib/app-ready";
 import { preloadStartupPage } from "./root-layout/preload-startup-page";
@@ -75,7 +76,9 @@ const appReadyWithFallback = waitForAppReady(window.astravia.appLifecycle.whenRe
 	onError: (error) => console.warn("[startup] app lifecycle ready failed; mounting renderer anyway", error),
 });
 
-root.render(<AppBootLoadingView />);
+// 同步提交启动骨架后再等两帧：createRoot 默认并发渲染，rAF 可能在提交前就触发，
+// 主进程提前揭开隐藏窗口时就会先闪出一帧空白黑屏。
+flushSync(() => root.render(<AppBootLoadingView />));
 
 /**
  * 窗口被最小化或被完全遮挡时，渲染进程的 requestAnimationFrame 会被节流到不再触发。

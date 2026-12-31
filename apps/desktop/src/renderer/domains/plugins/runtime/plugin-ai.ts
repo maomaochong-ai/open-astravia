@@ -17,8 +17,15 @@ async function resolveDefaultModelKey(): Promise<string | null> {
 	const config = store.get(localModelsConfigAtom);
 	if (!config) return null;
 	const selected = store.get(selectedModelAtom);
-	return resolveNewChatModel(config, store.get(activeSessionAtom) ? selected : null, readRecentChatModel(selected))
-		.key;
+	const hasActiveSession = store.get(activeSessionAtom) !== null;
+	return resolveNewChatModel(
+		config,
+		hasActiveSession ? selected : null,
+		readRecentChatModel(selected),
+		// 新会话页的模型选择器只存在 selectedModelAtom：插件（如优化提示词）要跟随用户
+		// 在对话框里选好的模型，而不是绕过它去用已失效的全局默认模型。
+		hasActiveSession ? null : selected,
+	).key;
 }
 
 /** 插件明确指定的模型原样交给主进程：失效时应当报错，不能悄悄换一个，费用和数据去向都会变。 */

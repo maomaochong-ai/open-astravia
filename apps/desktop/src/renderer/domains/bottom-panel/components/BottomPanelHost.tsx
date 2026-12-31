@@ -2,6 +2,8 @@ import { useSidebarState } from "@shared/app-shell/sidebar-state";
 import { ResizeHandle } from "@shared/components/ResizeHandle";
 import { cn } from "@shared/lib/utils";
 import { activityPanelOpenAtom, collectBottomPanelLeaves } from "@shared/store/atoms";
+import { chatDockModeAtom } from "@shared/store/chat-dock-atoms";
+import { standaloneModeAtom } from "@shared/store/standalone-activity-atoms";
 import { BottomPanelEmptyPicker, BottomPanelEmptyState, BottomPanelFrame } from "@astravia-org/theme-ui/bottom-panel";
 import { useAtomValue } from "jotai";
 import { type JSX, useCallback, useRef } from "react";
@@ -22,7 +24,11 @@ import { BottomPanelSplitView } from "./BottomPanelSplitView";
 export function BottomPanelHost({ scope }: { readonly scope: WorkSurfaceScope | null }): JSX.Element | null {
 	const { t } = useTranslation("chat");
 	const model = useBottomPanelModel(scope ?? { key: "bottom-panel:unbound", cwd: null }, Boolean(scope));
-	const activityPanelOpen = useAtomValue(activityPanelOpenAtom);
+	// 独立模式没有右侧面板，按收起的样子铺满。
+	const standaloneMode = useAtomValue(standaloneModeAtom);
+	// 会话列浮在别的标签上时只露出输入框，面板先藏起。
+	const docked = useAtomValue(chatDockModeAtom) !== null;
+	const activityPanelOpen = useAtomValue(activityPanelOpenAtom) && !standaloneMode;
 	// 左缘是否已经被侧边栏占住，决定那 8px 是要补还是要抵消。读 useSidebarState 而不是
 	// sidebarCollapsedAtom：窄屏时侧边栏改走悬浮层、同样不占左栏，两个来源合成才是真相。
 	const sidebarVisible = useSidebarState().visible;
@@ -49,7 +55,7 @@ export function BottomPanelHost({ scope }: { readonly scope: WorkSurfaceScope | 
 	return (
 		<div
 			ref={containerRef}
-			hidden={collapsed}
+			hidden={collapsed || docked}
 			className={cn(
 				"relative shrink-0",
 				// 消息列到窗口的距离三边都不一样：下面是 AppFrame 的 p-2（8px）；右边是

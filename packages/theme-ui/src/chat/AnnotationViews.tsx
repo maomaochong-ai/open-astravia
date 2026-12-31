@@ -87,7 +87,7 @@ export function AnnotationComposer({
 			</form>
 			{status ? (
 				<p className="flex items-center gap-2 px-4 text-[12px] text-muted-foreground">
-					<span className="h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-primary" aria-hidden />
+					<span className="astravia-live-dot h-1.5 w-1.5 shrink-0 rounded-full bg-primary" aria-hidden />
 					<span role="status">{status}</span>
 				</p>
 			) : null}

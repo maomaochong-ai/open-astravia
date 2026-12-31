@@ -10,6 +10,8 @@ import {
 	FARSIGHT_MODELS,
 	type FarsightMirrorMode,
 	formatDownloadSpeed,
+	formatModelSizeMb,
+	isModelPlatformSupported,
 	modelDownloadDir,
 	readFarsightMirrorMode,
 	reconcileFarsightDownloads,
@@ -62,7 +64,7 @@ function readPrefs(): FarsightPrefs {
 	const stt = get(PREF_KEYS.sttEngine);
 	const target = get(PREF_KEYS.controlTarget);
 	return {
-		visionModel: get(PREF_KEYS.visionModel) || "builtin-local:qwen2.5-vl-7b",
+		visionModel: get(PREF_KEYS.visionModel) || "host-agent",
 		mode: mode === "guide" || mode === "dry-run" ? mode : "drive",
 		sttEngine: stt === "local" || stt === "duplex" ? stt : "stream",
 		ttsOn: bool(PREF_KEYS.ttsOn, true),
@@ -106,6 +108,21 @@ interface PermissionState {
 }
 
 const MODELS = FARSIGHT_MODELS;
+
+interface FarsightServiceRuntimeHandle {
+	eouService?: { ensure(): Promise<void>; stop?(): Promise<void> };
+	qwenService?: { ensure(modelDir: string): Promise<void>; stop?(): Promise<void> };
+}
+
+function readFarsightServiceRuntime(): FarsightServiceRuntimeHandle | undefined {
+	try {
+		return (globalThis as unknown as Record<string, FarsightServiceRuntimeHandle | undefined>)[
+			"__astraviaFarsightRuntime_v1"
+		];
+	} catch {
+		return undefined;
+	}
+}
 
 const MODEL_STATE_KEY = "astravia.farsight.model-downloads";
 const MODEL_ITEM_KEY = "astravia.farsight.model-download-items";
@@ -176,9 +193,14 @@ export function FarsightSettings(): JSX.Element {
 	const [speeds, setSpeeds] = useState<Record<string, number>>({});
 	const speedSamplesRef = useRef<Record<string, DownloadSpeedSample>>({});
 	const [health, setHealth] = useState<Record<string, boolean>>({});
+	const [serviceBusy, setServiceBusy] = useState<string | null>(null);
 	const [ollamaModels, setOllamaModels] = useState<string[]>([]);
+	const [downloadsLoaded, setDownloadsLoaded] = useState(false);
+	const [ollamaProbed, setOllamaProbed] = useState(false);
+	const [serviceError, setServiceError] = useState<{ modelId: string; message: string } | null>(null);
 	const [mirrorMode, setMirrorMode] = useState<FarsightMirrorMode>(readFarsightMirrorMode);
 	const [busyModel, setBusyModel] = useState<string | null>(null);
+	const reconcileInFlightRef = useRef(false);
 
 	const refreshPermissions = useCallback(async () => {
 		try {
@@ -243,7 +265,7 @@ export function FarsightSettings(): JSX.Element {
 
 	useEffect(() => {
 		let cancelled = false;
-		void (async () => {
+		const probe = async (): Promise<void> => {
 			try {
 				const controller = new AbortController();
 				const timer = window.setTimeout(() => controller.abort(), 1200);
@@ -266,10 +288,18 @@ export function FarsightSettings(): JSX.Element {
 				}
 			} catch {
 				// Ollama 未运行时不展示额外选项。
+			} finally {
+				if (!cancelled) setOllamaProbed(true);
 			}
-		})();
+		};
+		void probe();
+		const timer = window.setInterval(() => void probe(), 15_000);
+		const onFocus = (): void => void probe();
+		window.addEventListener("focus", onFocus);
 		return () => {
 			cancelled = true;
+			window.clearInterval(timer);
+			window.removeEventListener("focus", onFocus);
 		};
 	}, []);
 
@@ -332,6 +362,8 @@ export function FarsightSettings(): JSX.Element {
 	};
 
 	const reconcileFromHost = useCallback(async () => {
+		if (reconcileInFlightRef.current) return;
+		reconcileInFlightRef.current = true;
 		try {
 			const items = await window.astravia.downloads.list();
 			const reconciled = reconcileFarsightDownloads(MODELS, readModelStates(), readDownloadIds(), items);
@@ -346,6 +378,7 @@ export function FarsightSettings(): JSX.Element {
 				return reconciled.ids;
 			});
 			setProgress((prev) => (sameRecord(prev, reconciled.progress) ? prev : reconciled.progress));
+			setDownloadsLoaded(true);
 			const now = Date.now();
 			const nextSpeeds: Record<string, number> = {};
 			for (const [modelId, modelProgress] of Object.entries(reconciled.progress)) {
@@ -356,6 +389,8 @@ export function FarsightSettings(): JSX.Element {
 			setSpeeds((prev) => (sameRecord(prev, nextSpeeds) ? prev : nextSpeeds));
 		} catch {
 			// 下载管理器暂时不可用时忽略，下一拍再试。
+		} finally {
+			reconcileInFlightRef.current = false;
 		}
 	}, []);
 
@@ -445,8 +480,104 @@ export function FarsightSettings(): JSX.Element {
 		});
 	};
 
-	const permLabel = (status: PermissionState["accessibility"]): string =>
-		status === "granted" ? t("farsight.permission.granted") : t("farsight.permission.required");
+	const startService = async (modelId: string): Promise<void> => {
+		const runtime = readFarsightServiceRuntime();
+		if (!runtime) return;
+		setServiceBusy(modelId);
+		setServiceError(null);
+		try {
+			if (modelId === "qwen2.5-vl-7b") {
+				const baseDir = await window.astravia.downloads.getDefaultDir();
+				await runtime.qwenService?.ensure(modelDownloadDir(baseDir, modelId));
+			} else {
+				await runtime.eouService?.ensure();
+			}
+			await reconcileFromHost();
+		} catch (error) {
+			setServiceError({ modelId, message: error instanceof Error ? error.message : String(error) });
+		} finally {
+			setServiceBusy(null);
+		}
+	};
+
+	const stopService = async (modelId: string): Promise<void> => {
+		const runtime = readFarsightServiceRuntime();
+		const service = modelId === "qwen2.5-vl-7b" ? runtime?.qwenService : runtime?.eouService;
+		if (!service?.stop) return;
+		setServiceBusy(modelId);
+		try {
+			await service.stop();
+			await reconcileFromHost();
+		} catch {
+			// 停止失败保留原健康状态。
+		} finally {
+			setServiceBusy(null);
+		}
+	};
+
+	const permLabel = (status: PermissionState["accessibility"], kind: "microphone" | "crossApp"): string =>
+		status === "granted"
+			? t("farsight.permission.granted")
+			: status === "unknown" && kind === "crossApp"
+				? t("farsight.permission.notRequired")
+				: t("farsight.permission.required");
+
+	const qwenModel = MODELS.find((model) => model.id === "qwen2.5-vl-7b");
+	const qwenRunning = health["qwen2.5-vl-7b"] === true;
+	const qwenDownloaded = modelStates["qwen2.5-vl-7b"] === "downloaded";
+	const qwenAvailable = qwenDownloaded || qwenRunning;
+	const visionOptions = [
+		{ value: "host-agent", label: t("farsight.brain.host"), group: t("farsight.brain.groupHost") },
+		...(qwenAvailable
+			? [
+					{
+						value: "builtin-local:qwen2.5-vl-7b",
+						label: qwenRunning
+							? `${t("farsight.brain.builtin")} · ${t("farsight.models.running")}`
+							: t("farsight.brain.builtin"),
+						group: t("farsight.brain.groupLocal"),
+					},
+				]
+			: []),
+		...ollamaModels.map((name) => ({
+			value: `local-ollama:${name}`,
+			label: name,
+			group: t("farsight.brain.groupOllama"),
+		})),
+	];
+	const visionOptionValues = visionOptions.map((option) => option.value).join("|");
+	const visionValue = visionOptions.some((option) => option.value === prefs.visionModel)
+		? prefs.visionModel
+		: "host-agent";
+	useEffect(() => {
+		if (!downloadsLoaded || !ollamaProbed) return;
+		if (visionOptions.some((option) => option.value === prefs.visionModel)) return;
+		writePrefs({ visionModel: "host-agent" });
+		setPrefs(readPrefs());
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [downloadsLoaded, ollamaProbed, prefs.visionModel, visionOptionValues]);
+
+	const localSttAvailable =
+		modelStates["sensevoice"] === "downloaded" ||
+		modelStates["whisper-base"] === "downloaded" ||
+		health["sensevoice"] === true ||
+		health["whisper-base"] === true;
+	const amphionAvailable = modelStates["amphion-live"] === "downloaded" || health["amphion-live"] === true;
+	const idleSuffix = ` · ${t("farsight.models.state.idle")}`;
+	const sttOptions = [
+		{ value: "stream", label: t("farsight.prefs.sttStream") },
+		{
+			value: "local",
+			label: `${t("farsight.prefs.sttLocal")}${localSttAvailable ? "" : idleSuffix}`,
+			...(localSttAvailable ? {} : { disabled: true }),
+		},
+		{
+			value: "duplex",
+			label: `${t("farsight.prefs.sttDuplex")}${amphionAvailable ? "" : idleSuffix}`,
+			...(amphionAvailable ? {} : { disabled: true }),
+		},
+	];
+
 	const permissionTone = (status: PermissionState["accessibility"]): string =>
 		status === "granted" ? "text-emerald-400" : "text-amber-400";
 	const speechLabel = (): string => {
@@ -472,6 +603,9 @@ export function FarsightSettings(): JSX.Element {
 		if (speechStatus.phase === "loading" || speechStatus.phase === "stopping") return "text-amber-400";
 		return "text-amber-400";
 	};
+	const isMacPlatform =
+		typeof navigator !== "undefined" &&
+		/mac/i.test(`${navigator.platform ?? ""} ${navigator.userAgent ?? ""}`);
 	const modelStateTone = (state: string): string => {
 		if (state === "downloaded") return "text-emerald-400";
 		if (state === "failed") return "text-destructive";
@@ -486,9 +620,9 @@ export function FarsightSettings(): JSX.Element {
 			>
 				<SettingRow title={t("farsight.permission.mic")} description={t("farsight.permission.micHint")}>
 					<div className="flex items-center gap-2">
-						<span className={`text-[12px] ${permissionTone(permissions.microphone)}`}>
-							{permLabel(permissions.microphone)}
-						</span>
+					<span className={`text-[12px] ${permissionTone(permissions.microphone)}`}>
+						{permLabel(permissions.microphone, "microphone")}
+					</span>
 						{permissions.microphone !== "granted" && (
 							<Button
 								type="button"
@@ -504,25 +638,70 @@ export function FarsightSettings(): JSX.Element {
 				<SettingRow
 					title={t("farsight.permission.speech")}
 					description={t("farsight.permission.speechHint")}
+					border={isMacPlatform}
 				>
 					<span className={`text-[12px] ${speechTone()}`}>{speechLabel()}</span>
 				</SettingRow>
-				<SettingRow
-					title={t("farsight.permission.crossApp")}
-					description={t("farsight.permission.crossAppHint")}
-					border={false}
-				>
-					<Button
-						type="button"
-						variant="field"
-						size="sm"
-						onClick={() =>
-							void navigate({ to: "/settings/$tab", params: { tab: "permissions" }, search: {} })
-						}
+				{isMacPlatform && (
+					<>
+					<SettingRow
+						title={t("farsight.permission.accessibility")}
+						description={t("farsight.permission.accessibilityHint")}
 					>
-						{t("farsight.permission.openPermissions")}
-					</Button>
-				</SettingRow>
+						<div className="flex items-center gap-2">
+							<span className={`text-[12px] ${permissionTone(permissions.accessibility)}`}>
+								{permLabel(permissions.accessibility, "crossApp")}
+							</span>
+							{permissions.accessibility !== "granted" && (
+								<Button
+									type="button"
+									variant="field"
+									size="sm"
+									onClick={() => void window.astravia.permissions.openPane("accessibility")}
+								>
+									{t("farsight.permission.open")}
+								</Button>
+							)}
+						</div>
+					</SettingRow>
+					<SettingRow
+						title={t("farsight.permission.screen")}
+						description={t("farsight.permission.screenHint")}
+					>
+						<div className="flex items-center gap-2">
+							<span className={`text-[12px] ${permissionTone(permissions.screenRecording)}`}>
+								{permLabel(permissions.screenRecording, "crossApp")}
+							</span>
+							{permissions.screenRecording !== "granted" && (
+								<Button
+									type="button"
+									variant="field"
+									size="sm"
+									onClick={() => void window.astravia.permissions.openPane("screen-recording")}
+								>
+									{t("farsight.permission.open")}
+								</Button>
+							)}
+						</div>
+					</SettingRow>
+					<SettingRow
+						title={t("farsight.permission.crossApp")}
+						description={t("farsight.permission.crossAppHint")}
+						border={false}
+					>
+						<Button
+							type="button"
+							variant="field"
+							size="sm"
+							onClick={() =>
+								void navigate({ to: "/settings/$tab", params: { tab: "permissions" }, search: {} })
+							}
+						>
+							{t("farsight.permission.openPermissions")}
+						</Button>
+					</SettingRow>
+					</>
+				)}
 			</SettingSection>
 
 			<SettingSection
@@ -535,23 +714,10 @@ export function FarsightSettings(): JSX.Element {
 					border={false}
 				>
 					<MotionSelect
-						value={prefs.visionModel}
+						value={visionValue}
 						onValueChange={(visionModel) => update({ visionModel })}
-						options={[
-							{ value: "builtin-local:qwen2.5-vl-7b", label: t("farsight.brain.builtin") },
-							{ value: "local-ollama", label: t("farsight.brain.ollama") },
-							...ollamaModels.map((name) => ({
-								value: `local-ollama:${name}`,
-								label: `${t("farsight.brain.ollama")} · ${name}`,
-							})),
-							...(prefs.visionModel &&
-							!["builtin-local:qwen2.5-vl-7b", "local-ollama", ...ollamaModels.map((name) => `local-ollama:${name}`)].includes(
-								prefs.visionModel,
-							)
-								? [{ value: prefs.visionModel, label: prefs.visionModel }]
-								: []),
-						]}
-						triggerClassName="min-w-[150px]"
+						options={visionOptions}
+						triggerClassName="w-[196px] max-w-full"
 						aria-label={t("farsight.brain.model")}
 					/>
 				</SettingRow>
@@ -580,11 +746,7 @@ export function FarsightSettings(): JSX.Element {
 						onValueChange={(next) =>
 							update({ sttEngine: next as SttEngine, duplex: next === "duplex" })
 						}
-						options={[
-							{ value: "stream", label: t("farsight.prefs.sttStream") },
-							{ value: "local", label: t("farsight.prefs.sttLocal") },
-							{ value: "duplex", label: t("farsight.prefs.sttDuplex") },
-						]}
+						options={sttOptions}
 						triggerClassName="min-w-[150px]"
 						aria-label={t("farsight.prefs.stt")}
 					/>
@@ -663,132 +825,185 @@ export function FarsightSettings(): JSX.Element {
 						aria-label={t("farsight.models.mirror")}
 					/>
 				</SettingRow>
-				{MODELS.map((model, index) => {
-					const state = modelStates[model.id] ?? (model.bundled ? "bundled" : "idle");
-					const downloadable = !model.bundled;
-					const modelProgress = progress[model.id];
-					const busy = busyModel === model.id;
-					return (
-						<SettingRow
-							key={model.id}
-							title={model.name}
-							description={`${tx(model.roleKey)} · ${tx(model.tierKey)}`}
-							border={index < MODELS.length - 1}
-						>
-							<div className="flex flex-wrap items-center justify-end gap-x-2 gap-y-1">
-								{health[model.id] && (
-									<span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] font-medium text-emerald-400">
-										{t("farsight.models.running")}
-									</span>
-								)}
-								<span className={`text-[12px] ${modelStateTone(state)}`}>
-									{tx(`farsight.models.state.${state}`)}
-								</span>
-								{(state === "downloading" || state === "paused") &&
-									modelProgress &&
-									modelProgress.total > 0 && (
-										<span className="text-[11px] text-muted-foreground">
-											{Math.round(modelProgress.received / 1048576)} /{" "}
-											{Math.round(modelProgress.total / 1048576)} MB
-											{speeds[model.id] ? ` · ${formatDownloadSpeed(speeds[model.id])}` : ""}
-										</span>
-									)}
-								{downloadable &&
-									state !== "downloaded" &&
-									state !== "downloading" &&
-									state !== "paused" &&
-									state !== "failed" && (
-										<Button
-											type="button"
-											variant="primary"
-											size="sm"
-											disabled={busy}
-											onClick={() => void downloadModel(model)}
-										>
-											{t("farsight.models.download")}
-										</Button>
-									)}
-								{downloadable && state === "downloading" && (
-									<>
-										<Button
-											type="button"
-											variant="field"
-											size="sm"
-											disabled={busy}
-											onClick={() => void pauseModel(model.id)}
-										>
-											{t("farsight.models.pause")}
-										</Button>
-										<Button
-											type="button"
-											variant="ghost"
-											size="sm"
-											disabled={busy}
-											onClick={() => void cancelModel(model.id)}
-										>
-											{t("farsight.models.cancel")}
-										</Button>
-									</>
-								)}
-								{downloadable && state === "paused" && (
-									<Button
-										type="button"
-										variant="primary"
-										size="sm"
-										disabled={busy}
-										onClick={() => void resumeModel(model.id)}
-									>
-										{t("farsight.models.resume")}
-									</Button>
-								)}
-								{downloadable && state === "failed" && (
-									<>
-										<Button
-											type="button"
-											variant="primary"
-											size="sm"
-											disabled={busy || downloadsFor(model.id).length === 0}
-											onClick={() => void resumeModel(model.id)}
-										>
-											{t("farsight.models.retry")}
-										</Button>
-										<Button
-											type="button"
-											variant="destructive"
-											size="sm"
-											disabled={busy}
-											onClick={() => void removeModel(model.id)}
-										>
-											{t("farsight.models.remove")}
-										</Button>
-									</>
-								)}
-								{downloadable && state === "downloaded" && (
-									<>
-										<Button
-											type="button"
-											variant="field"
-											size="sm"
-											disabled={busy}
-											onClick={() => revealModel(model.id)}
-										>
-											{t("farsight.models.reveal")}
-										</Button>
-										<Button
-											type="button"
-											variant="destructive"
-											size="sm"
-											disabled={busy}
-											onClick={() => void removeModel(model.id)}
-										>
-											{t("farsight.models.remove")}
-										</Button>
-									</>
-								)}
+				{[
+					{ key: "voice", ids: ["streaming-asr", "sensevoice", "amphion-live", "whisper-base"] },
+					{ key: "turn", ids: ["livekit-eou"] },
+					{ key: "vision", ids: ["qwen2.5-vl-7b", "dexter-0.8b"] },
+				].map((group) => (
+					<div key={group.key} className="mx-4 mb-3 flex flex-col overflow-hidden rounded-xl border border-border/50 bg-card/30">
+						<div className="px-4 pt-3 pb-2">
+							<div className="text-[12px] font-medium text-foreground">{tx(`farsight.models.group.${group.key}`)}</div>
+							<div className="mt-0.5 text-[11px] leading-relaxed text-muted-foreground">
+								{tx(`farsight.models.group.${group.key}Hint`)}
 							</div>
-						</SettingRow>
-					);
-				})}
+						</div>
+						{group.ids.map((modelId, index) => {
+							const model = MODELS.find((entry) => entry.id === modelId);
+							if (!model) return null;
+							const supported = isModelPlatformSupported(model);
+							const usesOllama = model.id === "qwen2.5-vl-7b" && !supported;
+							const state = modelStates[model.id] ?? (model.bundled ? "bundled" : "idle");
+							const downloadable = !model.bundled && !usesOllama;
+							const modelProgress = progress[model.id];
+							const busy = busyModel === model.id;
+							const sizeText = formatModelSizeMb(model.expectedMb ?? 0);
+							const canStartService =
+								(model.id === "livekit-eou" && state === "downloaded") ||
+								(model.id === "qwen2.5-vl-7b" && (usesOllama || state === "downloaded"));
+							const stateLabel = usesOllama ? t("farsight.models.ollamaMode") : tx(`farsight.models.state.${state}`);
+							const titleBadge = health[model.id] ? (
+								<span className="shrink-0 rounded-full bg-emerald-500/15 px-1.5 py-0.5 text-[10px] leading-none font-medium text-emerald-400 whitespace-nowrap">
+									{t("farsight.models.running")}
+								</span>
+							) : state === "downloaded" ? (
+								<span className="shrink-0 rounded-full bg-emerald-500/15 px-1.5 py-0.5 text-[10px] leading-none font-medium text-emerald-400 whitespace-nowrap">
+									{t("farsight.models.state.downloaded")}
+								</span>
+							) : state === "bundled" ? (
+								<span className="shrink-0 rounded-full bg-foreground/8 px-1.5 py-0.5 text-[10px] leading-none font-medium text-muted-foreground whitespace-nowrap">
+									{t("farsight.models.state.bundled")}
+								</span>
+							) : null;
+							const rightStateLabel = health[model.id] || state === "downloaded" || state === "bundled" ? "" : stateLabel;
+							const progressText =
+								downloadable &&
+								(state === "downloading" || state === "paused") &&
+								modelProgress &&
+								modelProgress.total > 0
+									? `${Math.round(modelProgress.received / 1048576)} / ${Math.round(modelProgress.total / 1048576)} MB${speeds[model.id] ? ` · ${formatDownloadSpeed(speeds[model.id])}` : ""}`
+									: "";
+							return (
+								<SettingRow
+									key={model.id}
+									title={model.name}
+									titleBadge={titleBadge}
+									description={`${tx(model.roleKey)}${sizeText ? ` · ${sizeText}` : ""}${progressText ? ` · ${progressText}` : ""}${usesOllama ? ` · ${t("farsight.models.ollamaHint")}` : ""}`}
+									border={index < group.ids.length - 1}
+								>
+									<div className="grid w-[248px] grid-cols-[80px_minmax(0,1fr)] items-center gap-x-3 gap-y-1">
+										<span
+											className={`text-right text-[12px] ${health[model.id] ? "text-emerald-400" : modelStateTone(state)}`}
+										>
+											{rightStateLabel}
+										</span>
+										<div className="flex min-h-7 items-center justify-end gap-1.5">
+										{downloadable &&
+											state !== "downloaded" &&
+											state !== "downloading" &&
+											state !== "paused" &&
+											state !== "failed" && (
+												<Button
+													type="button"
+													variant="primary"
+													size="sm"
+													disabled={busy}
+													onClick={() => void downloadModel(model)}
+												>
+													{t("farsight.models.download")}
+												</Button>
+											)}
+										{downloadable && state === "downloading" && (
+											<>
+												<Button
+													type="button"
+													variant="field"
+													size="sm"
+													disabled={busy}
+													onClick={() => void pauseModel(model.id)}
+												>
+													{t("farsight.models.pause")}
+												</Button>
+												<Button
+													type="button"
+													variant="ghost"
+													size="sm"
+													disabled={busy}
+													onClick={() => void cancelModel(model.id)}
+												>
+													{t("farsight.models.cancel")}
+												</Button>
+											</>
+										)}
+										{downloadable && state === "paused" && (
+											<Button
+												type="button"
+												variant="primary"
+												size="sm"
+												disabled={busy}
+												onClick={() => void resumeModel(model.id)}
+											>
+												{t("farsight.models.resume")}
+											</Button>
+										)}
+										{downloadable && state === "failed" && (
+											<>
+												<Button
+													type="button"
+													variant="primary"
+													size="sm"
+													disabled={busy || downloadsFor(model.id).length === 0}
+													onClick={() => void resumeModel(model.id)}
+												>
+													{t("farsight.models.retry")}
+												</Button>
+												<Button
+													type="button"
+													variant="destructive"
+													size="sm"
+													disabled={busy}
+													onClick={() => void removeModel(model.id)}
+												>
+													{t("farsight.models.remove")}
+												</Button>
+											</>
+										)}
+										{canStartService && (
+											<Button
+												type="button"
+												variant={health[model.id] ? "field" : "primary"}
+												size="sm"
+												disabled={busy || serviceBusy === model.id}
+												onClick={() =>
+													void (health[model.id] ? stopService(model.id) : startService(model.id))
+												}
+											>
+												{health[model.id] ? t("farsight.models.stop") : t("farsight.models.start")}
+											</Button>
+										)}
+										{downloadable && state === "downloaded" && (
+											<>
+												<Button
+													type="button"
+													variant="field"
+													size="sm"
+													disabled={busy}
+													onClick={() => revealModel(model.id)}
+												>
+													{t("farsight.models.reveal")}
+												</Button>
+												<Button
+													type="button"
+													variant="destructive"
+													size="sm"
+													disabled={busy}
+													onClick={() => void removeModel(model.id)}
+												>
+													{t("farsight.models.remove")}
+												</Button>
+											</>
+										)}
+										</div>
+										{serviceError?.modelId === model.id && (
+											<span className="col-span-2 rounded-md bg-destructive/10 px-2 py-1 text-left text-[11px] leading-snug break-words text-destructive">
+												{serviceError.message}
+											</span>
+										)}
+									</div>
+								</SettingRow>
+							);
+						})}
+					</div>
+				))}
 			</SettingSection>
 		</SettingsPageShellView>
 	);

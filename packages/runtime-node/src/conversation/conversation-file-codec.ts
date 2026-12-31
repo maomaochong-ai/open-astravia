@@ -426,6 +426,109 @@ export function createDocumentEntryReference(
 	};
 }
 
+const OVERSIZED_LEGACY_LINE_BYTES = 1024 * 1024;
+const LEGACY_SWARM_STATE_MARKER = '"customType":"agent-swarm.session-state.v1"';
+const LEGACY_SNAPSHOT_KEYS = new Set(["baseSnapshot", "undoSnapshot", "discardSnapshot"]);
+
+function skipJsonString(text: string, quote: number): number {
+	for (let index = quote + 1; index < text.length; index += 1) {
+		const code = text.charCodeAt(index);
+		if (code === 92) {
+			index += 1;
+			continue;
+		}
+		if (code === 34) return index + 1;
+	}
+	return -1;
+}
+
+function skipJsonValue(text: string, start: number): number {
+	const first = text.charCodeAt(start);
+	if (first === 34) return skipJsonString(text, start);
+	if (first === 123 || first === 91) {
+		let depth = 0;
+		let index = start;
+		while (index < text.length) {
+			const code = text.charCodeAt(index);
+			if (code === 34) {
+				const end = skipJsonString(text, index);
+				if (end < 0) return -1;
+				index = end;
+				continue;
+			}
+			if (code === 123 || code === 91) depth += 1;
+			else if (code === 125 || code === 93) {
+				depth -= 1;
+				if (depth === 0) return index + 1;
+			}
+			index += 1;
+		}
+		return -1;
+	}
+	let index = start;
+	while (index < text.length) {
+		const code = text.charCodeAt(index);
+		if (code === 44 || code === 125 || code === 93 || code === 32 || code === 10 || code === 13 || code === 9) break;
+		index += 1;
+	}
+	return index;
+}
+
+/**
+ * 旧版本把蜂群工作树快照直接写进 custom.append 的一行 JSON，单行可达数百 MB。
+ * JSON.parse 这种行会瞬间放大出上 GB 的对象图；这里先用字符串扫描器删掉三个快照字段，
+ * 保留蜂群状态、任务、留言板与落地记录，再交给 JSON.parse。
+ */
+export function stripLegacySwarmSnapshots(line: string): string {
+	if (line.length <= OVERSIZED_LEGACY_LINE_BYTES || !line.slice(0, 2048).includes(LEGACY_SWARM_STATE_MARKER)) {
+		return line;
+	}
+	const chunks: string[] = [];
+	let lastCopy = 0;
+	let index = 0;
+	while (index < line.length) {
+		const quote = line.indexOf('"', index);
+		if (quote < 0) break;
+		const stringEnd = skipJsonString(line, quote);
+		if (stringEnd < 0) break;
+		let cursor = stringEnd;
+		while (cursor < line.length) {
+			const code = line.charCodeAt(cursor);
+			if (code !== 32 && code !== 9 && code !== 10 && code !== 13) break;
+			cursor += 1;
+		}
+		if (line.charCodeAt(cursor) !== 58) {
+			index = stringEnd;
+			continue;
+		}
+		const key = line.slice(quote + 1, stringEnd - 1);
+		if (!LEGACY_SNAPSHOT_KEYS.has(key)) {
+			index = stringEnd;
+			continue;
+		}
+		let valueStart = cursor + 1;
+		while (valueStart < line.length) {
+			const code = line.charCodeAt(valueStart);
+			if (code !== 32 && code !== 9 && code !== 10 && code !== 13) break;
+			valueStart += 1;
+		}
+		const valueEnd = skipJsonValue(line, valueStart);
+		if (valueEnd < 0) {
+			index = stringEnd;
+			continue;
+		}
+		// 用 null 占位保留逗号结构，连续删除相邻字段也不会产生尾逗号；
+		// 蜂群解析会把这些 null 视作「没有快照」。
+		chunks.push(line.slice(lastCopy, valueStart));
+		chunks.push("null");
+		lastCopy = valueEnd;
+		index = valueEnd;
+	}
+	if (lastCopy === 0) return line;
+	chunks.push(line.slice(lastCopy));
+	return chunks.join("");
+}
+
 function parseRecords(text: string, sessionId: string, startLine: number): unknown[] {
 	if (!text.endsWith("\n")) {
 		throw corruptConversation(sessionId, "file does not end with a complete record");
@@ -437,7 +540,7 @@ function parseRecords(text: string, sessionId: string, startLine: number): unkno
 	}
 	return lines.map((line, index) => {
 		try {
-			const parsed: unknown = JSON.parse(line);
+			const parsed: unknown = JSON.parse(stripLegacySwarmSnapshots(line));
 			return parsed;
 		} catch (error) {
 			// 行号必须是文件里的绝对行号：增量解析每次只看新增的一段，局部行号会把用户引错位置。

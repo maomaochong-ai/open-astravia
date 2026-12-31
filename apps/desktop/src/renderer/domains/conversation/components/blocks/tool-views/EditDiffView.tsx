@@ -1,7 +1,7 @@
 import { AnchorEditsFallbackView, DiffPreviewView, EditTextFallbackView } from "@astravia-org/theme-ui/chat/EditDiffView";
 import type { AnchorEditItemView, DiffLineView } from "@astravia-org/theme-ui/chat";
 import { useTranslation } from "react-i18next";
-import { formatSignedCount } from "./shared/format";
+import { CopyIconButton } from "./shared/CopyIconButton";
 import { parseDiff } from "./shared/parse-diff";
 import { getStringArg } from "./shared/parse-tool";
 
@@ -46,10 +46,29 @@ function stringField(...values: unknown[]): string | null {
 	return null;
 }
 
-function DiffPreview({ diff, blockMode }: { diff: string; blockMode: boolean }): JSX.Element {
+interface EditTarget {
+	title: string;
+	titleHint?: string;
+}
+
+/** 头部显示文件名，完整路径放在悬停提示里；流式中路径可能还没到。 */
+function editTarget(args: Record<string, unknown>): EditTarget {
+	const path = getStringArg(args, "path");
+	if (!path) return { title: "diff" };
+	return { title: path.split(/[\\/]/).filter(Boolean).pop() ?? path, titleHint: path };
+}
+
+function DiffPreview({
+	diff,
+	blockMode,
+	target,
+}: {
+	diff: string;
+	blockMode: boolean;
+	target: EditTarget;
+}): JSX.Element {
 	const { t } = useTranslation("chat");
 	const { lines, stats } = parseDiff(diff);
-	const net = stats.added - stats.removed;
 
 	const viewLines: DiffLineView[] = lines.map((line) => {
 		const rowClass =
@@ -83,14 +102,15 @@ function DiffPreview({ diff, blockMode }: { diff: string; blockMode: boolean }):
 			lines={viewLines}
 			statsAdded={stats.added}
 			statsRemoved={stats.removed}
-			netLabel={t("editDiff.netChangeLabel", { net: formatSignedCount(net) })}
+			{...target}
+			action={<CopyIconButton getText={() => diff} label={t("editDiff.copyDiff")} />}
 			modeBadge={blockMode ? t("editDiff.block.badge") : undefined}
 		/>
 	);
 }
 
 /** 分块模式降级视图：diff 尚未产出（流式中或编辑被拒）时展示每块的定位文本与新文本。 */
-function BlockEditsFallback({ edits }: { edits: BlockEditArg[] }): JSX.Element | null {
+function BlockEditsFallback({ edits, target }: { edits: BlockEditArg[]; target: EditTarget }): JSX.Element | null {
 	const { t } = useTranslation("chat");
 	const items: AnchorEditItemView[] = edits.map((edit) => {
 		const start = stringField(edit.oldText, edit.anchor);
@@ -115,18 +135,15 @@ function BlockEditsFallback({ edits }: { edits: BlockEditArg[] }): JSX.Element |
 
 	return (
 		<AnchorEditsFallbackView
+			{...target}
 			badge={t("editDiff.block.badge")}
 			items={items}
-			textPreviewLabels={{
-				characterUnit: t("textPreview.characterUnit"),
-				emptyLabel: t("textPreview.emptyLabel"),
-				lineUnit: t("textPreview.lineUnit"),
-			}}
+			emptyLabel={t("textPreview.emptyLabel")}
 		/>
 	);
 }
 
-function EditTextFallback({ block }: { block: EditDiffBlock }): JSX.Element | null {
+function EditTextFallback({ block, target }: { block: EditDiffBlock; target: EditTarget }): JSX.Element | null {
 	const { t } = useTranslation("chat");
 	const oldText = getStringArg(block.args, "oldText");
 	const newText = getStringArg(block.args, "newText");
@@ -134,15 +151,11 @@ function EditTextFallback({ block }: { block: EditDiffBlock }): JSX.Element | nu
 
 	return (
 		<EditTextFallbackView
+			{...target}
 			oldText={oldText}
 			newText={newText}
 			oldTextEmptyLabel={t("editDiff.oldTextEmpty")}
 			newTextEmptyLabel={t("editDiff.newTextEmpty")}
-			textPreviewLabels={{
-				characterUnit: t("textPreview.characterUnit"),
-				emptyLabel: t("textPreview.emptyLabel"),
-				lineUnit: t("textPreview.lineUnit"),
-			}}
 		/>
 	);
 }
@@ -150,7 +163,10 @@ function EditTextFallback({ block }: { block: EditDiffBlock }): JSX.Element | nu
 /** Desktop adapter: parse tool block + i18n into props-driven theme-ui views. */
 export function EditDiffView({ block }: { block: EditDiffBlock }): JSX.Element | null {
 	const blockEdits = getBlockEdits(block.args);
-	if (block.uiDetails?.diff) return <DiffPreview diff={block.uiDetails.diff} blockMode={blockEdits !== null} />;
-	if (blockEdits !== null) return <BlockEditsFallback edits={blockEdits} />;
-	return <EditTextFallback block={block} />;
+	const target = editTarget(block.args);
+	if (block.uiDetails?.diff) {
+		return <DiffPreview diff={block.uiDetails.diff} blockMode={blockEdits !== null} target={target} />;
+	}
+	if (blockEdits !== null) return <BlockEditsFallback edits={blockEdits} target={target} />;
+	return <EditTextFallback block={block} target={target} />;
 }

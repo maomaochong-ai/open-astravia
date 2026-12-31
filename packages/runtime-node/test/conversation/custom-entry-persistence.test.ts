@@ -13,6 +13,57 @@ describe("conversation custom entry persistence", () => {
 		}
 	});
 
+	it("strips oversized legacy swarm snapshots before parsing the session record", async () => {
+		const rootDir = await mkdtemp(join(tmpdir(), "conversation-legacy-swarm-"));
+		directories.push(rootDir);
+		const repository = new FileConversationRepository({ rootDir });
+		await repository.create({ sessionId: "session-legacy-swarm", createdAt: 1 });
+		await repository.execute("session-legacy-swarm", 0, {
+			type: "custom.append",
+			entryId: "swarm-state-1",
+			customType: "agent-swarm.session-state.v1",
+			data: {
+				customType: "agent-swarm.session-state.v1",
+				session: {
+					id: "swarm-1",
+					goal: "keep me",
+					workers: [
+						{
+							handle: "builder",
+							baseSnapshot: { files: { "big.txt": "x".repeat(1_100_000) } },
+							baseSnapshotRef: "ref-base",
+						},
+					],
+					landings: [
+						{
+							id: "landing-1",
+							undoSnapshot: { files: { "big.txt": "old" } },
+							discardSnapshot: { files: { "big.txt": "discard" } },
+						},
+					],
+				},
+			},
+			timestamp: "2026-12-27T12:56:15.990Z",
+		});
+		await repository.close();
+
+		const reopened = new FileConversationRepository({ rootDir });
+		const document = await reopened.readDocument("session-legacy-swarm");
+		const custom = document.entries.at(-1);
+		expect(custom).toMatchObject({ type: "custom", id: "swarm-state-1" });
+		const session = (custom as { data: { session: Record<string, unknown> } }).data.session;
+		expect(session.goal).toBe("keep me");
+		expect((session.workers as Array<Record<string, unknown>>)[0]).toMatchObject({
+			handle: "builder",
+			baseSnapshotRef: "ref-base",
+		});
+		// 解析层把旧版超大快照替换成 null 占位；蜂群解析会再剥掉这些字段。
+		expect((session.workers as Array<Record<string, unknown>>)[0]?.baseSnapshot).toBeNull();
+		const landing = (session.landings as Array<Record<string, unknown>>)[0];
+		expect(landing).toMatchObject({ id: "landing-1", undoSnapshot: null, discardSnapshot: null });
+		await reopened.close();
+	});
+
 	it("replays a persisted custom entry with its branch parent", async () => {
 		const rootDir = await mkdtemp(join(tmpdir(), "conversation-custom-entry-"));
 		directories.push(rootDir);

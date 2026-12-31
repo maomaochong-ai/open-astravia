@@ -127,15 +127,58 @@ function applySgr(style: AnsiStyle, params: readonly number[]): AnsiStyle {
 	return next;
 }
 
+function parseNumber(part: string): number {
+	if (part.length === 0) return 0;
+	const parsed = Number.parseInt(part, 10);
+	return Number.isFinite(parsed) ? parsed : 0;
+}
+
+/**
+ * SGR 参数既可用 `;` 分隔多个码，也可在一个码里用 `:` 带子参数：
+ * `38:2::r:g:b`（带空颜色空间）、`38:2:r:g:b`、`38:5:n`、`48:...`、`4:3`。
+ * 这里把冒号组归一成现有 applySgr 能消费的扁平码序列。
+ */
 function parseParams(raw: string): number[] {
-	return raw
-		.replace(/^[?<>!]/, "")
-		.split(";")
-		.map((part) => {
-			if (part.length === 0) return 0;
-			const parsed = Number.parseInt(part, 10);
-			return Number.isFinite(parsed) ? parsed : 0;
-		});
+	const payload = raw.replace(/^[?<>!]/, "");
+	// CSI m / CSI 0m 的空参数按 SGR 规范等价于 0（重置）。
+	if (payload.length === 0) return [0];
+	const codes: number[] = [];
+	for (const group of payload.split(";")) {
+		if (!group.includes(":")) {
+			codes.push(parseNumber(group));
+			continue;
+		}
+		const parts = group.split(":").map(parseNumber);
+		const head = parts[0] ?? 0;
+		if (head === 38 || head === 48) {
+			const mode = parts[1];
+			if (mode === 5) {
+				const colorIndex = parts[2];
+				if (colorIndex !== undefined) codes.push(head, 5, colorIndex);
+				continue;
+			}
+			if (mode === 2) {
+				const rest = parts.slice(2);
+				// 38:2:<cs>:<r>:<g>:<b>（冒号形式常带空颜色空间，解析后为空字段 0）或旧的 38:2:<r>:<g>:<b>；
+				// 两者最后三个字段都是 RGB。
+				const rgb = rest.slice(-3);
+				if (rgb.length === 3 && rest.length >= 3) codes.push(head, 2, rgb[0] ?? 0, rgb[1] ?? 0, rgb[2] ?? 0);
+				continue;
+			}
+			// 其他冒号子参数模式（如 underline color）暂不支持，整组忽略而不是误当颜色。
+			continue;
+		}
+		if (head === 4) {
+			codes.push(parts[1] === 0 ? 24 : 4);
+			continue;
+		}
+		if (head === 0) {
+			codes.push(0);
+			continue;
+		}
+		// 其余未知冒号子参数忽略，保留基础属性不被误解。
+	}
+	return codes;
 }
 
 /** 括号内是否为合法 CSI 参数（数字、分号、私有模式前缀）。 */

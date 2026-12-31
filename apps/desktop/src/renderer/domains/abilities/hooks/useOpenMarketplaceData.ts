@@ -118,19 +118,8 @@ export function useOpenMarketplaceData() {
 		}
 	}, [load, refreshing]);
 
-	const failedSources = catalog.sources.filter(
-		(source) => source.enabled && catalog.failedSourceIds.includes(source.id),
-	);
-	// 版本过旧的源单独成句：把它混进「同步失败」里，用户只会一遍遍去查网络。
-	const outdatedIds = new Set(
-		catalog.snapshots.filter((snapshot) => snapshot.error === "app-outdated").map((snapshot) => snapshot.sourceId),
-	);
-	const outdatedNames = failedSources.filter((source) => outdatedIds.has(source.id)).map((source) => source.name);
-	const failedNames = failedSources.filter((source) => !outdatedIds.has(source.id)).map((source) => source.name);
-	const messages = [
-		failedNames.length ? i18n.t("abilities:error.sourcesFailed", { names: failedNames.join(", ") }) : null,
-		outdatedNames.length ? i18n.t("abilities:error.sourcesOutdated", { names: outdatedNames.join(", ") }) : null,
-	].filter((message): message is string => message !== null);
-	const error = loadFailed ? i18n.t("abilities:error.loadFailed") : messages.join(" ") || null;
+	// 单个来源同步失败（含尚未创建的社区仓库）只在「来源管理」里按来源展示和重试，
+	// 不拼进页顶常驻错误；只有整个列表读取失败才影响页面可用性。
+	const error = loadFailed ? i18n.t("abilities:error.loadFailed") : null;
 	return { catalog, refreshing, error, load, refreshSource, addSource, updateSource, removeSource, clearCredential };
 }

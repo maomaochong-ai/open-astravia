@@ -8,6 +8,8 @@ export interface NewSessionPageLayoutViewProps {
 	readonly hero?: ReactNode;
 	readonly inputBar: ReactNode;
 	readonly isShort: boolean;
+	/** 独立模式里只把输入栏浮在底部：其余内容让位，主列贴底且不滚动。 */
+	readonly docked?: boolean;
 	/** 输入栏下方的落地区：从输入栏正下方开始，往下要多少给多少。 */
 	readonly landing?: ReactNode;
 	readonly skillBadges?: ReactNode;
@@ -36,6 +38,7 @@ export function NewSessionPageLayoutView({
 	hero,
 	inputBar,
 	isShort,
+	docked = false,
 	landing,
 	skillBadges,
 	themedBackground,
@@ -70,19 +73,22 @@ export function NewSessionPageLayoutView({
 				<>
 					{background}
 					{themedBackground}
-					<div ref={scroller} className="no-drag relative z-[1] flex flex-1 flex-col overflow-y-auto">
-						{landing ? <div aria-hidden="true" className="shrink-0" style={{ height: topGap }} /> : null}
+					<div
+						ref={scroller}
+						className={`no-drag relative z-[1] flex flex-1 flex-col ${docked ? "overflow-hidden" : "overflow-y-auto"}`}
+					>
+						{landing && !docked ? <div aria-hidden="true" className="shrink-0" style={{ height: topGap }} /> : null}
 						<div
 							ref={column}
 							className={`flex w-full shrink-0 flex-col items-center px-6 ${
-								landing ? "pb-0 pt-0" : "min-h-full justify-center py-6"
+								docked ? "h-full justify-end pb-3" : landing ? "pb-0 pt-0" : "min-h-full justify-center py-6"
 							}`}
 						>
 							{hero}
 							{skillBadges && (
 								<div className="mx-auto w-full max-w-2xl px-2 sm:px-4">{skillBadges}</div>
 							)}
-							<div className="w-full">{inputBar}</div>
+							<div className={docked ? "flex min-h-0 w-full flex-1 flex-col" : "w-full"}>{inputBar}</div>
 							{!isShort && guidingWords && (
 								<div className="mx-auto w-full max-w-2xl px-2 sm:px-4">{guidingWords}</div>
 							)}

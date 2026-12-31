@@ -969,25 +969,53 @@ function* fullHistoryToChatGenerator(entries: HistoryEntry[]): Generator<void, C
 	return messages;
 }
 
+/**
+ * 映射结果对应的原始历史条目。
+ *
+ * 查看页与活动面板收到增量历史后需要把「新增条目」与「已有条目」放在一起重新投影：
+ * 工具结果、耗时与压缩步骤只有和前面的工具调用/回复一起映射才不会丢。用 WeakMap 按
+ * 返回值数组登记原始条目，不改变任何调用方的数据结构，也不会延长大数组的生命周期。
+ */
+const historyEntriesByChatItems = new WeakMap<readonly ChatConversationItem[], HistoryEntry[]>();
+
+export function historyEntriesOfChatItems(items: readonly ChatConversationItem[]): HistoryEntry[] | undefined {
+	return historyEntriesByChatItems.get(items);
+}
+
+function registerHistoryMapping(items: ChatConversationItem[], entries: HistoryEntry[]): ChatConversationItem[] {
+	historyEntriesByChatItems.set(items, entries);
+	return items;
+}
+
 /** 同步映射一份完整历史；调用方需自行确认它不会在渲染主线程上造成长任务。 */
 export function fullHistoryToChat(entries: HistoryEntry[]): ChatConversationItem[] {
 	const steps = fullHistoryToChatGenerator(entries);
 	let next = steps.next();
 	while (!next.done) next = steps.next();
-	return next.value;
+	return registerHistoryMapping(next.value, entries);
 }
 
 /** 长历史映射的分片大小：每映射这么多条让出一次主线程。 */
 const FULL_HISTORY_MAP_CHUNK = 400;
+/** 单次连续映射的时间预算（毫秒）；条目越大越早让出，避免单个长任务卡住输入。 */
+const FULL_HISTORY_MAP_BUDGET_MS = 12;
 
-function yieldToRenderer(): Promise<void> {
-	return new Promise((resolve) => {
-		if (typeof window !== "undefined" && typeof window.requestAnimationFrame === "function") {
-			window.requestAnimationFrame(() => resolve());
-			return;
-		}
-		setTimeout(resolve, 0);
-	});
+interface RendererYield {
+	readonly yield: () => Promise<void>;
+	readonly dispose: () => void;
+}
+
+/**
+ * 让出渲染主线程。
+ *
+ * 不能用 requestAnimationFrame：窗口被遮挡或后台时它会被节流到秒级，上万条历史会被
+ * 拖成几十秒都不显示；setTimeout(0) 在各类测试环境和渲染进程里都能可靠推进。
+ */
+function createRendererYield(): RendererYield {
+	return {
+		yield: () => new Promise((resolve) => setTimeout(resolve, 0)),
+		dispose: () => undefined,
+	};
 }
 
 /**
@@ -999,14 +1027,24 @@ function yieldToRenderer(): Promise<void> {
 export async function fullHistoryToChatAsync(entries: HistoryEntry[]): Promise<ChatConversationItem[]> {
 	if (entries.length <= FULL_HISTORY_MAP_CHUNK) return fullHistoryToChat(entries);
 	const steps = fullHistoryToChatGenerator(entries);
-	let next = steps.next();
-	let processed = 0;
-	while (!next.done) {
-		next = steps.next();
-		processed += 1;
-		if (processed % FULL_HISTORY_MAP_CHUNK === 0) await yieldToRenderer();
+	const scheduler = createRendererYield();
+	try {
+		let next = steps.next();
+		let processed = 0;
+		let chunkStartedAt = typeof performance !== "undefined" ? performance.now() : 0;
+		while (!next.done) {
+			next = steps.next();
+			processed += 1;
+			const now = typeof performance !== "undefined" ? performance.now() : 0;
+			if (processed % FULL_HISTORY_MAP_CHUNK === 0 || now - chunkStartedAt >= FULL_HISTORY_MAP_BUDGET_MS) {
+				await scheduler.yield();
+				chunkStartedAt = typeof performance !== "undefined" ? performance.now() : 0;
+			}
+		}
+		return registerHistoryMapping(next.value, entries);
+	} finally {
+		scheduler.dispose();
 	}
-	return next.value;
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════

@@ -111,24 +111,34 @@ export function useFileTree(cwdOverride?: string | null) {
 
 	// 同一目录可能被根初始化与「定位到文件」同时请求：共用一次读盘，避免第二次读取
 	// 把已就绪的缓存覆盖掉，或让等待中的 reveal 永远等不到自己那次结果。
+	//
+	// `force` 给显式刷新用：必须重新读盘，不能搭上一次进行中的旧读取；每次读盘带序号，
+	// 只有最后发起的那次读取才准写缓存，避免慢的旧结果晚到后把新内容覆盖回去。
 	const inflightLoadsRef = useRef(new Map<string, Promise<void>>());
+	const loadSequenceRef = useRef(new Map<string, number>());
 	const loadDir = useCallback(
-		(dirPath: string): Promise<void> => {
+		(dirPath: string, options?: { readonly force?: boolean }): Promise<void> => {
 			const inflight = inflightLoadsRef.current.get(dirPath);
-			if (inflight) return inflight;
+			if (inflight && !options?.force) return inflight;
+			const sequence = (loadSequenceRef.current.get(dirPath) ?? 0) + 1;
+			loadSequenceRef.current.set(dirPath, sequence);
+			const isLatest = () => loadSequenceRef.current.get(dirPath) === sequence;
 			const task = (async () => {
 				setLoadingDirs((prev) => new Set([...prev, dirPath]));
 				try {
 					const entries = await window.astravia.fs.readDir(dirPath);
+					if (!isLatest()) return;
 					setCache((prev) => new Map([...prev, [dirPath, entries as FsEntry[]]]));
 				} catch (err) {
 					console.error("Failed to load directory:", dirPath, err);
 				} finally {
-					setLoadingDirs((prev) => {
-						const next = new Set(prev);
-						next.delete(dirPath);
-						return next;
-					});
+					if (isLatest()) {
+						setLoadingDirs((prev) => {
+							const next = new Set(prev);
+							next.delete(dirPath);
+							return next;
+						});
+					}
 				}
 			})();
 			inflightLoadsRef.current.set(dirPath, task);
@@ -283,11 +293,28 @@ export function useFileTree(cwdOverride?: string | null) {
 		[setCache, setExpandedDirs, loadDir],
 	);
 
+	// 显式刷新：目标目录与它下面所有已展开的目录都必须重新读盘。只重读根目录时，
+	// 用户展开过的子目录仍留着旧缓存，外部改动在树里看不到，点刷新像没生效。
+	// 未展开的旧缓存一并丢掉，之后重新展开会重新读取，而不是继续展示过期内容。
 	const refreshDir = useCallback(
 		async (dirPath: string) => {
-			await loadDir(dirPath);
+			const targets = new Set<string>([dirPath]);
+			for (const dir of expandedDirsRef.current) {
+				if (dir !== dirPath && isSubPath(dir, dirPath)) targets.add(dir);
+			}
+			await Promise.all([...targets].map((dir) => loadDir(dir, { force: true })));
+			setCache((prev) => {
+				let changed = false;
+				const next = new Map(prev);
+				for (const key of prev.keys()) {
+					if (key === dirPath || !isSubPath(key, dirPath) || targets.has(key)) continue;
+					next.delete(key);
+					changed = true;
+				}
+				return changed ? next : prev;
+			});
 		},
-		[loadDir],
+		[loadDir, setCache],
 	);
 
 	const revealPath = useCallback(

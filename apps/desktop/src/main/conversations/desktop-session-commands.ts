@@ -59,11 +59,24 @@ export function createDesktopSessionCommands(deps: DesktopSessionCommandsDepende
 			await assertOrdinary(sessionPath);
 			// 「对话」项目下的 session cwd 是独立子目录；删除 session 时
 			// 连带回收子目录里的产物。读 header 先取 cwd，再 delete，最后 rm 子目录。
-			const cwd = await readSessionCwd(sessionPath);
+			let cwd: string | undefined;
+			try {
+				cwd = await readSessionCwd(sessionPath);
+			} catch (error) {
+				log.warn("failed to read session cwd before delete", sessionPath, error);
+			}
 			await deps.runtime.deleteSession(sessionPath);
-			await deps.forgetAnnotations(sessionPath);
+			// 主文件已删除即视为删除成功：批注、置顶/标签记录与子目录清理失败只记日志，
+			// 不能把已删除的会话再报成失败留在侧栏里。
+			await deps.forgetAnnotations(sessionPath).catch((error: unknown) => {
+				log.warn("failed to forget session annotations", sessionPath, error);
+			});
 			deps.onSessionsDeleted((path) => path === sessionPath);
-			forgetUserMarks([sessionPath]);
+			try {
+				forgetUserMarks([sessionPath]);
+			} catch (error) {
+				log.warn("failed to forget session marks", sessionPath, error);
+			}
 			if (cwd && isConversationSubCwd(cwd)) {
 				await removeDirectory(resolve(cwd)).catch((error: unknown) => {
 					log.error("failed to remove conversation sub cwd", cwd, error);

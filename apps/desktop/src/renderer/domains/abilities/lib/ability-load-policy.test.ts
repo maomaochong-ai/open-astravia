@@ -112,4 +112,24 @@ describe("ability load policy", () => {
 			}),
 		).toBe(false);
 	});
+
+	it("reports failure when cloud is disabled and every attempted GitHub source is unavailable", () => {
+		expect(
+			shouldReportAbilityLoadFailure({
+				localFailed: false,
+				server: { attempted: false, usable: false },
+				open: { attempted: true, usable: false },
+			}),
+		).toBe(true);
+	});
+
+	it("does not treat an unattempted cloud marketplace as a failure", () => {
+		expect(
+			shouldReportAbilityLoadFailure({
+				localFailed: false,
+				server: { attempted: false, usable: false },
+				open: { attempted: true, usable: true },
+			}),
+		).toBe(false);
+	});
 });

@@ -51,6 +51,10 @@ export class DesktopRuntimeSessionCatalog implements RuntimeSessionCatalog {
 		return this.catalogForCurrentRoots().listSessions(cwd, sessionDir);
 	}
 
+	describeSession(sessionPath: string, fallbackCwd: string): Promise<SessionHistoryInfo | undefined> {
+		return this.catalog.describeSession(sessionPath, fallbackCwd);
+	}
+
 	renameSession(sessionPath: string, name: string): Promise<void> {
 		return this.catalog.renameSession(sessionPath, name);
 	}
@@ -90,6 +94,10 @@ export class PathFilteredRuntimeSessionCatalog implements RuntimeSessionCatalog 
 
 	listSessions(cwd: string, sessionDir?: string): Promise<readonly SessionHistoryInfo[]> {
 		return this.catalog.listSessions(cwd, sessionDir);
+	}
+
+	async describeSession(sessionPath: string, fallbackCwd: string): Promise<SessionHistoryInfo | undefined> {
+		return this.acceptsPath(sessionPath) ? this.catalog.describeSession?.(sessionPath, fallbackCwd) : undefined;
 	}
 
 	renameSession(sessionPath: string, name: string): Promise<void> {

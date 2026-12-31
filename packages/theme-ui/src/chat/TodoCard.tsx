@@ -222,7 +222,7 @@ function TodoItemRow({ item, size }: { item: TodoCardItem; size: "sm" | "md" }):
 						className={`flex ${iconSize} ${iconRadius} items-center justify-center border border-primary/50 text-primary`}
 						style={{ borderRadius: size === "sm" ? "30%" : "32%" }}
 					>
-						<span className={`icon-[solar--refresh-linear] animate-spin ${checkGlyph}`} />
+						<span className={`astravia-live-spin ${checkGlyph}`} />
 					</div>
 				) : (
 					<div

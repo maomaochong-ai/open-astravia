@@ -1,5 +1,7 @@
 import { type SwarmMemberId, SwarmTurnCardView } from "@astravia-org/theme-ui/swarm";
 import { useWindowActive } from "@shared/hooks/useWindowActive";
+import { activeSessionAtom } from "@shared/store/atoms";
+import { useAtomValue } from "jotai";
 import { useSetAtom } from "jotai";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useSwarmViewModel } from "../../../agent-swarm/swarm-hooks";
@@ -27,7 +29,10 @@ export function SwarmConversationCard({ runtimeId }: { readonly runtimeId: strin
 	);
 	const { sessions } = useLiveSwarmSessions(load, runtimeId ?? "");
 	const session = sessions[0] ?? null;
-	const openPanel = useOpenSwarmPanel(session?.cwd);
+	// 活动面板的 workspace id 取当前会话 cwd（对话项目会归一到会话子目录），
+	// 不能用蜂巢文档里记录的协调者 cwd，否则标签会写到另一个 workspace 上。
+	const activeSessionCwd = useAtomValue(activeSessionAtom)?.cwd;
+	const openPanel = useOpenSwarmPanel(activeSessionCwd ?? session?.cwd);
 	const openRecord = useSwarmWorkerRecordOpener();
 	const setFocusRequest = useSetAtom(swarmFocusRequestAtom);
 	const windowActive = useWindowActive();

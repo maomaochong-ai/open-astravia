@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { AGENT_SWARM_SCHEMA_VERSION, type SwarmSessionDocument } from "@astravia/agent-swarm";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { filePreviewContextReadonlyAtom, filePreviewAtom } from "@shared/store/atoms";
 import { getDefaultStore } from "jotai";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -32,7 +33,7 @@ vi.mock("../../conversation/components/input-bar/editor/inputEditorHandle", () =
 vi.mock("../../conversation/services/open-subagent-record", () => ({
 	prepareSubagentRecord: (path: string) => captured.prepareSubagentRecord(path),
 }));
-vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
+vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key, i18n: { language: "en" } }) }));
 vi.mock("@shared/hooks/useWindowActive", () => ({ useWindowActive: () => true }));
 vi.mock("../hooks/useSwarmActivity", () => ({
 	useSwarmActivity: () => ({
@@ -228,6 +229,62 @@ describe("SwarmActivityTabPanel member navigation", () => {
 		captured.session = { ...base, status: "completed" };
 		render(<SwarmActivityTabPanel />);
 		expect(document.querySelector(".swarm-motion-paused")).not.toBeNull();
+	});
+});
+
+describe("SwarmActivityTabPanel landing log", () => {
+	beforeEach(() => {
+		getDefaultStore().set(filePreviewAtom, null);
+		getDefaultStore().set(swarmPanelModeAtom, "overview");
+		getDefaultStore().set(swarmPickedIdAtom, null);
+		getDefaultStore().set(swarmFocusRequestAtom, null);
+	});
+
+	it("offers the landings view when there are records, names workers and verdicts, and opens a file", () => {
+		const base = swarm();
+		captured.session = {
+			...base,
+			landings: [
+				{
+					id: "l1",
+					workerId: "worker-1",
+					files: ["src/a.ts", "b.ts"],
+					kind: "landed",
+					status: "landed",
+					verified: true,
+					at: 2,
+				},
+				{
+					id: "l2",
+					workerId: "worker-2",
+					files: ["c.ts"],
+					kind: "landed",
+					status: "landed",
+					verdictOutdated: true,
+					at: 3,
+				},
+				{ id: "l3", workerId: "worker-2", files: [], kind: "discarded", status: "discarded", at: 4 },
+			],
+		};
+		render(<SwarmActivityTabPanel />);
+		fireEvent.click(screen.getByRole("button", { name: "view.landings" }));
+		expect(screen.getByText("@builder")).toBeTruthy();
+		expect(screen.getAllByText("@tester").length).toBeGreaterThan(0);
+		expect(document.querySelector('[data-landing="l1"] [data-verdict="verified"]')).not.toBeNull();
+		expect(document.querySelector('[data-landing="l2"] [data-verdict="outdated"]')).not.toBeNull();
+		fireEvent.click(screen.getByRole("button", { name: "b.ts" }));
+		expect(getDefaultStore().get(filePreviewContextReadonlyAtom)).toEqual({
+			items: [
+				{ name: "a.ts", path: "/work/src/a.ts" },
+				{ name: "b.ts", path: "/work/b.ts" },
+			],
+			index: 1,
+		});
+	});
+
+	it("hides the landings view when the swarm has no landing records", () => {
+		render(<SwarmActivityTabPanel />);
+		expect(screen.queryByRole("button", { name: "view.landings" })).toBeNull();
 	});
 });
 

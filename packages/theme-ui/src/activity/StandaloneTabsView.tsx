@@ -1,8 +1,9 @@
 import { ButtonGroup, ButtonGroupItem } from "@astravia-org/ui/button-group";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@astravia-org/ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@astravia-org/ui/dropdown-menu";
 import { cn } from "@astravia-org/ui/utils";
 import { type JSX, type ReactNode, type RefObject, useLayoutEffect, useRef } from "react";
 import { useHeaderCrowded } from "../app-shell/header-crowding";
+import { type HiddenTabEntryView, TabMenuItem } from "./PluginTabPickerView";
 import { tabShift, useTabStripReorder, useTabStripScroll } from "./use-tab-strip";
 
 export interface StandaloneTabItem {
@@ -12,12 +13,8 @@ export interface StandaloneTabItem {
 	readonly badge?: number;
 }
 
-export interface StandaloneAddableTabView {
-	readonly key: string;
-	readonly label: string;
-	readonly icon?: ReactNode;
-	readonly subtitle?: string;
-}
+/** 「+」菜单里还能添加的标签卡；与分屏下拉共用同一个条目类型。 */
+export type StandaloneAddableTabView = HiddenTabEntryView;
 
 export interface StandaloneTabsViewProps {
 	readonly sessionTitle: string;
@@ -30,6 +27,7 @@ export interface StandaloneTabsViewProps {
 	readonly onClose: (key: string) => void;
 	readonly onAdd: (key: string) => void;
 	readonly onReorder: (keys: string[]) => void;
+	readonly onTabContextMenu?: (key: string, point: { readonly x: number; readonly y: number }) => void;
 	readonly labels: {
 		readonly tabList: string;
 		readonly session: string;
@@ -52,18 +50,41 @@ function TabIcon({ icon, className }: { readonly icon: ReactNode; readonly class
 	);
 }
 
+/**
+ * 标签是幽灵态的 ButtonGroup：没有容器底，当前标签是一颗 GlassButton 的样子，其余悬停才有底色，相邻标签之间一条细竖线。
+ * 当前标签两侧不画线，底色已经把它和邻居分开。用 ::after 是因为幽灵态会关掉子项的 ::before。
+ * 一格里有「切换」和「关闭」两个按钮，ButtonGroupItem 只能是单个按钮，所以格子自己画同一套状态。
+ */
 const TAB_SHELL_CLASS = "group/tab relative flex shrink-0 rounded-full transition-colors";
+
+/**
+ * `@astravia-org/ui/glass-button` 目前还没有导出 surface class，这里按 GlassButton 同一套 token 写一份。
+ * 顶栏底是纯色，不需要模糊；标签条会裁剪内容，带外投影会被切出直角，只保留内侧亮边。
+ */
+const ACTIVE_TAB_SURFACE_CLASS =
+	"shadow-none bg-foreground/[0.11] dark:bg-white/[0.08] dark:shadow-[inset_0_1px_0_rgb(255_255_255/0.12),inset_0_-1px_0_rgb(255_255_255/0.05),inset_0_0_20px_rgb(255_255_255/0.03)]";
 const TAB_DIVIDER_CLASS =
 	"after:pointer-events-none after:absolute after:top-1/2 after:-left-[4.5px] after:h-3.5 after:w-px after:-translate-y-1/2 after:bg-foreground/15";
+/** 拖起来的标签浮在别的标签上面，底色必须不透明。投影要小：标签条上下只留 8px，大投影会被裁出直角。 */
 const TAB_DRAGGING_CLASS =
 	"z-10 cursor-grabbing bg-[color-mix(in_srgb,var(--foreground)_14%,var(--background))] shadow-sm transition-none";
 const TAB_BUTTON_CLASS =
 	"flex h-8 min-w-0 flex-1 items-center gap-1.5 rounded-full pl-3 text-[13px] font-medium text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring aria-selected:text-foreground";
 
-function tabSurface(active: boolean): { readonly className: string; readonly "data-active"?: true } {
-	return active
-		? { className: "bg-foreground/[0.11] text-foreground", "data-active": true }
-		: { className: "hover:bg-foreground/[0.07]" };
+/** 标签底：当前标签用 GlassButton 的材质，其余平时没有底。 */
+function tabSurface(active: boolean): {
+	readonly className: string;
+	readonly "data-active"?: true;
+	readonly "data-slot"?: string;
+	readonly "data-variant"?: string;
+} {
+	if (!active) return { className: "hover:bg-foreground/[0.07]" };
+	return {
+		className: ACTIVE_TAB_SURFACE_CLASS,
+		"data-active": true,
+		"data-slot": "glass-button",
+		"data-variant": "glass",
+	};
 }
 
 function TabLabel({ children }: { readonly children: string }): JSX.Element {
@@ -86,7 +107,7 @@ function AddTabMenu({
 	onAdd,
 }: {
 	readonly label: string;
-	readonly entries: readonly StandaloneAddableTabView[];
+	readonly entries: readonly HiddenTabEntryView[];
 	readonly onAdd: (key: string) => void;
 }): JSX.Element {
 	return (
@@ -99,17 +120,9 @@ function AddTabMenu({
 					icon={<span aria-hidden className="icon-[mdi--plus] h-4 w-4" />}
 				/>
 			</DropdownMenuTrigger>
-			<DropdownMenuContent align="start" className="max-h-80 w-56 overflow-y-auto">
+			<DropdownMenuContent align="start" className="max-h-80 w-56">
 				{entries.map((entry) => (
-					<DropdownMenuItem key={entry.key} onSelect={() => onAdd(entry.key)}>
-						{entry.icon != null ? <TabIcon icon={entry.icon} /> : null}
-						<span className="min-w-0 flex-1 truncate">{entry.label}</span>
-						{entry.subtitle ? (
-							<span className="max-w-[6rem] shrink-0 truncate text-[11px] text-muted-foreground">
-								{entry.subtitle}
-							</span>
-						) : null}
-					</DropdownMenuItem>
+					<TabMenuItem key={entry.key} entry={entry} onSelect={onAdd} />
 				))}
 			</DropdownMenuContent>
 		</DropdownMenu>
@@ -155,6 +168,7 @@ export function StandaloneTabsView({
 	onClose,
 	onAdd,
 	onReorder,
+	onTabContextMenu,
 	labels,
 }: StandaloneTabsViewProps): JSX.Element {
 	const { stripRef, overflow, onScroll, onWheel } = useTabStripScroll(active, tabs.length);
@@ -231,6 +245,11 @@ export function StandaloneTabsView({
 							<div
 								key={tab.key}
 								data-tabkey={tab.key}
+								onContextMenu={(event) => {
+									if (!onTabContextMenu) return;
+									event.preventDefault();
+									onTabContextMenu(tab.key, { x: event.clientX, y: event.clientY });
+								}}
 								{...(drag?.key === tab.key ? {} : surface)}
 								className={cn(
 									TAB_SHELL_CLASS,

@@ -655,9 +655,10 @@ export class SwarmRuntimePortImpl implements SwarmRuntimePort {
 				if (!copyDir) continue;
 				current = (await this.measureWorkerCopy(current, worker)).session;
 			}
+			const { pauseReason: _pauseReason, pausedAt: _pausedAt, ...withoutPause } = current;
 			if (input.choice?.kind === "continue") {
 				const resumed: SwarmSessionDocument = {
-					...current,
+					...withoutPause,
 					status: "running",
 					workers: current.workers.map((worker) =>
 						worker.state === "paused" ? { ...worker, state: "idle" as const, unfinishedTurn: true } : worker,
@@ -670,7 +671,7 @@ export class SwarmRuntimePortImpl implements SwarmRuntimePort {
 			const unfinishedNumbers = new Set(input.unfinished ?? []);
 			const summary = input.summary.trim();
 			const next: SwarmSessionDocument = {
-				...current,
+				...withoutPause,
 				...(summary ? { summary } : {}),
 				tasks: current.tasks.map((task, index) => {
 					if (task.state === "completed" || task.state === "failed" || task.state === "cancelled") return task;

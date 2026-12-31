@@ -142,6 +142,20 @@ describe("SwarmStages", () => {
 		expect(screen.queryByRole("button", { name: "stage.end.landAll" })).toBeNull();
 	});
 
+	it("shows the ending stage again after the swarm continues and later ends", async () => {
+		showSwarm(swarmDocument({ status: "ending" }));
+		render(<SwarmStages />);
+		fireEvent.click(await screen.findByRole("button", { name: "stage.end.reviewEach" }));
+		expect(screen.queryByRole("button", { name: "stage.end.landAll" })).toBeNull();
+
+		showSwarm(swarmDocument({ status: "running" }), "runtime-2");
+		await act(async () => {
+			await Promise.resolve();
+		});
+		showSwarm(swarmDocument({ status: "ending" }), "runtime-3");
+		expect(await screen.findByRole("button", { name: "stage.end.landAll" })).toBeTruthy();
+	});
+
 	it("opens the ending stage on an end request from the activity panel and lands all", async () => {
 		showSwarm(swarmDocument({ status: "running" }));
 		render(<SwarmStages />);
@@ -182,6 +196,21 @@ describe("SwarmStages", () => {
 			await Promise.resolve();
 		});
 		expect(await screen.findByRole("button", { name: "stage.restart.continue" })).toBeTruthy();
+	});
+
+	it("keeps a dismissed restart stage closed across polling reloads of the same pause", async () => {
+		showSwarm(restartedSwarm(7));
+		render(<SwarmStages />);
+		fireEvent.click(await screen.findByRole("button", { name: "stage.restart.later" }));
+		expect(screen.queryByRole("button", { name: "stage.restart.continue" })).toBeNull();
+		// 重新加载或轮询时会话可能短暂缺席，再读回同一阶段的暂停状态。
+		showSwarm(null, "runtime-2");
+		await waitFor(() => expect(screen.queryByRole("button", { name: "stage.restart.continue" })).toBeNull());
+		showSwarm(restartedSwarm(7), "runtime-1");
+		await act(async () => {
+			await Promise.resolve();
+		});
+		expect(screen.queryByRole("button", { name: "stage.restart.continue" })).toBeNull();
 	});
 
 	it("can still be closed while a slow action is pending, and does not stay disabled", async () => {

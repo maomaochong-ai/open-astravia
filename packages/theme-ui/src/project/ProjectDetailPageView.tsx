@@ -295,7 +295,7 @@ export function ProjectDetailPageView({
 											<div className="flex items-center gap-3">
 												{runningTaskCount > 0 && (
 													<span className="flex items-center gap-1.5 text-[11px] text-muted-foreground/60">
-														<span className="h-1.5 w-1.5 rounded-full bg-emerald-500/80 animate-pulse" />
+														<span className="astravia-live-dot h-1.5 w-1.5 rounded-full bg-emerald-500/80" />
 														{labels.runningTasks}
 													</span>
 												)}
@@ -310,7 +310,7 @@ export function ProjectDetailPageView({
 										) : (
 											runningSessionCount > 0 && (
 												<span className="flex items-center gap-1.5 text-[11px] text-muted-foreground/60">
-													<span className="h-1.5 w-1.5 rounded-full bg-emerald-500/80 animate-pulse" />
+													<span className="astravia-live-dot h-1.5 w-1.5 rounded-full bg-emerald-500/80" />
 													{labels.running}
 												</span>
 											)
@@ -330,7 +330,7 @@ export function ProjectDetailPageView({
 												<div className="flex min-w-0 flex-1 items-center gap-2.5">
 													{task.running ? (
 														<span className="relative flex h-2 w-2 shrink-0">
-															<span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
+															<span className="absolute inline-flex astravia-live-ping h-full w-full rounded-full bg-emerald-400 opacity-0" />
 															<span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
 														</span>
 													) : (
@@ -368,7 +368,7 @@ export function ProjectDetailPageView({
 												<div className="flex min-w-0 flex-1 items-center gap-2.5">
 													{session.running ? (
 														<span className="relative flex h-2 w-2 shrink-0">
-															<span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
+															<span className="absolute inline-flex astravia-live-ping h-full w-full rounded-full bg-emerald-400 opacity-0" />
 															<span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
 														</span>
 													) : session.pinned ? (

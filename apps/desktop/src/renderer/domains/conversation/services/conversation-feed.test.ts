@@ -453,6 +453,21 @@ describe("conversation feed", () => {
 		);
 	});
 
+	it("ignores an in-flight history delta for an unbound feed while switching sessions", () => {
+		const state = createConversationFeedState();
+		const leaked = createConversationUserMessage({ id: "u-old", entryId: "e-old", turnId: "t-old", text: "old" });
+
+		const next = reduce(state, {
+			type: "history.appended",
+			runtimeId: "runtime-old",
+			items: [leaked],
+			revision: 1,
+		});
+
+		expect(next).toBe(state);
+		expect(next.items).toEqual([]);
+	});
+
 	it("rejoining a running Turn shows exactly what staying would have shown, whenever history was read", () => {
 		const turn = [
 			turnStarted("t1", 10),

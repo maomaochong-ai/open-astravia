@@ -139,3 +139,24 @@
 	mask-image: none;
 	-webkit-mask-image: none;
 }
+
+/* 消息流嵌在浮动卡片里（[data-message-feed-embedded]）：头上没有顶栏要让，只留一小段渐隐，顶栏那段空白也换成刚好让过渐隐的一小段。
+   `:root` 是为了压过上面非 mac 的吸顶位置。 */
+:root [data-message-feed-embedded] .message-feed-fade,
+:root [data-header-overlay="true"] [data-message-feed-embedded] .message-feed-fade {
+	--message-feed-sticky-top: 0px;
+	--message-feed-fade-content: linear-gradient(
+		to bottom,
+		transparent 0,
+		black 16px,
+		black calc(100% - 24px),
+		transparent 100%
+	);
+	--message-feed-fade-gutter: linear-gradient(to bottom, black, black);
+}
+
+:root [data-message-feed-embedded] [data-message-feed-layout-part="top-inset"],
+[data-header-overlay="true"] [data-message-feed-embedded] [data-message-feed-layout-part="top-inset"] {
+	/* 让第一条消息停在渐隐下面。 */
+	height: 16px;
+}

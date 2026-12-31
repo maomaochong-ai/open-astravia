@@ -109,6 +109,31 @@ function cacheKeyFor(theme: string, language: string, code: string): string {
 	return `${theme}\0${language}\0${hashCodeContent(code)}`;
 }
 
+export interface HighlightPreparation {
+	readonly eligible: boolean;
+	readonly cacheKey: string;
+}
+
+const NOT_ELIGIBLE: HighlightPreparation = { eligible: false, cacheKey: "" };
+
+/**
+ * 决定一次渲染是否需要高亮缓存。
+ *
+ * `live` 流式尾块只渲染等宽纯文本，永远不会调用 Shiki；若此时仍扫描全文计算预算与内容哈希，
+ * 每个流式 token 都要遍历整段代码（O(长度)），长代码块流式输出时是持续的渲染进程 CPU 开销。
+ * 因此 live 直接短路，等流式结束（live 变 false）再一次性计算预算与缓存键。
+ */
+export function prepareHighlight(
+	code: string,
+	language: string,
+	theme: "light" | "dark",
+	live: boolean,
+): HighlightPreparation {
+	if (live) return NOT_ELIGIBLE;
+	if (!withinHighlightBudget(code, language)) return NOT_ELIGIBLE;
+	return { eligible: true, cacheKey: cacheKeyFor(theme, language, code) };
+}
+
 function PlainCode({ code, fontSizeClass }: { code: string; fontSizeClass: string }): JSX.Element {
 	return (
 		// 内边距对齐表格单元格：左侧宽一档，正文与表头同一光学边线。
@@ -129,8 +154,10 @@ export function SyntaxHighlightedCode({
 	live = false,
 }: SyntaxHighlightedCodeProps): JSX.Element {
 	const language = lang || "text";
-	const eligible = useMemo(() => withinHighlightBudget(code, language), [code, language]);
-	const cacheKey = useMemo(() => eligible ? cacheKeyFor(theme, language, code) : "", [eligible, theme, language, code]);
+	const { eligible, cacheKey } = useMemo(
+		() => prepareHighlight(code, language, theme, live),
+		[code, language, live, theme],
+	);
 	const html = HTML_CACHE.get(cacheKey) ?? null;
 	const hostRef = useRef<HTMLDivElement>(null);
 	const [inView, setInView] = useState(html !== null);

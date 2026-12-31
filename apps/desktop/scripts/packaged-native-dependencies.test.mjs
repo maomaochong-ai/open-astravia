@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import {
+	isForeignPrebuild,
 	pruneKoffiNativeBuilds,
 	resolveKoffiNativeTriplets,
 	resolveMainBundleExternals,
@@ -84,38 +85,105 @@ test("stages every dependency the main bundle marks external", () => {
 	}
 });
 
-test("keeps ws in every artifact and koffi only on Windows", () => {
+test("keeps ws and koffi in every artifact", () => {
 	for (const platform of ["darwin", "win32", "linux"]) {
 		const result = resolvePackagedNativeDependencies(new Set([platform]));
 		assert.ok(result.required.includes("ws"), `${platform} 产物缺少 ws`);
-	}
-	assert.ok(resolvePackagedNativeDependencies(new Set(["win32"])).required.includes("koffi"));
-	assert.ok(resolvePackagedNativeDependencies(new Set(["win32"])).asarUnpack.includes("node_modules/koffi/**/*"));
-	for (const platform of ["darwin", "linux"]) {
-		assert.ok(!resolvePackagedNativeDependencies(new Set([platform])).required.includes("koffi"));
+		// 缺了 koffi，手机远程桌面在这个系统上只能看、不能操作。
+		assert.ok(result.required.includes("koffi"), `${platform} 产物缺少 koffi`);
+		assert.ok(result.asarUnpack.includes("node_modules/koffi/**/*"), `${platform} 的 koffi.node 没有被 unpack`);
 	}
 });
 
-test("prunes koffi native builds down to the target platform", () => {
-	assert.deepEqual(resolveKoffiNativeTriplets(["win32-x64", "darwin-arm64"]), ["win32_x64"]);
-	assert.deepEqual(resolveKoffiNativeTriplets(["darwin-arm64", "linux-x64"]), []);
+test("ships only the target system's koffi binaries", () => {
+	const mac = new Set(["darwin"]);
+	for (const kept of [
+		"",
+		"index.js",
+		"build",
+		"build/koffi",
+		"build/koffi/darwin_arm64/koffi.node",
+		"build\\koffi\\darwin_x64",
+	]) {
+		assert.equal(isForeignPrebuild("koffi", kept, mac), false, kept);
+	}
+	for (const dropped of ["build/koffi/win32_x64", "build/koffi/linux_x64/koffi.node", "build\\koffi\\musl_x64"]) {
+		assert.equal(isForeignPrebuild("koffi", dropped, mac), true, dropped);
+	}
 
-	const pkgDir = mkdtempSync(join(tmpdir(), "astravia-koffi-"));
-	try {
-		for (const triplet of ["win32_x64", "win32_arm64", "linux_x64", "darwin_arm64"]) {
+	const windows = new Set(["win32"]);
+	assert.equal(isForeignPrebuild("koffi", "build/koffi/win32_arm64/koffi.node", windows), false);
+	assert.equal(isForeignPrebuild("koffi", "build/koffi/darwin_arm64/koffi.node", windows), true);
+	assert.equal(isForeignPrebuild("koffi", "build/koffi/linux_x64/koffi.node", windows), true);
+
+	const linux = new Set(["linux"]);
+	assert.equal(isForeignPrebuild("koffi", "build/koffi/linux_x64/koffi.node", linux), false);
+	// musl 与 glibc 都是 linux 目标，Alpine 上也要能用。
+	assert.equal(isForeignPrebuild("koffi", "build/koffi/musl_arm64/koffi.node", linux), false);
+	assert.equal(isForeignPrebuild("koffi", "build/koffi/win32_x64/koffi.node", linux), true);
+
+	// 没有 prebuild 规则的包不受影响。
+	assert.equal(isForeignPrebuild("ws", "build/koffi/win32_x64", mac), false);
+});
+
+test("prunes koffi native builds down to the target platform", () => {
+	assert.deepEqual(resolveKoffiNativeTriplets(["win32-x64", "darwin-arm64", "linux-arm64"]), [
+		"win32_x64",
+		"darwin_arm64",
+		"linux_arm64",
+	]);
+	assert.deepEqual(resolveKoffiNativeTriplets(["freebsd-x64"]), []);
+
+	const seed = (pkgDir) => {
+		for (const triplet of [
+			"win32_x64",
+			"win32_arm64",
+			"darwin_arm64",
+			"darwin_x64",
+			"linux_x64",
+			"musl_x64",
+			"freebsd_x64",
+		]) {
 			mkdirSync(join(pkgDir, "build", "koffi", triplet), { recursive: true });
 			writeFileSync(join(pkgDir, "build", "koffi", triplet, "koffi.node"), triplet);
 		}
+	};
 
+	const pkgDir = mkdtempSync(join(tmpdir(), "astravia-koffi-"));
+	try {
+		seed(pkgDir);
 		pruneKoffiNativeBuilds(pkgDir, ["win32-x64", "win32-arm64"]);
 		assert.deepEqual(readdirSync(join(pkgDir, "build", "koffi")).sort(), ["win32_arm64", "win32_x64"]);
 
-		pruneKoffiNativeBuilds(pkgDir, ["win32-x64"]);
-		assert.deepEqual(readdirSync(join(pkgDir, "build", "koffi")), ["win32_x64"]);
-		assert.equal(existsSync(join(pkgDir, "build", "koffi", "win32_x64", "koffi.node")), true);
+		rmSync(join(pkgDir, "build"), { recursive: true, force: true });
+		seed(pkgDir);
+		pruneKoffiNativeBuilds(pkgDir, ["darwin-arm64", "linux-x64"]);
+		// 按 OS 保留：同 OS 另一架构与 musl 都留下，其他系统的二进制删除。
+		assert.deepEqual(readdirSync(join(pkgDir, "build", "koffi")).sort(), [
+			"darwin_arm64",
+			"darwin_x64",
+			"linux_x64",
+			"musl_x64",
+		]);
+		assert.equal(existsSync(join(pkgDir, "build", "koffi", "linux_x64", "koffi.node")), true);
 
 		// 目标原生模块缺失要构建期失败，而不是静默产出起不来的安装包。
-		assert.throws(() => pruneKoffiNativeBuilds(pkgDir, ["win32-arm64"]), /koffi native module missing for win32_arm64/);
+		assert.throws(
+			() => pruneKoffiNativeBuilds(pkgDir, ["win32-x64"]),
+			/koffi native module missing for win32_x64/,
+		);
+
+		// build/koffi 整个目录不存在时也不应抛底层 ENOENT，而是给出明确的缺失错误。
+		const emptyDir = mkdtempSync(join(tmpdir(), "astravia-koffi-empty-"));
+		try {
+			pruneKoffiNativeBuilds(emptyDir, []);
+			assert.throws(
+				() => pruneKoffiNativeBuilds(emptyDir, ["linux-x64"]),
+				/koffi native module missing for linux_x64/,
+			);
+		} finally {
+			rmSync(emptyDir, { recursive: true, force: true });
+		}
 	} finally {
 		rmSync(pkgDir, { recursive: true, force: true });
 	}

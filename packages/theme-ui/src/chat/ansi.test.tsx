@@ -31,6 +31,21 @@ describe("parseAnsi", () => {
 		});
 	});
 
+	it("understands colon sub-parameters for truecolor, 256-color and underline styles", () => {
+		expect(parseAnsi("\u001b[38:2::1:2:3mrgb\u001b[0m")[0]?.style.fg).toBe("rgb(1, 2, 3)");
+		expect(parseAnsi("\u001b[38:2:10:20:30mlegacy\u001b[0m")[0]?.style.fg).toBe("rgb(10, 20, 30)");
+		expect(parseAnsi("\u001b[48:2::4:5:6mbg\u001b[0m")[0]?.style.bg).toBe("rgb(4, 5, 6)");
+		expect(parseAnsi("\u001b[38:5:196mred\u001b[0m")[0]?.style.fg).toBe("rgb(255, 0, 0)");
+		expect(parseAnsi("\u001b[4:3mcurly\u001b[0m")[0]?.style.underline).toBe(true);
+		expect(parseAnsi("\u001b[4:3mcurly\u001b[4:0mplain\u001b[0m")[1]?.style.underline).toBeUndefined();
+	});
+
+	it("treats an empty SGR sequence as a reset", () => {
+		const spans = parseAnsi("\u001b[31mred\u001b[mplain");
+		expect(spans[0]?.style.fg).toBe("var(--term-red)");
+		expect(spans[1]?.style.fg).toBeUndefined();
+	});
+
 	it("merges adjacent text with the same style", () => {
 		const spans = parseAnsi("\u001b[31ma\u001b[31mb\u001b[0m c");
 		expect(spans).toHaveLength(2);

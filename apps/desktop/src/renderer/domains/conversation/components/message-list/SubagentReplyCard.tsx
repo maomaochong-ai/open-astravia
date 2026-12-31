@@ -15,7 +15,7 @@ export function SubagentReplyCard({ task }: { task: SubagentTask }): JSX.Element
 				<div className="truncate text-[13px] font-semibold text-foreground/90">{name}</div>
 				<div className="truncate text-[11px] text-muted-foreground">{t(`subagentCard.status.${task.status}`)}</div>
 			</div>
-			{isSubagentActive(task.status) ? <span className="h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-primary" aria-hidden="true" /> : null}
+			{isSubagentActive(task.status) ? <span className="astravia-live-dot h-1.5 w-1.5 shrink-0 rounded-full bg-primary" aria-hidden="true" /> : null}
 			<button
 				type="button"
 				disabled={!canOpen}

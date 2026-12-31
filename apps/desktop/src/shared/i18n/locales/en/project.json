@@ -71,6 +71,7 @@
 		"dialogs": {
 			"deleteSessionTitle": "Delete session",
 			"deleteSessionMessage": "Permanently delete the session \"{{name}}\"? This cannot be undone.",
+			"deleteSessionFailed": "Could not delete the session: {{reason}}",
 			"deleteBatchTitle": "Delete batch project",
 			"deleteBatchMessage": "Delete batch project \"{{name}}\"? This cannot be undone.",
 			"deleteConfirm": "Delete",
@@ -284,15 +285,14 @@
 		"close": "Close tab",
 		"sessionRunning": "Running",
 		"sessionWaiting": "Waiting for you",
-		"menu": "Session layout menu",
+		"menu": "Standalone mode",
 		"exit": "Back to split view",
 		"closeAll": "Close all panel tabs",
-		"enter": "Open in standalone mode"
+		"enter": "Standalone mode"
 	},
 	"tabPicker": {
 		"moreTabs": "More tabs",
 		"hiddenPanels": "Hidden panels",
-		"availablePanels": "Add panels",
 		"hideTab": "Hide tab",
 		"menu": "Tab menu",
 		"closeTab": "Close tab",
@@ -300,8 +300,6 @@
 		"closeRight": "Close tabs to the right",
 		"closeOthers": "Close other tabs",
 		"closeAll": "Close all tabs",
-		"enterFullScreen": "Enter full screen",
-		"exitFullScreen": "Exit full screen",
 		"availablePlugins": "Add plugin panels"
 	},
 	"tour": {

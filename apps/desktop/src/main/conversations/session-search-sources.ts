@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { isAbsolute, join, relative, resolve } from "node:path";
 import { UNAVAILABLE_RUNTIME_SESSION_ACCESS } from "../../shared/session-access.js";
 import { getProject } from "../batch-tasks/batch-task-storage.js";
 import {
@@ -7,7 +7,7 @@ import {
 	DEFAULT_IM_CONVERSATION_CWD,
 	readDesktopConfig,
 } from "../config/desktop-config-store.js";
-import { resolveSessionDirForCwd } from "./session-paths.js";
+import { isConversationCwd, resolveSessionDirForCwd, resolveSessionListCwd } from "./session-paths.js";
 import type { SessionSearchSource } from "./session-search-service.js";
 
 export async function listDesktopSessionSearchSources(): Promise<SessionSearchSource[]> {
@@ -67,4 +67,45 @@ export async function listDesktopSessionSearchSources(): Promise<SessionSearchSo
 		});
 	}
 	return [...new Map(sources.map((source) => [resolve(source.cwd), source])).values()];
+}
+
+function isWithin(child: string, parent: string): boolean {
+	const rel = relative(resolve(parent), resolve(child));
+	return rel === "" || (!rel.startsWith("..") && !isAbsolute(rel));
+}
+
+/** 只要列出来的一个会话：`cwd` 取自会话头，读不出来（文件已删除或损坏）时为 undefined。 */
+export interface WatchedSessionLocation {
+	readonly path: string;
+	readonly cwd: string | undefined;
+}
+
+/**
+ * 只列「进行中 / 最近打开」这几个会话时，不列任何目录——列目录会完整读取并解析其中每个会话文件，
+ * 冷启动后第一次打开启动器就要占满一个核好几秒。用会话头里的 cwd（唯一可靠的归属来源，见
+ * session.ts 的 LIST_RUNNING_CWDS）找到每个会话所属的来源，只读这几个文件。
+ *
+ * 会话头都读不出来的，列目录同样列不出来，直接略过。
+ * 批量任务的会话列表本来就随来源内联、不读目录，始终保留。
+ */
+export function narrowSessionSearchSources(
+	sources: readonly SessionSearchSource[],
+	watched: readonly WatchedSessionLocation[],
+): SessionSearchSource[] {
+	const owns = (source: SessionSearchSource, cwd: string): boolean => {
+		switch (source.kind) {
+			case "conversation":
+				return isConversationCwd(cwd);
+			case "claw":
+				return isWithin(cwd, DEFAULT_IM_CONVERSATION_CWD);
+			default:
+				// worktree 里运行的会话归它的项目。
+				return resolve(resolveSessionListCwd(cwd)) === resolve(source.cwd);
+		}
+	};
+	return sources.flatMap((source) => {
+		if (source.kind === "batch") return [source];
+		const sessionPaths = watched.flatMap(({ path, cwd }) => (cwd !== undefined && owns(source, cwd) ? [path] : []));
+		return sessionPaths.length > 0 ? [{ ...source, sessionPaths }] : [];
+	});
 }

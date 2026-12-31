@@ -182,7 +182,14 @@ function isForeignWrite(state: ConversationFeedState, action: ConversationFeedAc
 	if (action.type === "feed.bound" || !("runtimeId" in action) || action.runtimeId === undefined) return false;
 	if (state.runtimeId === action.runtimeId) return false;
 	if (state.runtimeId !== null) return true;
-	return action.type === "runtime.events" || action.type === "history.loaded" || action.type === "feed.attached";
+	// 未绑定的 feed 属于即将到来的会话：上一个会话在飞的增量历史/事件回包不能写进来，
+	// 否则切换会话时旧会话新增的消息会先落进新会话，绑定后也清不掉。
+	return (
+		action.type === "runtime.events" ||
+		action.type === "history.loaded" ||
+		action.type === "history.appended" ||
+		action.type === "feed.attached"
+	);
 }
 
 /** Unconfirmed sends of this feed, to be restored when its Runtime is shown again. */

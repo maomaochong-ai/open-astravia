@@ -73,8 +73,9 @@ export function useSessionContextMenuModel(
 	}, [onClose, session.cwd]);
 
 	const handleDelete = useCallback(() => {
+		onClose();
 		onDelete(session);
-	}, [onDelete, session]);
+	}, [onClose, onDelete, session]);
 	const handleTogglePin = useCallback(() => {
 		setSessionPinned({ path: session.path, pinned: !pinned });
 		onClose();

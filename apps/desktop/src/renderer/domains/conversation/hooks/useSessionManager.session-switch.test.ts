@@ -1133,3 +1133,115 @@ it("已有会话的 create 在返回前被取代时不会删掉它的文件", { 
 		await secondOpening;
 	});
 });
+
+it("截断预览的完整历史尚未提交时，attach 不能用未就绪的游标跳过历史导致尾部截断", { timeout: 30_000 }, async () => {
+	const { activeSessionAtom, chatMessagesAtom } = await import("@shared/store/atoms");
+	const { useSessionManager } = await import("./useSessionManager");
+	const { historyDelta } = await import("@/shared/history-delta");
+	const store = getDefaultStore();
+	vi.stubGlobal("requestIdleCallback", (callback: () => void) => setTimeout(callback, 0));
+	const fullHistory = Array.from({ length: 401 }, (_, index) => ({
+		type: "message" as const,
+		entryId: `e-${index}`,
+		messageId: `m-${index}`,
+		message: { role: "user" as const, content: `message ${index}`, timestamp: index + 1 },
+	}));
+	const tailHistory = fullHistory.slice(-1);
+	const openViewer = deferred<{ history: typeof fullHistory }>();
+	const createResult = deferred<{ cwd: string; sessionId: string; sessionPath: string }>();
+	const attachCursors: unknown[] = [];
+	const sessionApi = {
+		autoTitle: vi.fn(),
+		create: vi.fn(() => createResult.promise),
+		delete: vi.fn(async () => undefined),
+		getFullHistory: vi.fn(async () => fullHistory),
+		getHistorySince: vi.fn(async () => ({
+			mode: "full",
+			items: fullHistory,
+			length: fullHistory.length,
+			anchorEntryId: "e-400",
+		})),
+		getQueueState: vi.fn(async () => ({ paused: false, entries: [] })),
+		getSessionPath: vi.fn(async () => secondSessionPath),
+		getState: vi.fn(async () => ({
+			activeToolNames: [],
+			contextPercent: null,
+			contextWindow: 128_000,
+			executionMode: "full-access" as const,
+			isStreaming: false,
+			messageCount: fullHistory.length,
+			model: null,
+			scenario: "project" as const,
+		})),
+		openViewer: vi.fn(() => openViewer.promise),
+		openViewerTail: vi.fn(async () => ({ history: tailHistory, truncated: true })),
+		prompt: vi.fn(),
+		attach: vi.fn(
+			async (
+				_sessionId: string,
+				handlers: { onSnapshot: (snapshot: unknown) => void; onEvent: (event: unknown) => void },
+				cursor: unknown,
+			) => {
+				attachCursors.push(cursor);
+				const delta = historyDelta(fullHistory as never, (cursor ?? null) as never);
+				handlers.onSnapshot(delta.mode === "unchanged" ? { historyUnchanged: true } : { history: fullHistory });
+				return vi.fn();
+			},
+		),
+		subscribe: vi.fn(async () => vi.fn()),
+		updateSettings: vi.fn(async () => undefined),
+	};
+	Object.defineProperty(window, "astravia", {
+		configurable: true,
+		value: {
+			batchTasks: { resumeTaskWithText: vi.fn() },
+			config: { get: vi.fn() },
+			dialog: { persistImages: vi.fn() },
+			session: sessionApi,
+		},
+	});
+	store.set(activeSessionAtom, null);
+	store.set(chatMessagesAtom, []);
+
+	function Probe() {
+		manager = useSessionManager();
+		return null;
+	}
+
+	await act(async () => {
+		root = createRoot(container as HTMLDivElement);
+		root.render(createElement(Probe));
+	});
+
+	let opening: Promise<void> | undefined;
+	await act(async () => {
+		opening = manager?.openSession(cwd, secondSessionPath, undefined, { interactionId: "open-large" });
+		await Promise.resolve();
+		await Promise.resolve();
+	});
+	// 完整历史读取返回后开始分片映射（401 条会在第 400 条让出主线程）；此时让 create 返回，
+	// attach 会在完整预览提交之前发起。
+	await act(async () => {
+		openViewer.resolve({ history: fullHistory });
+		await Promise.resolve();
+	});
+	await act(async () => {
+		createResult.resolve({ cwd, sessionId: "runtime-large", sessionPath: secondSessionPath });
+		await Promise.resolve();
+		await Promise.resolve();
+	});
+	await act(async () => {
+		await new Promise((resolve) => setTimeout(resolve, 80));
+	});
+	await act(async () => {
+		await opening;
+		await new Promise((resolve) => setTimeout(resolve, 80));
+	});
+
+	const items = store.get(chatMessagesAtom);
+	expect(items).toHaveLength(fullHistory.length);
+	const first = items[0];
+	const last = items.at(-1);
+	expect(first?.kind === "user" ? first.text : undefined).toBe("message 0");
+	expect(last?.kind === "user" ? last.text : undefined).toBe("message 400");
+});

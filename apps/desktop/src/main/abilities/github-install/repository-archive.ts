@@ -11,7 +11,13 @@ import { GitHubInstallError } from "./github-client.js";
 
 const MAX_ENTRIES = 100_000;
 const MAX_METADATA_BYTES = 1024 * 1024;
+const MAX_METADATA_TOTAL_BYTES = 16 * 1024 * 1024;
+const MAX_ENTRY_BYTES = 32 * 1024 * 1024;
+const MAX_UNCOMPRESSED_BYTES = 200 * 1024 * 1024;
 const MAX_PACKED_BYTES = 200 * 1024 * 1024;
+/** 高压缩比只可能是重复数据（合法文本约 5-20 倍），超过即按 zip bomb 预检拒绝。 */
+const MAX_COMPRESSION_RATIO = 200;
+const MIN_RATIO_CHECK_BYTES = 1024 * 1024;
 /** 依赖与版本库数据里也会有别人的 plugin.json、SKILL.md。 */
 const SKIPPED_DIRECTORIES = new Set(["node_modules", ".git"]);
 const SKILL_NAME_PATTERN = /^[a-z0-9-]{1,64}$/u;
@@ -61,10 +67,26 @@ export class RepositoryArchive {
 		if (entries.length > MAX_ENTRIES) throw new GitHubInstallError("too-large");
 		const comment = zip.getZipComment();
 		if (/^[a-f\d]{40}$/iu.test(comment)) this.commit = comment;
+		let totalUncompressed = 0;
 		for (const entry of entries) {
 			if (entry.isDirectory || (entry.header.flags & 1) !== 0) continue;
 			// 符号链接可能指向仓库之外，一律不带进安装包。
 			if (((entry.attr >>> 16) & 0o170000) === 0o120000) continue;
+			// 解压前先按 header 声明的未压缩大小做硬上限与压缩比预检，避免 zip bomb 在 getData() 时打爆内存。
+			const declaredSize = entry.header.size;
+			const compressedSize = entry.header.compressedSize;
+			if (!Number.isSafeInteger(declaredSize) || declaredSize < 0 || declaredSize > MAX_ENTRY_BYTES) {
+				throw new GitHubInstallError("too-large");
+			}
+			totalUncompressed += declaredSize;
+			if (totalUncompressed > MAX_UNCOMPRESSED_BYTES) throw new GitHubInstallError("too-large");
+			if (
+				declaredSize >= MIN_RATIO_CHECK_BYTES &&
+				compressedSize > 0 &&
+				declaredSize / compressedSize > MAX_COMPRESSION_RATIO
+			) {
+				throw new GitHubInstallError("too-large");
+			}
 			const name = entry.entryName.replaceAll("\\", "/");
 			const path = name.slice(name.indexOf("/") + 1);
 			if (!path || posix.isAbsolute(path) || posix.normalize(path) !== path || path.startsWith("../")) continue;
@@ -128,10 +150,17 @@ export class RepositoryArchive {
 
 	/** 把一个目录重新打成安装包，目录本身成为包的根。 */
 	pack(directory: string): Buffer {
+		const files = this.filesIn(directory);
+		// 先只按 header 汇总声明大小，超限时不解压任何一个条目。
+		let declared = 0;
+		for (const [, entry] of files) {
+			declared += entry.header.size;
+			if (declared > MAX_PACKED_BYTES) throw new GitHubInstallError("too-large");
+		}
 		const archive = new AdmZip();
 		let size = 0;
-		for (const [path, entry] of this.filesIn(directory)) {
-			const data = entry.getData();
+		for (const [path, entry] of files) {
+			const data = this.readEntry(entry, MAX_ENTRY_BYTES);
 			size += data.byteLength;
 			if (size > MAX_PACKED_BYTES) throw new GitHubInstallError("too-large");
 			archive.addFile(directory ? path.slice(directory.length + 1) : path, data);
@@ -141,14 +170,37 @@ export class RepositoryArchive {
 
 	/** 只有源码的插件不能安装，留下显示名称和图标需要的文件就够了。 */
 	packMetadata({ directory, manifest }: FoundPlugin): Buffer {
-		const archive = new AdmZip();
 		const icon = manifest.icon?.replace(/^\.\//u, "");
+		const wanted: Array<[string, Entry]> = [];
+		let declared = 0;
 		for (const [path, entry] of this.filesIn(directory)) {
 			const name = directory ? path.slice(directory.length + 1) : path;
-			const wanted = name === "plugin.json" || name === icon || /^locales\/[^/]+\.json$/u.test(name);
-			if (wanted && entry.header.size <= MAX_METADATA_BYTES) archive.addFile(name, entry.getData());
+			if (name !== "plugin.json" && name !== icon && !/^locales\/[^/]+\.json$/u.test(name)) continue;
+			if (entry.header.size > MAX_METADATA_BYTES) continue;
+			declared += entry.header.size;
+			if (declared > MAX_METADATA_TOTAL_BYTES) break;
+			wanted.push([name, entry]);
+		}
+		const archive = new AdmZip();
+		let actual = 0;
+		for (const [name, entry] of wanted) {
+			const data = this.readEntry(entry, MAX_METADATA_BYTES);
+			actual += data.byteLength;
+			if (actual > MAX_METADATA_TOTAL_BYTES) break;
+			archive.addFile(name, data);
 		}
 		return archive.toBuffer();
+	}
+
+	/** 解压单个条目：预检声明大小，并在解压后复核实际长度没有超出声明与上限。 */
+	private readEntry(entry: Entry, maxBytes: number): Buffer {
+		const declared = entry.header.size;
+		if (!Number.isSafeInteger(declared) || declared < 0 || declared > maxBytes) {
+			throw new GitHubInstallError("too-large");
+		}
+		const data = entry.getData();
+		if (data.byteLength > maxBytes || data.byteLength > declared) throw new GitHubInstallError("too-large");
+		return data;
 	}
 
 	private belongsToRootPlugin(plugin: FoundPlugin, directory: string): boolean {
@@ -181,10 +233,13 @@ export class RepositoryArchive {
 	private readText(directory: string, fileName: string): string {
 		const entry = this.files.get(posix.join(directory, fileName));
 		if (!entry || entry.header.size > MAX_METADATA_BYTES) return "";
-		return entry
-			.getData()
-			.toString("utf-8")
-			.replace(/^\uFEFF/u, "");
+		try {
+			return this.readEntry(entry, MAX_METADATA_BYTES)
+				.toString("utf-8")
+				.replace(/^\uFEFF/u, "");
+		} catch {
+			return "";
+		}
 	}
 
 	private fingerprint(directory: string): string {

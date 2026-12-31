@@ -1,4 +1,5 @@
 import type { Message } from "@astravia/ai";
+import { CODING_AGENT_WORK_STOP_ALL } from "@astravia/coding-agent/session-extensions";
 import type { RemoteEventName, RemoteRequest } from "@astravia/remote-control";
 import type {
 	HistoryEntry,
@@ -15,12 +16,18 @@ import type { DesktopConversationSession } from "../conversations/desktop-conver
 import { DesktopUserQuestionBroker } from "../conversations/user-question-broker.js";
 import { DesktopRemoteMirror, type RemoteMirrorRuntime } from "./desktop-remote-mirror.js";
 import { RemoteOperationError } from "./remote-error-mapping.js";
+import { createSwarmHost, swarmDocument, swarmPost, swarmTask, swarmWorker } from "./remote-swarm.testing.js";
+import type { RemoteSwarmHost } from "./remote-swarm-requests.js";
 import { keyForPath } from "./remote-transcript.js";
 
 interface Emitted {
 	readonly name: RemoteEventName;
 	readonly payload?: unknown;
 	readonly sessionId?: string;
+}
+
+interface EmittedTo extends Emitted {
+	readonly deviceId: string;
 }
 
 const CONVERSATION_CWD = "/home/me/.astravia/conversation";
@@ -35,6 +42,8 @@ class FakeRuntime implements RemoteMirrorRuntime {
 	readonly paths = new Map<string, string>();
 	readonly streaming = new Set<string>();
 	readonly aborted: string[] = [];
+	readonly extensionCalls: Array<{ sessionId: string; extensionId: unknown; input: unknown }> = [];
+	readonly files = new Map<string, HistoryEntry[]>();
 	readonly running = new Set<string>();
 	readonly settings: Array<{ sessionId: string; patch: SettingsPatch }> = [];
 	model = { provider: "anthropic", id: "claude-fable-5-1", name: "Claude Fable 5.1" };
@@ -69,8 +78,11 @@ class FakeRuntime implements RemoteMirrorRuntime {
 	getFullHistory(sessionId: string): HistoryEntry[] {
 		return this.getMessages(sessionId).map((message) => ({ type: "message", message }) as HistoryEntry);
 	}
-	readSessionHistoryFromFile(): { history: HistoryEntry[] } {
-		return { history: [] };
+	readSessionHistoryFromFile(path: string): { history: HistoryEntry[] } {
+		return { history: this.files.get(path) ?? [] };
+	}
+	async readSessionHistoryFromFileAsync(path: string): Promise<{ history: HistoryEntry[] }> {
+		return { history: this.files.get(path) ?? [] };
 	}
 	getRunningSessionPaths(): string[] {
 		return [...this.running];
@@ -101,6 +113,12 @@ class FakeRuntime implements RemoteMirrorRuntime {
 	}
 	async abort(sessionId: string): Promise<void> {
 		this.aborted.push(sessionId);
+	}
+	hasSessionExtension(_sessionId: string, extensionId: unknown): boolean {
+		return extensionId === CODING_AGENT_WORK_STOP_ALL;
+	}
+	async invokeSessionExtension(sessionId: string, extensionId: unknown, input: unknown): Promise<void> {
+		this.extensionCalls.push({ sessionId, extensionId, input });
 	}
 	readSessionAvailableModels() {
 		return [
@@ -133,12 +151,13 @@ class FakeRuntime implements RemoteMirrorRuntime {
 	}
 }
 
-function harness(initialSpaces?: SharedSpaceData, options: { failAssign?: boolean } = {}) {
+function harness(initialSpaces?: SharedSpaceData, options: { failAssign?: boolean; swarm?: RemoteSwarmHost } = {}) {
 	let spaceData = initialSpaces;
 	const spaceListeners = new Set<() => void>();
 	const runtime = new FakeRuntime();
 	const broker = new DesktopUserQuestionBroker();
 	const emitted: Emitted[] = [];
+	const emittedTo: EmittedTo[] = [];
 	const prompts: Array<{
 		sessionId: string;
 		text: string;
@@ -237,7 +256,9 @@ function harness(initialSpaces?: SharedSpaceData, options: { failAssign?: boolea
 		conversationCwd: CONVERSATION_CWD,
 		conversationLabel: "对话",
 		isConversationCwd: (cwd) => cwd.startsWith(CONVERSATION_CWD),
-		emitTo: async () => {},
+		emitTo: async (deviceId, name, payload, sessionId) => {
+			emittedTo.push({ deviceId, name, payload, sessionId });
+		},
 		emit: async (name, payload, sessionId) => {
 			emitted.push({ name, payload, sessionId });
 		},
@@ -302,11 +323,13 @@ function harness(initialSpaces?: SharedSpaceData, options: { failAssign?: boolea
 					},
 				}
 			: {}),
+		...(options.swarm ? { swarm: options.swarm } : {}),
 		coalesceMs: 5,
+		swarmCoalesceMs: 5,
 		listRefreshMs: 5,
 	});
-	const request = (method: RemoteRequest["method"], payload?: unknown, sessionId?: string) =>
-		mirror.handleRequest({ type: "request", requestId: "r", method, payload, sessionId });
+	const request = (method: RemoteRequest["method"], payload?: unknown, sessionId?: string, deviceId?: string) =>
+		mirror.handleRequest({ type: "request", requestId: "r", method, payload, sessionId }, deviceId);
 	const changeCatalog = () => {
 		for (const listener of catalogListeners) listener();
 	};
@@ -314,6 +337,7 @@ function harness(initialSpaces?: SharedSpaceData, options: { failAssign?: boolea
 		runtime,
 		broker,
 		emitted,
+		emittedTo,
 		prompts,
 		uploads,
 		mirror,
@@ -963,5 +987,203 @@ describe("DesktopRemoteMirror", () => {
 		runtime.setRunning(PROJECT_PATH, "rt-work", true);
 		await flush();
 		expect(emitted).toEqual([]);
+	});
+
+	describe("swarm", () => {
+		const working = swarmDocument([swarmWorker("api", { state: "running" })], { createdAt: 1_000 });
+
+		it("answers session.swarm for card and panel, pages its board and reads a worker record", async () => {
+			const worker = swarmWorker("api", { state: "running", sessionPath: "/sessions/api.jsonl" });
+			const session = swarmDocument([worker], {
+				goal: "加上在线预订",
+				tasks: [swarmTask("t1", { title: "做表单", assignedWorkerId: "worker-api", state: "running" })],
+				board: [
+					swarmPost({ seq: 1, authorWorkerId: "coordinator:swarm-1", to: ["api"], text: "先做表单" }),
+					swarmPost({ seq: 2, authorWorkerId: "worker-api", to: ["coordinator"], text: "好" }),
+				],
+			});
+			const host = createSwarmHost({ current: session });
+			const { mirror, request, runtime } = harness(undefined, { swarm: host.host });
+			await mirror.start();
+			await request("session.list");
+			const key = keyForPath(PROJECT_PATH);
+			runtime.files.set("/sessions/api.jsonl", [
+				{
+					type: "message",
+					entryId: "u1",
+					message: { role: "user", content: "先做表单", timestamp: 1 },
+				} as HistoryEntry,
+				{
+					type: "message",
+					entryId: "u2",
+					message: { role: "user", content: "继续", timestamp: 2 },
+				} as HistoryEntry,
+			]);
+
+			expect(await request("session.swarm", undefined, key, "phone")).toEqual({
+				swarm: {
+					phase: "running",
+					costTotal: 0,
+					mayExcludeExternalCost: false,
+					unlandedFileCount: 0,
+					members: [{ name: "api", colorIndex: 0, state: { kind: "working" }, costTotal: 0 }],
+				},
+			});
+			expect(await request("session.swarm", { detail: true }, key, "panel-phone")).toMatchObject({
+				swarm: {
+					phase: "running",
+					detail: {
+						goal: "加上在线预订",
+						tasks: [{ title: "做表单", worker: "api", status: "in_progress" }],
+						lastPostSeq: 2,
+					},
+					members: [{ name: "api", detail: { hasRecord: true } }],
+				},
+			});
+			expect(await request("swarm.board", { limit: 1 }, key)).toMatchObject({
+				posts: [{ seq: 2, from: "api", text: "好" }],
+				range: { first: 2, last: 2 },
+				hasMore: true,
+			});
+			expect(await request("swarm.board", { beforeSeq: 2 }, key)).toMatchObject({
+				posts: [{ seq: 1, text: "先做表单" }],
+				hasMore: false,
+			});
+			expect(await request("swarm.record", { worker: "api", limit: 1 }, key)).toMatchObject({
+				brief: "先做表单",
+				entries: [{ kind: "user", id: "u2", text: "继续" }],
+				hasMore: true,
+			});
+			expect(await request("swarm.record", { worker: "api", limit: 1, before: "u2" }, key)).toMatchObject({
+				entries: [{ id: "u1" }],
+				hasMore: false,
+			});
+			mirror.stop();
+		});
+
+		it("reads an earlier swarm by its id and rejects unknown swarms or workers", async () => {
+			const earlier = swarmDocument(
+				[swarmWorker("docs", { state: "retired", sessionPath: "/sessions/docs.jsonl" })],
+				{
+					id: "swarm-0",
+					createdAt: 100,
+					updatedAt: 200,
+					status: "completed",
+					board: [swarmPost({ seq: 1, authorWorkerId: "coordinator:swarm-1", to: ["docs"], text: "上一次" })],
+				},
+			);
+			const host = createSwarmHost({ current: working, earlier: [earlier] });
+			const { mirror, request, runtime } = harness(undefined, { swarm: host.host });
+			await mirror.start();
+			await request("session.list");
+			const key = keyForPath(PROJECT_PATH);
+			runtime.files.set("/sessions/docs.jsonl", [
+				{
+					type: "message",
+					entryId: "u1",
+					message: { role: "user", content: "上一次", timestamp: 1 },
+				} as HistoryEntry,
+			]);
+
+			expect(await request("swarm.earlier", { swarmId: "swarm-0" }, key)).toMatchObject({
+				swarm: { phase: "ended", members: [{ name: "docs" }], detail: { swarmId: "swarm-0" } },
+			});
+			expect(await request("swarm.board", { swarmId: "swarm-0" }, key)).toMatchObject({
+				posts: [{ seq: 1, text: "上一次" }],
+			});
+			expect(await request("swarm.record", { swarmId: "swarm-0", worker: "docs" }, key)).toMatchObject({
+				brief: "上一次",
+				entries: [{ id: "u1" }],
+			});
+			await expect(request("swarm.earlier", { swarmId: "nope" }, key)).rejects.toMatchObject({ code: "not_found" });
+			await expect(request("swarm.record", { worker: "../secret" }, key)).rejects.toMatchObject({
+				code: "not_found",
+			});
+			mirror.stop();
+		});
+
+		it("pushes the latest swarm view only to phones that asked, once a burst of changes settles", async () => {
+			const host = createSwarmHost({ current: working });
+			const { mirror, request, emittedTo } = harness(undefined, { swarm: host.host });
+			await mirror.start();
+			await request("session.list");
+			const key = keyForPath(PROJECT_PATH);
+			await request("session.open", undefined, key, "old-phone");
+
+			// Nobody asked: a released phone app does not know the event and would drop the link.
+			host.publish(working);
+			await flush();
+			expect(emittedTo).toEqual([]);
+
+			await request("session.swarm", undefined, key, "card-phone");
+			await request("session.swarm", { detail: true }, key, "panel-phone");
+			host.publish(working);
+			await flush();
+			emittedTo.length = 0;
+
+			// A new post moves only the panel; the card's view is unchanged.
+			host.publish({ ...working, board: [swarmPost({ seq: 3, text: "new post" })] });
+			await flush();
+			expect(emittedTo.map((event) => event.deviceId)).toEqual(["panel-phone"]);
+			emittedTo.length = 0;
+
+			const ended = {
+				...working,
+				status: "completed" as const,
+				workers: [swarmWorker("api", { state: "retired" })],
+			};
+			host.publish(ended);
+			await flush();
+			expect(emittedTo.map((event) => [event.deviceId, event.payload])).toEqual([
+				["card-phone", { swarm: null }],
+				["panel-phone", { swarm: expect.objectContaining({ phase: "ended" }) }],
+			]);
+
+			// A phone that went offline asks again when it comes back.
+			emittedTo.length = 0;
+			mirror.forgetDevice("card-phone");
+			mirror.forgetDevice("panel-phone");
+			mirror.stop();
+		});
+
+		it("stops the swarm and background work with session.abort", async () => {
+			const host = createSwarmHost({ current: working });
+			const { mirror, request, runtime } = harness(undefined, { swarm: host.host });
+			await mirror.start();
+			await request("session.list");
+			const key = keyForPath(PROJECT_PATH);
+			await request("session.swarm", undefined, key, "phone");
+
+			await request("session.abort", undefined, key);
+			expect(runtime.aborted).toEqual(["rt-work"]);
+			expect(runtime.extensionCalls).toEqual([
+				{ sessionId: "rt-work", extensionId: CODING_AGENT_WORK_STOP_ALL, input: undefined },
+			]);
+			expect(host.calls.some((call) => call.method === "pauseIfRunningForCoordinator")).toBe(true);
+			expect(host.current()?.status).toBe("paused");
+			mirror.stop();
+		});
+
+		it("routes swarm.action and answers no swarm where there is none", async () => {
+			const host = createSwarmHost({ current: swarmDocument([], { status: "running" }) });
+			const { mirror, request } = harness(undefined, { swarm: host.host });
+			await mirror.start();
+			await request("session.list");
+			const key = keyForPath(PROJECT_PATH);
+			expect(await request("swarm.action", { kind: "end" }, key)).toEqual({ outcome: "done" });
+			expect(await request("swarm.action", { kind: "end" }, key)).toEqual({ outcome: "refused" });
+			await expect(request("swarm.action", { kind: "explode" }, key)).rejects.toMatchObject({
+				code: "invalid_frame",
+			});
+			mirror.stop();
+
+			const empty = harness();
+			await empty.mirror.start();
+			await empty.request("session.list");
+			expect(await empty.request("session.swarm", undefined, key, "phone")).toEqual({ swarm: null });
+			expect(await empty.request("swarm.action", { kind: "end" }, key)).toEqual({ outcome: "refused" });
+			await expect(empty.request("swarm.board", undefined, key)).rejects.toMatchObject({ code: "not_found" });
+			empty.mirror.stop();
+		});
 	});
 });

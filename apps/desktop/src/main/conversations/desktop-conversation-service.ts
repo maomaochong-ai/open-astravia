@@ -252,8 +252,12 @@ export class DesktopConversationService {
 				(existingSessionPath
 					? await trace.measure("read-swarm-opt-out", () => readSessionSwarmOptOut(existingSessionPath))
 					: false);
+			// 默认启用蜂巢时把蜂巢工具交给模型，由模型按任务自行决定是否开巢；设置里关闭后不再注入。
+			const swarmEnabled = swarmSessionService.isSwarmEnabled?.() !== false;
 			const swarmTools =
-				source !== "automation" && !withoutSwarm ? swarmSessionService.toolRegistrations() : undefined;
+				source !== "automation" && !withoutSwarm && swarmEnabled
+					? swarmSessionService.toolRegistrations()
+					: undefined;
 			const resolvedConfig = await trace.measure("resolve-config", () =>
 				resolveDesktopSessionConfig(
 					{
@@ -319,7 +323,7 @@ export class DesktopConversationService {
 				...(agentProfile ? { agentProfileId: agentProfile.agentProfileId } : {}),
 			};
 			// 重启后蜂巢状态的内存缓存为空；会话打开时从会话文档恢复，对话页卡片与活动面板才能立刻显示。
-			if (source !== "automation" && !withoutSwarm) {
+			if (source !== "automation" && !withoutSwarm && swarmEnabled) {
 				swarmSessionService.findByCoordinator(result.sessionId);
 			}
 			trace.complete({ sessionId: result.sessionId, kind, source });
@@ -472,7 +476,8 @@ export class DesktopConversationService {
 		}
 		const absoluteCwd = normalizeProjectCwd(cwd, resolve);
 		allowProjectRoot(absoluteCwd);
-		await this.ensureOwnershipReady?.();
+		// 旧版团队会话回填可能要扫很大的目录；列表先用当前归属目录过滤，回填在后台继续。
+		void this.ensureOwnershipReady?.().catch(() => undefined);
 		const catalogSessions = await this.runtime.listSessions(absoluteCwd, resolveSessionDirForCwd(absoluteCwd));
 		const sessions = this.ownershipCatalog
 			? await this.ownershipCatalog.filterUserSessions(catalogSessions)

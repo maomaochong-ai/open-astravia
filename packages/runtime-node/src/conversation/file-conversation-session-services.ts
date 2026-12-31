@@ -436,6 +436,22 @@ export class FileConversationRuntimeSessionCatalog implements RuntimeSessionCata
 		return Array.from(sessions.values()).sort((left, right) => right.modifiedAt - left.modifiedAt);
 	}
 
+	/**
+	 * 按路径只读一个会话的列表摘要，不扫描所在目录。
+	 *
+	 * 「最近打开 / 进行中」这类只关心几个已知路径的查询若走 listSessions，会把整个目录里每个
+	 * 会话文件都完整解析一遍；这里复用与列表相同的摘要实现与缓存，读不出来或不是会话文件时返回 undefined。
+	 */
+	async describeSession(sessionPath: string, fallbackCwd: string): Promise<SessionHistoryInfo | undefined> {
+		const path = resolve(sessionPath);
+		if (!path.endsWith(CONVERSATION_FILE_SUFFIX)) return undefined;
+		try {
+			return await readListedSessionHistoryInfo(path, fallbackCwd, this.sessionInfoIndex);
+		} catch {
+			return undefined;
+		}
+	}
+
 	async renameSession(sessionPath: string, name: string): Promise<void> {
 		const path = resolve(sessionPath);
 		await requireConversationHeader(path);
@@ -607,7 +623,7 @@ export class FileConversationRuntimeSessionFileHistoryReader implements RuntimeS
  * 用户对首屏的期待是快，所以整份历史的门槛仍放在 8 MB——到这一档主线程被占住半秒以上
  * 已经会把别的窗口一起拖慢，值得用延迟换响应。
  */
-const HISTORY_WORKER_MIN_BYTES = 8_000_000;
+const HISTORY_WORKER_MIN_BYTES = 2_000_000;
 /**
  * 列表摘要（侧栏 / 展开项目 / 切换工作空间）的门槛。
  *

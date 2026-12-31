@@ -138,13 +138,18 @@ function authenticate(
 	const headers: Record<string, string> = {};
 	const method = provider.clientAuth ?? (client.clientSecret ? "post" : "none");
 	if (method === "basic") {
-		const encoded = [client.clientId, client.clientSecret ?? ""].map(encodeURIComponent).join(":");
+		// RFC 6749 §2.3.1：Basic 凭据的两个部分按 application/x-www-form-urlencoded 编码（空格为 `+`）。
+		const encoded = `${formEncode(client.clientId)}:${formEncode(client.clientSecret ?? "")}`;
 		headers.Authorization = `Basic ${Buffer.from(encoded).toString("base64")}`;
 	} else {
 		body.set("client_id", client.clientId);
 		if (method === "post" && client.clientSecret) body.set("client_secret", client.clientSecret);
 	}
 	return { headers, body };
+}
+
+function formEncode(value: string): string {
+	return new URLSearchParams({ value }).toString().slice("value=".length);
 }
 
 /** 不跟随重定向：令牌与密钥只发给清单里写明的地址。 */

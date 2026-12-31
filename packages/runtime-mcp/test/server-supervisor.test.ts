@@ -119,6 +119,115 @@ describe("McpServerSupervisor", () => {
 		expect(created).toBe(1);
 	});
 
+	it("connects a cached idle server when the tool call starts right after a lease is acquired", async () => {
+		const source = new MutableConfigSource({ docs: stdio("docs") });
+		const cache = createMemoryMcpCatalogCache();
+		cache.write("docs", mcpServerConfigFingerprint(stdio("docs")), {
+			tools: [{ name: "tool-docs", inputSchema: { type: "object" } }],
+			resources: [],
+		});
+		let releaseHandshake!: () => void;
+		const handshakeGate = new Promise<void>((resolve) => {
+			releaseHandshake = resolve;
+		});
+		let created = 0;
+		const supervisor = new McpServerSupervisor({
+			configSource: source,
+			clientFactory: (name) => {
+				created += 1;
+				const client = new FakeClient(name);
+				const originalInitialize = client.initialize.bind(client);
+				client.initialize = async (params: McpInitializeParams) => {
+					await handshakeGate;
+					return originalInitialize(params);
+				};
+				return client;
+			},
+			protocolVersion: "test",
+			clientInfo: { name: "runtime-test", version: "1" },
+			catalogCache: cache,
+		});
+		await supervisor.initialize();
+
+		const lease = supervisor.getServerBinding("docs")?.acquireLease();
+		if (!lease) throw new Error("Missing lease");
+		if (!lease.client) throw new Error("Missing client");
+		// acquireLease 已经把 status 置为 starting；这里立刻调用工具，不能拿到尚未 attach 的句柄。
+		const call = lease.client.callTool("tool-docs", {});
+		releaseHandshake();
+		await expect(call).resolves.toEqual({ content: [] });
+		await lease.release();
+
+		expect(created).toBe(1);
+		expect(supervisor.getServerBinding("docs")?.view.status).toBe("ready");
+		await supervisor.shutdown();
+	});
+
+	it("connects an idle server reclaimed by idle shutdown when two leases call at once", async () => {
+		const source = new MutableConfigSource({ docs: stdio("docs") });
+		let releaseHandshake!: () => void;
+		const handshakeGate = new Promise<void>((resolve) => {
+			releaseHandshake = resolve;
+		});
+		let created = 0;
+		const supervisor = new McpServerSupervisor({
+			configSource: source,
+			clientFactory: (name) => {
+				created += 1;
+				const client = new FakeClient(name);
+				if (created === 2) {
+					const originalInitialize = client.initialize.bind(client);
+					client.initialize = async (params: McpInitializeParams) => {
+						await handshakeGate;
+						return originalInitialize(params);
+					};
+				}
+				return client;
+			},
+			protocolVersion: "test",
+			clientInfo: { name: "runtime-test", version: "1" },
+			stdioIdleTimeoutMs: 60_000,
+		});
+		await supervisor.initialize();
+		expect(await supervisor.reclaimIdleStdioServers()).toBe(1);
+		expect(supervisor.getServerBinding("docs")?.view.status).toBe("idle");
+
+		const first = supervisor.getServerBinding("docs")?.acquireLease();
+		const second = supervisor.getServerBinding("docs")?.acquireLease();
+		if (!first || !second) throw new Error("Missing lease");
+		if (!first.client || !second.client) throw new Error("Missing client");
+		const calls = Promise.all([first.client.callTool("tool-docs"), second.client.callTool("tool-docs")]);
+		releaseHandshake();
+		await expect(calls).resolves.toEqual([{ content: [] }, { content: [] }]);
+		await first.release();
+		await second.release();
+
+		expect(created).toBe(2);
+		expect(supervisor.getServerBinding("docs")?.view.status).toBe("ready");
+		await supervisor.shutdown();
+	});
+
+	it("keeps a lazy stdio server reclaimable after listing tools, resources and prompts", async () => {
+		const source = new MutableConfigSource({ docs: stdio("docs") });
+		const clients = new FakeClientFactory();
+		const supervisor = createSupervisor(source, clients.create, { stdioIdleTimeoutMs: 60_000 });
+		await supervisor.initialize();
+		const client = supervisor.getServerBinding("docs")?.client;
+		if (!client) throw new Error("Missing client");
+
+		await client.listTools();
+		await client.listResources();
+		await client.readResource("test://docs");
+		await client.listPrompts();
+		expect(await supervisor.reclaimIdleStdioServers()).toBe(1);
+		expect(supervisor.getServerBinding("docs")?.view.status).toBe("idle");
+
+		await supervisor.getServerBinding("docs")?.client?.callTool("tool-docs");
+		expect(await supervisor.reclaimIdleStdioServers()).toBe(0);
+		expect(supervisor.getServerBinding("docs")?.view.status).toBe("ready");
+		await supervisor.shutdown();
+	});
+
 	it("falls back to a real start when the cached fingerprint no longer matches", async () => {
 		const source = new MutableConfigSource({ docs: stdio("docs") });
 		const cache = createMemoryMcpCatalogCache();

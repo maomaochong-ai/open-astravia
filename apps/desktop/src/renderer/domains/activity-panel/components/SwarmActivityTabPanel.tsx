@@ -6,6 +6,7 @@ import { pathBasename } from "@shared/lib/utils";
 import { filePreviewAtom } from "@shared/store/atoms";
 import type { SwarmSessionDocument } from "@astravia/agent-swarm";
 import { activityPanelOpenAtom } from "@shared/store/activity-atoms";
+import { standaloneActivityActiveAtom } from "@shared/store/standalone-activity-atoms";
 import { showToast } from "@shared/store/toast-atoms";
 import { useLocation, useNavigate } from "@tanstack/react-router";
 
@@ -48,7 +49,8 @@ export function SwarmActivityTabPanel(): JSX.Element | null {
 	const [busy, setBusy] = useState(false);
 	const setFilePreview = useSetAtom(filePreviewAtom);
 	const tabActive = useActivityTabActivation();
-	const panelOpen = useAtomValue(activityPanelOpenAtom);
+	const standalone = useAtomValue(standaloneActivityActiveAtom) === "swarm";
+	const panelOpen = useAtomValue(activityPanelOpenAtom) || standalone;
 	const windowActive = useWindowActive();
 	const labels = useMemo(() => createSwarmLabels(t), [t]);
 	// 面板被别的标签盖住或收起时没有东西可看：先按下不表，再显示时直接追上最新状态。

@@ -1,11 +1,15 @@
 import { stat } from "node:fs/promises";
 import { resolve } from "node:path";
 import type { MessagePort } from "node:worker_threads";
-import { CompositeRuntimeSessionCatalog, CompositeRuntimeSessionFileHistoryReader } from "@astravia/runtime-core";
+import {
+	CompositeRuntimeSessionCatalog,
+	CompositeRuntimeSessionFileHistoryReader,
+	type SessionHistoryInfo,
+} from "@astravia/runtime-core";
 import { createDesktopHistoricalSessionFormat, DesktopRuntimeSessionCatalog } from "@astravia/runtime-desktop";
 import type { RuntimeConversationSessionRoot } from "@astravia/runtime-node/conversation";
 import { FileConversationRuntimeSessionFileHistoryReader } from "@astravia/runtime-node/conversation";
-import { UNAVAILABLE_RUNTIME_SESSION_ACCESS } from "../../shared/session-access.js";
+import { type DesktopSessionHistoryInfo, UNAVAILABLE_RUNTIME_SESSION_ACCESS } from "../../shared/session-access.js";
 import type { DesktopSessionSearchEvent } from "../../shared/session-search.js";
 import { agentTeamConversationOwnershipRecords } from "../agent-teams/team-ownership-backfill.js";
 import { listLegacyTeamSessionDocuments } from "../agent-teams/team-session-legacy-source.js";
@@ -34,18 +38,25 @@ export function startSessionSearchWorker(port: Pick<MessagePort, "on" | "postMes
 					.map((record) => conversationOwnershipPathKey(record.sessionPath)),
 			),
 	);
+	const summarize = (session: SessionHistoryInfo): DesktopSessionHistoryInfo => ({
+		...session,
+		firstMessage: session.firstMessage.slice(0, 200),
+		lastMessagePreview: undefined,
+		access: UNAVAILABLE_RUNTIME_SESSION_ACCESS,
+	});
+	const visibleSessions = async (sessions: readonly SessionHistoryInfo[]): Promise<DesktopSessionHistoryInfo[]> => {
+		const legacyOwned = await legacyOwnedPaths;
+		const filtered = (await ownership.filterUserSessions(sessions)).filter(
+			(session) => !legacyOwned.has(conversationOwnershipPathKey(session.path)),
+		);
+		return filtered.map(summarize);
+	};
 	const search = new SessionSearchService({
-		listSessions: async (source) => {
-			const legacyOwned = await legacyOwnedPaths;
-			const sessions = (
-				await ownership.filterUserSessions(await catalog.listSessions(source.cwd, source.sessionDir))
-			).filter((session) => !legacyOwned.has(conversationOwnershipPathKey(session.path)));
-			return sessions.map((session) => ({
-				...session,
-				firstMessage: session.firstMessage.slice(0, 200),
-				lastMessagePreview: undefined,
-				access: UNAVAILABLE_RUNTIME_SESSION_ACCESS,
-			}));
+		listSessions: async (source) => visibleSessions(await catalog.listSessions(source.cwd, source.sessionDir)),
+		describeSession: async (path, source) => {
+			const session = await catalog.describeSession?.(path, source.cwd);
+			if (!session) return undefined;
+			return (await visibleSessions([session]))[0];
 		},
 		readHistory: (path) => reader.read(path),
 		readFingerprint: async (path) => {

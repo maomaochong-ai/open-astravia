@@ -1627,9 +1627,13 @@
 		},
 		"brain": {
 			"model": "默认看屏模型",
-			"modelHint": "读取截图与元素表并产出指令",
+			"modelHint": "默认跟随 Agent 模型；可选已下载的本地 Qwen 或本机 Ollama",
+			"host": "跟随 Agent 模型",
 			"builtin": "本地 Qwen2.5-VL",
-			"ollama": "本地 Ollama"
+			"ollama": "本地 Ollama",
+			"groupHost": "宿主",
+			"groupLocal": "本地模型",
+			"groupOllama": "本机 Ollama"
 		},
 		"prefs": {
 			"mode": "操控模式",
@@ -1642,8 +1646,8 @@
 			"sttDuplex": "全双工 AmphionLive",
 			"screenControl": "操控屏幕",
 			"controlTarget": "操控目标",
-			"controlTargetOwn": "Astravia 自有窗口",
-			"controlTargetFrontmost": "最前应用（跨应用）",
+			"controlTargetOwn": "自有窗口",
+			"controlTargetFrontmost": "最前应用",
 			"duplex": "全双工交互",
 			"tts": "语音反馈播报",
 			"capsule": "悬浮胶囊形态",
@@ -1665,6 +1669,7 @@
 			"mirrorAuto": "自动选择",
 			"mirrorCn": "国内镜像",
 			"mirrorDirect": "海外直连",
+			"platformOnly": "仅限 macOS（Apple Silicon）",
 			"managedOnly": "需受管服务安装",
 			"running": "运行中",
 			"role": {
@@ -1693,7 +1698,19 @@
 				"failed": "下载失败",
 				"paused": "已暂停",
 				"canceled": "已取消"
-			}
+			},
+			"start": "启动",
+			"stop": "停止",
+			"group": {
+				"voice": "1. 语音识别（挑 1 个即可）",
+				"voiceHint": "让千里眼在本机听懂你说话，同类模型不必重复下载。",
+				"turn": "2. 停顿识别增强（可选）",
+				"turnHint": "说话中途停顿时不急着截断。",
+				"vision": "3. 看屏与指针（可选）",
+				"visionHint": "完全离线看屏或像素级指针精修；已有可用模型时可不下载。"
+			},
+			"ollamaMode": "本机 Ollama",
+			"ollamaHint": "使用本机 Ollama 的 qwen2.5vl:7b"
 		}
 	},
 	"betaBadge": "BETA",

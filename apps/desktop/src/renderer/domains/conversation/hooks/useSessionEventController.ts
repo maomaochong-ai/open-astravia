@@ -22,6 +22,8 @@ export interface SessionEventController {
 	/** Queue this Runtime's feed writes, in order, until its attach snapshot is applied. */
 	holdFeedWrites: (runtimeId: string) => void;
 	releaseFeedWrites: (runtimeId: string) => void;
+	/** Seed the durable-history cursor from the attach snapshot so the first terminal event is incremental. */
+	seedHistoryCursor: (runtimeId: string, cursor: HistoryCursor) => void;
 }
 
 interface SessionEventControllerOptions {
@@ -113,6 +115,16 @@ export function useSessionEventController({ activeSessionRef }: SessionEventCont
 		pendingFeedEventsRef.current = null;
 		heldWritesRef.current = null;
 		activeTurnIdRef.current = null;
+		historySyncRef.current.clear();
+	}, []);
+
+	const seedHistoryCursor = useCallback((runtimeId: string, cursor: HistoryCursor) => {
+		const existing = historySyncRef.current.get(runtimeId);
+		if (existing) {
+			existing.cursor = cursor;
+			return;
+		}
+		historySyncRef.current.set(runtimeId, { inFlight: false, queued: false, cursor });
 	}, []);
 
 	useEffect(() => resetEventBuffers, [resetEventBuffers]);
@@ -246,5 +258,12 @@ export function useSessionEventController({ activeSessionRef }: SessionEventCont
 		[activeSessionRef, applySessionStateEvent, applyTurnLifecycle, enqueueFeedEvent, setRetryProgress],
 	);
 
-	return { bumpSuggestionToken, createSessionEventHandler, resetEventBuffers, holdFeedWrites, releaseFeedWrites };
+	return {
+		bumpSuggestionToken,
+		createSessionEventHandler,
+		resetEventBuffers,
+		holdFeedWrites,
+		releaseFeedWrites,
+		seedHistoryCursor,
+	};
 }

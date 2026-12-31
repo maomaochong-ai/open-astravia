@@ -30,7 +30,7 @@ function CodemodeEntryHead({ run, phase }: { run: CodemodeRun; phase?: string })
 			{stats ? <span className="shrink-0 text-[11px] tabular-nums text-muted-foreground/70">{stats}</span> : null}
 			{running ? (
 				<span className="flex shrink-0 items-center gap-1.5 text-[11px] font-medium text-amber-500/90">
-					<span className="icon-[solar--refresh-linear] size-3 animate-spin" aria-hidden />
+					<span className="astravia-live-spin size-3" aria-hidden />
 					{phase || t("codemodeTurn.state.running")}
 				</span>
 			) : (

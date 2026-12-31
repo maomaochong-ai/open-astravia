@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
 
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { createStore, Provider } from "jotai";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	activityPanelOpenAtom,
 	floatingActivityTabsByProjectAtom,
+	hiddenActivityTabsAtom,
 	pluginActivityTabsAtom,
 	type RegisteredActivityTab,
 } from "@shared/store/atoms";
@@ -83,6 +84,25 @@ function renderPanel(scenario: "conversation" | undefined, open = true) {
 	);
 	return store;
 }
+
+describe("activity panel tab menu", () => {
+	it("restores the browser from the tab menu", async () => {
+		const store = createStore();
+		store.set(activityPanelOpenAtom, true);
+		store.set(hiddenActivityTabsAtom, new Map([[workspace.id, ["browser"]]]));
+		render(
+			<Provider store={store}>
+				<ActivityPanel workspace={workspace} pluginScenario="conversation" />
+			</Provider>,
+		);
+		expect(document.querySelector('[data-tabkey="file"]')).toBeTruthy();
+		const menu = screen.getByRole("button", { name: /tabPicker.menu|标签页菜单|Tab menu/i });
+		fireEvent.keyDown(menu, { key: "Enter" });
+		fireEvent.click(await screen.findByRole("menuitem", { name: /browser|浏览器/i }));
+		expect(document.querySelector('[data-tabkey="browser"]')).toBeTruthy();
+		expect(store.get(hiddenActivityTabsAtom).get(workspace.id) ?? []).toEqual([]);
+	});
+});
 
 describe("pinned plugin tabs", () => {
 	// Git 页签就是这样：注册时 initiallyVisible: false，能否上栏完全由 useMeta 的 `pinned`

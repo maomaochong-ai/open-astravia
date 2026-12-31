@@ -93,6 +93,41 @@ describe("BoundedShikiHighlighter", () => {
 		expect(second.htmlCalls).toEqual([{ code: "two", lang: "ts", theme: "github-dark-default" }]);
 	});
 
+	it("cancels the pending idle dispose while a new highlight is in flight", async () => {
+		vi.useFakeTimers();
+		let releaseLanguage = (): void => {};
+		const languageGate = new Promise<void>((resolve) => {
+			releaseLanguage = resolve;
+		});
+		let disposed = false;
+		const highlighter = {
+			async loadLanguage(language: string) {
+				if (language === "rust") await languageGate;
+			},
+			codeToHtml(code: string, { lang, theme }: { readonly lang: string; readonly theme: string }) {
+				if (disposed) throw new Error("highlighter disposed while in use");
+				return `<pre>${lang}:${theme}:${code}</pre>`;
+			},
+			dispose() {
+				disposed = true;
+			},
+		};
+		mocks.createHighlighter.mockResolvedValue(highlighter);
+		const pool = new BoundedShikiHighlighter({ idleDisposeMs: 1_000 });
+
+		await pool.highlight("a", "ts", "dark");
+		const pending = pool.highlight("b", "rust", "dark");
+		// 上一轮的空闲定时器在第二轮等待语法加载期间到期，不应把高亮器释放掉。
+		await vi.advanceTimersByTimeAsync(1_000);
+		expect(disposed).toBe(false);
+		releaseLanguage();
+		await expect(pending).resolves.toBe("<pre>rust:github-dark-default:b</pre>");
+		expect(disposed).toBe(false);
+
+		await vi.advanceTimersByTimeAsync(1_000);
+		expect(disposed).toBe(true);
+	});
+
 	it("keeps the previous highlighter usable when a language fails to load", async () => {
 		const first = fakeHighlighter({ failLanguage: "not-a-language" });
 		useHighlighterFactory(first);

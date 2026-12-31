@@ -49,6 +49,9 @@ export class LazyMcpClient implements McpClientHandle {
 	}
 
 	callTool(...args: Parameters<McpClientHandle["callTool"]>) {
+		// 只有真正调用过工具，进程才可能持有状态（登录态、页面、连接），不能因空闲被回收。
+		// 列工具/资源/提示词只是只读刷新，仍需允许 suspend() 回收进程。
+		this.called = true;
 		return this.withClient((client) => client.callTool(...args));
 	}
 
@@ -105,7 +108,6 @@ export class LazyMcpClient implements McpClientHandle {
 	}
 
 	private async withClient<T>(run: (client: McpClientHandle) => Promise<T>): Promise<T> {
-		this.called = true;
 		return run(await this.resolve());
 	}
 

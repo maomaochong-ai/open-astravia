@@ -24,8 +24,10 @@ import { resolveCatalogKey, resolvePluginText } from "@astravia-org/plugin-sdk";
 import type { InstalledPlugin } from "@preload/api";
 import { i18n } from "@shared/i18n";
 import { activeSessionAtom, languageAtom, openUrlInBrowserAtom } from "@shared/store/atoms";
+import { projectsAtom } from "@shared/store/project-atoms";
 import { showToast } from "@shared/store/toast-atoms";
 import { getDefaultStore } from "jotai";
+import { prepareSubagentRecord } from "../../conversation/services/open-subagent-record";
 import { router } from "../../../router";
 import { normalizeBrowserOpenUrl } from "./browser-open-policy";
 import { trackActivationDisposable } from "./plugin-activation-disposables";
@@ -60,6 +62,51 @@ export function createConversationApi(plugin: InstalledPlugin, disposers: Array<
 		insertText: (text) => {
 			permissions.require("agent.session.write");
 			pluginHostBridge.conversation.insertText(text);
+		},
+		getWorkspaceCwd: () => {
+			permissions.require("agent.session.write");
+			const store = getDefaultStore();
+			const active = store.get(activeSessionAtom);
+			if (active?.cwd) return active.cwd;
+			// 先看当前路由：新会话页/项目页所选项目优先于默认对话项目。
+			try {
+				const hash = window.location.hash.replace(/^#/, "");
+				const queryStart = hash.indexOf("?");
+				const pathname = queryStart >= 0 ? hash.slice(0, queryStart) : hash;
+				if (queryStart >= 0) {
+					const raw = new URLSearchParams(hash.slice(queryStart + 1)).get("cwd");
+					if (raw) {
+						let value = raw;
+						for (let i = 0; i < 3; i += 1) {
+							try {
+								const decoded = decodeURIComponent(value);
+								if (decoded === value) break;
+								value = decoded;
+							} catch {
+								break;
+							}
+						}
+						return value;
+					}
+				}
+				if (pathname.startsWith("/project/")) {
+					return decodeURIComponent(pathname.slice("/project/".length));
+				}
+			} catch {
+				// 忽略路由解析失败，继续回退默认项目。
+			}
+			const projects = store.get(projectsAtom) ?? [];
+			const preferred = projects.find((project) => project.isDefault) ?? projects[0];
+			return preferred?.cwd ?? null;
+		},
+		openSessionRecord: (path, title) => {
+			permissions.require("agent.session.read");
+			prepareSubagentRecord(path);
+			void router.navigate({
+				to: "/viewer/$path",
+				params: { path: encodeURIComponent(path) },
+				search: { origin: "subagent", ...(title ? { title } : {}) },
+			});
 		},
 		abort: async () => {
 			permissions.require("agent.session.write");
@@ -362,7 +409,7 @@ export function createDesktopControlApi(plugin: InstalledPlugin, capabilitySessi
 	};
 }
 
-export function createSpeechApi(plugin: InstalledPlugin): PluginSpeechApi {
+export function createSpeechApi(plugin: InstalledPlugin, disposers: Array<() => void>): PluginSpeechApi {
 	const permissions = createPermissionApi(plugin);
 	return {
 		getStatus: () => {
@@ -372,6 +419,10 @@ export function createSpeechApi(plugin: InstalledPlugin): PluginSpeechApi {
 		start: () => {
 			permissions.require("speech.input");
 			return window.astravia.speechInput.start();
+		},
+		pushAudio: (sessionId, samples) => {
+			permissions.require("speech.input");
+			window.astravia.speechInput.pushAudio(sessionId, samples);
 		},
 		stop: (sessionId) => {
 			permissions.require("speech.input");
@@ -384,12 +435,12 @@ export function createSpeechApi(plugin: InstalledPlugin): PluginSpeechApi {
 		onEvent: (listener) => {
 			permissions.require("speech.input");
 			const unsubscribe = window.astravia.speechInput.onEvent(listener);
-			return { dispose: unsubscribe };
+			return trackActivationDisposable({ dispose: unsubscribe }, disposers);
 		},
 	};
 }
 
-export function createDownloadsApi(plugin: InstalledPlugin): PluginDownloadsApi {
+export function createDownloadsApi(plugin: InstalledPlugin, disposers: Array<() => void>): PluginDownloadsApi {
 	const permissions = createPermissionApi(plugin);
 	return {
 		start: (params) => {
@@ -431,7 +482,7 @@ export function createDownloadsApi(plugin: InstalledPlugin): PluginDownloadsApi 
 		onEvent: (listener) => {
 			permissions.require("downloads.manage");
 			const unsubscribe = window.astravia.downloads.onEvent(listener);
-			return { dispose: unsubscribe };
+			return trackActivationDisposable({ dispose: unsubscribe }, disposers);
 		},
 	};
 }

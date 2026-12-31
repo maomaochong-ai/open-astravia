@@ -37,6 +37,7 @@ import type { PluginsChangedEvent } from "@preload/api";
 import { getDefaultStore, useSetAtom } from "jotai";
 import { useEffect, useMemo, useReducer, useRef, useState } from "react";
 import type { PluginGlobalSlotContribution } from "@astravia-org/plugin-sdk";
+import { resolveConversationDock } from "../runtime/plugin-conversation-dock";
 import { markPluginHostLoading, markPluginHostReady } from "../runtime/plugin-events";
 import { disposePlugins } from "../runtime/plugin-disposal";
 import { installPluginHostBridge } from "../runtime/plugin-host-bridge";
@@ -317,6 +318,7 @@ export function PluginGlobalSlotHost(): JSX.Element | null {
 				initiallyVisible: tab.initiallyVisible,
 				retention: tab.retention,
 				keepAliveWhenAvailable: tab.keepAliveWhenAvailable,
+				conversationDock: resolveConversationDock(tab.conversationDock),
 				useMeta: tab.useMeta,
 			})),
 		);

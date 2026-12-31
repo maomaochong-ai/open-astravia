@@ -166,7 +166,7 @@ function createDefaultSources(now: Date): MarketplaceSource[] {
 			createdAt: timestamp,
 			updatedAt: timestamp,
 		},
-		...(normalizedRepository === OFFICIAL_MARKETPLACE_REPOSITORY
+		...(isOfficialDistribution()
 			? [
 					{
 						id: COMMUNITY_MARKETPLACE_SOURCE_ID,

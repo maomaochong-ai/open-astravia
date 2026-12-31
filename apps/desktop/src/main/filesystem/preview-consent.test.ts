@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, parse } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -94,6 +94,19 @@ describe("previewing files outside every project", () => {
 		await expect(writeFilesystemFile(image, "changed")).rejects.toThrow("outside any known project directory");
 		await expect(deleteFilesystemPath(image)).rejects.toThrow("outside any known project directory");
 		await expect(readFilesystemDirectory(folder)).rejects.toThrow("outside any known project directory");
+	});
+
+	it("does not follow a symlink from a consented folder to a file outside it", async () => {
+		await requestPreviewConsent(image, async () => true);
+		const link = join(folder, "escape.md");
+		try {
+			await symlink(join(base, "sibling.txt"), link);
+		} catch (error) {
+			// Windows 未开启开发者模式时创建符号链接会被拒绝；这不是行为断言失败。
+			if ((error as NodeJS.ErrnoException).code === "EPERM") return;
+			throw error;
+		}
+		await expect(readFilesystemFile(link)).rejects.toThrow("outside any previewable directory");
 	});
 
 	it("keeps the file closed when the user declines", async () => {

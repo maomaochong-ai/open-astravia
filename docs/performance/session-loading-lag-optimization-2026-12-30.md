@@ -1,7 +1,7 @@
 # 会话加载与状态持久化卡顿优化（2026-12-30）
 
 > 本文基于本机真实运行日志、真实会话文件与当前工作区源码基准定位卡顿根因，只记录已经实现并通过自动化验证的优化，以及尚未闭合的风险。
-> 与只读参考实现的对比结论见第 5 节。
+> 与历史基线的对比结论见第 5 节。
 
 ## 1. 症状与证据
 
@@ -79,7 +79,7 @@
 只把整文件折叠线性化还不够：每条新事件仍会触发历史投影、运行时投影、Todo/Goal/Plan/配置读取以及上下文用量/压缩资格重算。已实现：
 
 - **历史投影复用**：`packages/runtime-core/src/conversation/history-projection.ts` 的 `projectConversationHistory(document, previous?)` 支持传入上次投影，通过追加谱系只处理新增分支；同一文档引用重复 `readHistory()` 返回同一数组，避免无变化时重复创建数组。
-- **运行时投影增量**：`runtime-host/runtime-session-projection.ts` 仅在新增活动分支恰好接续旧活动 leaf 时追加模型消息，否则回退全量重建，保持分支切换、删除与重写语义。
+- **运行时投影增量**：`packages/runtime-core/src/runtime-host/runtime-session-projection.ts` 仅在新增活动分支恰好接续旧活动 leaf 时追加模型消息，否则回退全量重建，保持分支切换、删除与重写语义。
 - **通用活动分支追踪器**：新增 `document-branch-entry-tracker.ts`，按新增活动分支反向查找最新匹配条目；切分支、删除、重写或无谱系时回退全量扫描。已接入 Todo、Goal、Plan 与会话配置运行时，替换各自的全量反向扫描。
 - **Todo 待持久化快照合并**：同一轮多次更新只保留最新待写快照，减少状态写入次数，同时保持原有持久化队列顺序。
 - **上下文用量增量估算**：`context-runtime.ts` 识别「只追加模型可见消息」的文档变化，缓存模型消息与 token 估算结果；保留 provider usage anchor 语义。
@@ -126,7 +126,7 @@ CPU profile 中 `team-ownership-backfill` 与 `replaceDocument` 相关，同时�
 | 会话归属目录缓存 | 直接 4 项通过；相关 20 个文件 / 204 项通过 |
 | 快速检查 | 本轮 26 个源码/测试文件 `bun run check:quick -- <files>` 通过（含 Biome、包边界、架构守卫等） |
 
-说明：`context-runtime.ts` 影响面并行执行时，`test/composition/self-started-turn-failure.test.ts` 在重负载下出现 2 项超时类失败（此前同一批次曾出现 5 项）；随后单独重跑该文件 9/9 通过，且 `memory-context-runtime.test.ts` 3/3 通过。这属于测试对并行负载的敏感性，不是本轮改动引入的断言回归，但仍是测试稳定性风险。
+说明：`context-runtime.ts` 影响面并行执行时，`packages/coding-agent/test/composition/self-started-turn-failure.test.ts` 在重负载下出现 2 项超时类失败（此前同一批次曾出现 5 项）；随后单独重跑该文件 9/9 通过，且 `memory-context-runtime.test.ts` 3/3 通过。这属于测试对并行负载的敏感性，不是本轮改动引入的断言回归，但仍是测试稳定性风险。
 
 ## 4. 验收目标与仍未闭合项
 
@@ -139,6 +139,14 @@ CPU profile 中 `team-ownership-backfill` 与 `replaceDocument` 相关，同时�
 5. **蜂群状态仓库持久化**：`agent-swarm.session-state.v1` 实测 1,008 条全部唯一，属于真实状态变化，不是重复写入；其每次持久化的读取/深比较成本可在后续单独评估，但不应以牺牲跨进程持久性换取。
 6. **桌面安装包与构建**：安装包体积优化已在同版本其他条目完成；本地未执行完整安装包构建（当前环境缺少 ISCC、Go 与网络），因此本轮只验证了单元/集成测试与静态检查。
 
-## 5. 与只读参考实现的对比
+## 5. 与历史基线的对比
 
-只读参考实现已包含较完整的桌面渲染、蜂巢结构共享、闲时内存回收与窗口拖动降载优化（见既有性能清单 55 项）；这些实现当前仓库也已对齐或保留，本轮不重复移植。本轮实测定位到的会话持久化层问题——文档折叠超线性、子代理状态快照重复写入、外部追写前缀校验、归属目录派生索引——不在参考实现公开性能记录的覆盖范围内，因此以本机真实日志和真实会话文件为事实源实现，并补上参考实现没有的前缀摘要校验、追加谱系回退语义与回归测试。
+历史基线已包含较完整的桌面渲染、蜂巢结构共享、闲时内存回收与窗口拖动降载优化（见既有性能清单 55 项）；这些实现当前仓库也已对齐或保留，本轮不重复移植。本轮实测定位到的会话持久化层问题——文档折叠超线性、子代理状态快照重复写入、外部追写前缀校验、归属目录派生索引——不在历史基线公开性能记录的覆盖范围内，因此以本机真实日志和真实会话文件为事实源实现，并补上历史基线没有的前缀摘要校验、追加谱系回退语义与回归测试。
+
+## 6. 2026-12-31 更新：与基准版本 v0.6.77..v0.6.82 再核对
+
+- 基准版本 `a35d8c48a perf(command-menu)`「首次打开启动器不再读完整个会话目录」与本文第 1 节「首次进入应用后点击项目/启动器很慢」直接相关。`session_history` 已按本仓库结构补齐：`session-search-sources.ts` 新增 `narrowSessionSearchSources` 按 watched 路径分配来源（worktree 归项目、batch 保留、删文件/坏头略过），`session-search-service.ts` 新增 `sessionPaths` 与 `describeSession` 旁路且不写目录缓存，worker 接通 `activePaths` 空查询路径；`runtime-core` / `runtime-desktop` / `coding-agent` / `runtime-node` 增加可选 `describeSession`。其报告 4 文件 41 项 + runtime-node 17 项 + coding-agent 5 项通过；基准版本在本机数据上的 CPU 1.4s→0.35s 为本仓库未复测数字，仍不能宣称已达成。
+- 基准版本 `95e625544 perf(live-indicators)` 与「会话在跑时 CPU/GPU 持续占用」一致，已在本轮全部落地（theme-ui 与 `apps/desktop/src/renderer/shared/lib/live-animations.ts`；`activity_shell` 与 `session_history` 已补齐其余 6 处调用点）。未运行多会话出帧/占用基准，不能宣称已达到历史基线记录的 60→10 帧/秒或渲染/GPU 占用减半。
+- 第 2 节会话持久化优化的证据路径已按当前源码补全包前缀（`runtime-host/runtime-session-projection.ts`、测试 `packages/coding-agent/test/composition/self-started-turn-failure.test.ts`）。
+- 本工作区 `apps/desktop/src/main/conversations/**`、`apps/desktop/src/renderer/domains/conversation/hooks/useMessageListScrollModel.ts` 等文件在 2026-12-31 已带有其他 worker（`session_history` 任务 B）的未提交改动；本文第 1–5 节记录的是 2026-12-30 当时的事实源与实测结果。`session_history` 后续报告：修复大历史截断预览游标竞态（截断预览提前放行 + attach 跳过完整历史组合）、小会话有损尾片段、查看页增量丢工具结果、跨会话历史泄漏，分片映射改用 `setTimeout(0)` + 时间预算避免 rAF 后台节流，attach 后种子历史游标；其定向测试 8 文件 90 项 + runtime-node 26 项通过。该修复针对正确性与已定位慢路径，未在本机重新运行 202.2 MB 基准与真实日志复测，因此第 4 节的剩余风险（冷解析 3.28s、真实桌面 `ipc:list-sessions` 阻塞、ResizeObserver 刷屏、spawnSync 热点）状态不变，仍未实测闭合。
+- 2026-12-31 另核实 review_ui 在本人拥有的 theme-ui/git 插件范围的缺陷并修复：`UpdateCheckerView` 透传下载进度与 `ready` 无 `onRestart` 回退按钮、`GitPanel.handleInit` 删除重复 `load`、Shiki 空闲回收定时器在新 `highlight` 入队时取消（避免使用中被 dispose）、ANSI SGR 冒号子参数解析；详见主清单第 10 节与定向测试记录（theme-ui 21 项、git 3 项通过）。

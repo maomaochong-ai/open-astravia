@@ -47,7 +47,27 @@ describe("SessionSearchController", () => {
 			limit: undefined,
 			sourceKind: undefined,
 			projectCwd: undefined,
+			modifiedFrom: undefined,
+			modifiedBefore: undefined,
+			activePaths: undefined,
 		});
+	});
+	it("keeps watched active paths for empty-query recent-session lookup and rejects malformed lists", () => {
+		expect(parseSessionSearchRequest({ query: "", activePaths: ["C:/a.jsonl", "C:/b.jsonl"] })).toMatchObject({
+			query: "",
+			activePaths: ["C:/a.jsonl", "C:/b.jsonl"],
+		});
+		expect(parseSessionSearchRequest({ query: "", activePaths: [] }).activePaths).toBeUndefined();
+		for (const activePaths of [
+			123,
+			[""],
+			["  "],
+			[42],
+			["x".repeat(4097)],
+			Array.from({ length: 101 }, (_, i) => `${i}`),
+		]) {
+			expect(() => parseSessionSearchRequest({ query: "", activePaths })).toThrow();
+		}
 	});
 	it("isolates window ownership and cancels old requests, including reused client ids", async () => {
 		const calls: {

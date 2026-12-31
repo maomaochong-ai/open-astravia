@@ -151,9 +151,6 @@
 		"filteredHint": "当前筛选下没有能力，试试清除筛选"
 	},
 	"error": {
-		"sourcesFailed": "以下 GitHub 来源同步失败（如有缓存则继续显示）：{{names}}",
-		"sourcesOutdated": "以下来源需要更新 Astravia 后才能加载：{{names}}",
-		"serverFailed": "云能力市场加载失败，其他来源仍可使用",
 		"loadFailed": "能力列表加载失败",
 		"downloadFailed": "下载失败：{{status}}",
 		"installSourceConflict": "同一能力标识已由其它来源安装，不会自动覆盖。请在详情页确认来源。",

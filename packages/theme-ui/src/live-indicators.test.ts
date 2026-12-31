@@ -32,6 +32,14 @@ describe("in-progress indicators declare no animation of their own", () => {
 		expect(sendButtonCss).not.toContain("@keyframes send-button-ripple");
 	});
 
+	test("the long-running spinner is a plain shape that takes the text color", () => {
+		const body = ruleBody(stylesCss, ".astravia-live-spin");
+		expect(body).toContain("background-color: currentColor;");
+		expect(body).toMatch(/mask:/);
+		expect(body).not.toMatch(/animation\s*:/);
+		expect(stylesCss).not.toContain("@keyframes context-ring-spin");
+	});
+
 	test("todo and activity-dot style snippets hold no keyframes", () => {
 		for (const css of [TODO_PROGRESS_CSS, ACTIVITY_STATUS_DOT_CSS]) {
 			expect(css).not.toContain("@keyframes");

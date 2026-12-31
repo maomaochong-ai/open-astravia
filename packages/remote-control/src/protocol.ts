@@ -41,6 +41,15 @@ const requestMethods = new Set([
 	"screen.subscribe",
 	"tool.result",
 	"action.run",
+	"plugin.views",
+	"plugin.asset",
+	"tool.call",
+	"plugin.call",
+	"session.swarm",
+	"swarm.board",
+	"swarm.earlier",
+	"swarm.record",
+	"swarm.action",
 ]);
 const eventNames = new Set([
 	"device.status",
@@ -55,6 +64,8 @@ const eventNames = new Set([
 	"diagnostics.updated",
 	"screen.status",
 	"screen.cursor",
+	"plugin.views",
+	"session.swarm",
 ]);
 const errorCodes = new Set([
 	"invalid_frame",
@@ -137,6 +148,8 @@ function capabilities(value: unknown): RemoteCapabilities {
 		toolResult:
 			input.toolResult === undefined ? undefined : requiredBoolean(input.toolResult, "capabilities.toolResult"),
 		actions: input.actions === undefined ? undefined : requiredBoolean(input.actions, "capabilities.actions"),
+		pluginViews:
+			input.pluginViews === undefined ? undefined : requiredBoolean(input.pluginViews, "capabilities.pluginViews"),
 	};
 }
 

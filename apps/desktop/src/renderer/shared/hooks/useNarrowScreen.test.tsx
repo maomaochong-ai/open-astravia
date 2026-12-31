@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { act, renderHook } from "@testing-library/react";
+import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useNarrowScreen, useWindowWidth } from "./useNarrowScreen";
 
@@ -23,6 +23,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+	cleanup();
 	vi.unstubAllGlobals();
 });
 
@@ -51,5 +52,26 @@ describe("useNarrowScreen", () => {
 			window.dispatchEvent(new Event("resize"));
 		});
 		expect(result.current).toBe(900);
+	});
+
+	it("shares one viewport observer across every subscribed hook and releases it on unmount", () => {
+		const narrowA = renderHook(() => useNarrowScreen(640));
+		const narrowB = renderHook(() => useNarrowScreen(640));
+		const width = renderHook(() => useWindowWidth());
+		expect(resizeCallbacks).toHaveLength(1);
+
+		act(() => {
+			setWidth(400);
+			window.dispatchEvent(new Event("resize"));
+		});
+		expect(narrowA.result.current).toBe(true);
+		expect(narrowB.result.current).toBe(true);
+		expect(width.result.current).toBe(400);
+
+		narrowA.unmount();
+		expect(resizeCallbacks).toHaveLength(1);
+		narrowB.unmount();
+		width.unmount();
+		expect(resizeCallbacks).toHaveLength(0);
 	});
 });

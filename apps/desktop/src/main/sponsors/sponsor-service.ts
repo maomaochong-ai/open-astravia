@@ -1,12 +1,16 @@
 import { isSponsorActive, parseSponsorFeed, type Sponsor } from "./sponsor-feed.js";
 
 /**
- * 赞助内容来自 Astravia 官方市场仓库的线上配置；配置文件缺失或不可达时静默回退为不展示。
- * raw 排前面：jsDelivr 会缓存分支内容，只在 raw 不可达时兜底。
+ * 赞助内容优先读取 Astravia 官方市场仓库的线上配置（可选覆盖）；该仓库尚未发布赞助配置时
+ * 会立即 404 并回退到上游社区仓库维护的赞助索引，当前 ModelGo 等赞助商配置发布在那里。
+ * 配置文件全部缺失或不可达时静默回退为不展示。
+ * 每个来源都 raw 排前面：jsDelivr 会缓存分支内容，只在 raw 不可达时兜底。
  */
 export const SPONSOR_FEED_URLS: readonly string[] = [
 	"https://raw.githubusercontent.com/maomaochong-ai/astravia-official-marketplace/gh-pages/sponsors/index.json",
 	"https://cdn.jsdelivr.net/gh/maomaochong-ai/astravia-official-marketplace@gh-pages/sponsors/index.json",
+	"https://raw.githubusercontent.com/openvetta/vetta-community/sponsors-index/index.json",
+	"https://cdn.jsdelivr.net/gh/openvetta/vetta-community@sponsors-index/index.json",
 ];
 
 const REFRESH_INTERVAL_MS = 6 * 60 * 60 * 1000;

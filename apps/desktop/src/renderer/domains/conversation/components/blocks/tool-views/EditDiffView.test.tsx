@@ -1,12 +1,47 @@
 // @vitest-environment jsdom
-import { render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { cleanup, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("react-i18next", () => ({
 	useTranslation: () => ({ t: (key: string) => key }),
 }));
 
 import { EditDiffView } from "./EditDiffView";
+
+afterEach(cleanup);
+
+describe("EditDiffView", () => {
+	it("goes from the requested text to the finished diff under the file's name, then copies the diff", async () => {
+		const user = userEvent.setup();
+		const args = { path: "/repo/src/a.ts", oldText: "let a = 1;", newText: "const a = 1;" };
+		const { rerender } = render(<EditDiffView block={{ args }} />);
+		expect(screen.getByText("a.ts").getAttribute("title")).toBe("/repo/src/a.ts");
+		expect(screen.getByText("let a = 1;")).toBeTruthy();
+		expect(screen.getByText("const a = 1;")).toBeTruthy();
+		expect(screen.queryByRole("button")).toBeNull();
+
+		const diff = "-1 let a = 1;\n+1 const a = 1;\n+2 const b = 2;";
+		rerender(<EditDiffView block={{ args, uiDetails: { diff } }} />);
+		expect(screen.getByText("a.ts")).toBeTruthy();
+		expect(screen.getByText("+2")).toBeTruthy();
+		expect(screen.getByText("-1")).toBeTruthy();
+		// 行底色铺满最长的一行，横向滚动时不会在行尾断开。
+		const removed = document.querySelector('[data-diff-line="removed"]');
+		expect(removed?.parentElement?.className).toContain("w-max min-w-full");
+
+		await user.click(screen.getByRole("button", { name: "editDiff.copyDiff" }));
+		expect(await navigator.clipboard.readText()).toBe(diff);
+	});
+
+	it("names the file from a Windows path and still renders before the path arrives", () => {
+		const { rerender } = render(<EditDiffView block={{ args: { newText: "x" } }} />);
+		expect(screen.getByText("diff")).toBeTruthy();
+
+		rerender(<EditDiffView block={{ args: { path: "C:\\repo\\b.ts", newText: "x" } }} />);
+		expect(screen.getByText("b.ts")).toBeTruthy();
+	});
+});
 
 describe("EditDiffView block-mode fallback", () => {
 	it("shows the located text and the replacement of a rejected block edit instead of a delete", () => {

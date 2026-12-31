@@ -83,6 +83,7 @@ describe("SpeechInputService", () => {
 
 		await service.preload();
 		expect(child.commands.map((command) => command.type)).toEqual(["initialize"]);
+		expect(events.some((event) => event.type === "status" && event.status.phase === "loading")).toBe(false);
 		expect(events.at(-1)).toMatchObject({ type: "status", status: { phase: "ready" } });
 
 		const { sessionId } = await service.start();

@@ -152,7 +152,12 @@ export const SwarmTurnCardView = memo(function SwarmTurnCardView({
 										{owner ? (
 											<TaskOwner
 												worker={owner}
-												showStatus={!model.ended && statusTasks.has(task.id)}
+												showStatus={
+													!model.ended &&
+													(statusTasks.has(task.id) ||
+														owner.status.kind === "idle" ||
+														owner.status.kind === "retired")
+												}
 												paused={model.paused}
 												labels={labels}
 												onSelect={onSelectWorker ? () => onSelectWorker(owner.id) : undefined}
@@ -272,8 +277,7 @@ function TaskOwner({
 	const active = showStatus && state !== "retired";
 	const body = (
 		<>
-			{/* Standing by is what the finished task already says. */}
-			{active && state !== "idle" ? (
+			{showStatus ? (
 				<span data-owner-status className="min-w-0 truncate text-muted-foreground">
 					{text.detail ? `${text.state} · ${text.detail}` : text.state}
 				</span>

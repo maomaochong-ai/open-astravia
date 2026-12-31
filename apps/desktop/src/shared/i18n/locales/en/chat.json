@@ -442,12 +442,6 @@
 	"backgroundTasksBadge": {
 		"runningTasksTooltip": "{{count}} tasks running"
 	},
-	"bashHeader": {
-		"statusCancelled": "Cancelled: {{short}}",
-		"statusError": "Command failed: {{short}}",
-		"statusPending": "Running: {{short}}",
-		"statusSuccess": "Ran command: {{short}}"
-	},
 	"bashTerminalCard": {
 		"copyCommand": "Copy command",
 		"metaDescription": "Local metadata, UI only, not sent to the model",
@@ -523,6 +517,23 @@
 	},
 	"chatExport": {
 		"defaultSessionName": "Astravia Session"
+	},
+	"chatDock": {
+		"title": "Chat",
+		"newSessionHint": "Send your first message to start the conversation.",
+		"replying": "Replying",
+		"expand": "Show conversation",
+		"collapse": "Hide conversation",
+		"minimize": "Minimize",
+		"restore": "Show input",
+		"waiting": "Waiting for you",
+		"question": "Has a question for you",
+		"planReview": "Plan ready for review",
+		"mcpRequest": "Needs some details from you",
+		"permission": "Needs your permission",
+		"compacting": "Compacting context",
+		"retrying": "Retrying",
+		"failed": "Last reply failed"
 	},
 	"chatView": {
 		"headerActions": {
@@ -643,7 +654,6 @@
 			"replaceRange": "Replace range",
 			"unknownTarget": "No target position"
 		},
-		"netChangeLabel": "Net {{net}}",
 		"newTextEmpty": "Empty replacement text",
 		"oldTextEmpty": "Empty match text",
 		"copyDiff": "Copy diff"

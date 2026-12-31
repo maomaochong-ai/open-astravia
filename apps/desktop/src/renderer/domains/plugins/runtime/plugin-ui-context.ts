@@ -55,6 +55,7 @@ import type { ComponentType } from "react";
 import { explicitTabVisibility, withPluginTabVisibility } from "./attached-tabs";
 import { assertActivityTabSessionId, classifyActivityTabRequest } from "./plugin-activity-tab-focus";
 import type { PluginAgentApiRegistration } from "./plugin-agent-context";
+import { resolveConversationDock } from "./plugin-conversation-dock";
 import { activateInputActionIds } from "./plugin-input-action-state";
 import type {
 	PluginLocalContributions,
@@ -398,6 +399,7 @@ export function createPluginUiApi({
 			initiallyVisible: contribution.initiallyVisible,
 			retention: contribution.retention,
 			keepAliveWhenAvailable: contribution.keepAliveWhenAvailable,
+			conversationDock: resolveConversationDock(contribution.conversationDock),
 			useMeta: contribution.useMeta,
 		};
 		activityTabs.push(normalized);

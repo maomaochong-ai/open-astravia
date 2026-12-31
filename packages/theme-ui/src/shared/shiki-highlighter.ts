@@ -43,7 +43,11 @@ export class BoundedShikiHighlighter {
 	}
 
 	highlight(code: string, lang: string, theme: "light" | "dark"): Promise<string> {
+		// 新的高亮一排队就取消空闲回收：否则定时器可能在等待队列/加载语法期间触发，
+		// 把正在使用的高亮器 dispose 掉。
+		this.clearIdleDispose();
 		const run = async (): Promise<string> => {
+			this.clearIdleDispose();
 			const language = lang || "text";
 			let highlighter = await this.ensureHighlighter();
 			if (!this.languages.has(language)) {
@@ -99,6 +103,12 @@ export class BoundedShikiHighlighter {
 		this.highlighter = created;
 		this.languages = new Set();
 		return created;
+	}
+
+	private clearIdleDispose(): void {
+		if (this.idleTimer === null) return;
+		clearTimeout(this.idleTimer);
+		this.idleTimer = null;
 	}
 
 	private scheduleIdleDispose(): void {

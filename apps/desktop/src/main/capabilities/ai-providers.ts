@@ -3,6 +3,7 @@ import {
 	type AssistantMessage,
 	completeSimple,
 	getAIErrorDetails,
+	type ImageContent,
 	isAIError,
 	type Message,
 	type Model,
@@ -100,7 +101,21 @@ interface ResolvedAiModel {
 	apiKey: string;
 }
 
-async function resolveRequestedModel(requestedModelKey: string | undefined): Promise<ResolvedAiModel> {
+function parseImageDataUrl(value: string): ImageContent {
+	const match = /^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=\r\n]+)$/i.exec(value.trim());
+	if (!match || !match[2]) {
+		throw new CapabilityError(
+			CAPABILITY_ERROR_CODES.INVALID_INPUT,
+			"AI image input must be a base64 png, jpeg or webp data URL",
+		);
+	}
+	return { type: "image", mimeType: match[1]!.toLowerCase(), data: match[2].replace(/[\r\n]/g, "") };
+}
+
+async function resolveRequestedModel(
+	requestedModelKey: string | undefined,
+	options: { readonly requiresImage?: boolean } = {},
+): Promise<ResolvedAiModel> {
 	const models = getDesktopModelSettingsService();
 	const modelRegistry = getOrCreateSharedModelRuntime();
 	const modelKey = requestedModelKey ?? (await models.list()).defaultModel;
@@ -110,7 +125,9 @@ async function resolveRequestedModel(requestedModelKey: string | undefined): Pro
 		});
 	}
 	const matches = (entry: Model<Api>): boolean =>
-		entry.input.includes("text") && toModelKey(entry.provider, entry.id) === modelKey;
+		entry.input.includes("text") &&
+		(!options.requiresImage || entry.input.includes("image")) &&
+		toModelKey(entry.provider, entry.id) === modelKey;
 	const model = modelRegistry.getAvailable().find(matches);
 	// 没有凭据的内置服务商不在可用列表里；先分清是缺凭据还是模型没了，用户要去的地方不同。
 	const known = model ?? modelRegistry.getAll().find(matches);
@@ -237,12 +254,17 @@ export function registerDesktopAiProviders(registry: CapabilityRegistry): Dispos
 		bindCapability(DOMAIN_AI_CAPABILITIES.COMPLETE, {
 			execute: async (input, context) => {
 				assertNotAborted(context.signal);
-				const { modelKey, model, apiKey } = await resolveRequestedModel(input.modelKey);
+				const images = (input.images ?? []).map(parseImageDataUrl);
+				const { modelKey, model, apiKey } = await resolveRequestedModel(input.modelKey, {
+					requiresImage: images.length > 0,
+				});
+				const userContent =
+					images.length > 0 ? [{ type: "text" as const, text: input.prompt }, ...images] : input.prompt;
 				const response = await runCompletion(
 					model,
 					{
 						...(input.systemPrompt === undefined ? {} : { systemPrompt: input.systemPrompt }),
-						messages: [{ role: "user", content: input.prompt, timestamp: Date.now() }],
+						messages: [{ role: "user", content: userContent, timestamp: Date.now() }],
 					},
 					toSimpleStreamOptions(input, model, apiKey, context.signal),
 					context.emit,

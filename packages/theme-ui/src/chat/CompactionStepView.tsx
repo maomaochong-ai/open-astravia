@@ -34,7 +34,7 @@ export interface CompactionStepViewProps {
 }
 
 const STATUS_ICON: Record<CompactionStepViewProps["status"], string> = {
-	running: "icon-[mdi--compress] animate-pulse text-sky-500/80 dark:text-sky-400/80",
+	running: "icon-[mdi--compress] astravia-live-pulse text-sky-500/80 dark:text-sky-400/80",
 	success: "icon-[mdi--compress] text-sky-500 dark:text-sky-400",
 	error: "icon-[solar--danger-circle-linear] text-destructive/70",
 	skipped: "icon-[mdi--skip-next-circle-outline] text-muted-foreground/60",

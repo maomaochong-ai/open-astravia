@@ -279,7 +279,7 @@ function handleRenameKeyDown(e: React.KeyboardEvent) {
 					dragOver && FILE_TREE_NODE_DROP_CLASS,
 				)}
 				style={{ paddingLeft: `${depth * 16 + 6}px` }}
-				title={decoration?.tooltip}
+				title={decoration?.tooltip ? `${entry.path}\n${decoration.tooltip}` : entry.path}
 				aria-description={decoration?.tooltip}
 			>
 				{entry.isDirectory ? (

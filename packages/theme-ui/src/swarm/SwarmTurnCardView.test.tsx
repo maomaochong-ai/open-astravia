@@ -121,7 +121,7 @@ describe("SwarmTurnCardView", () => {
 		expect(owners()).toEqual([
 			[null, "a"],
 			["Blocked · Sync conflict · 2 files", "a"],
-			[null, "b"],
+			["Idle", "b"],
 		]);
 		expect(host.querySelectorAll("[data-card-worker]")).toHaveLength(0);
 		act(() => root.render(<SwarmTurnCardView model={{ ...model, ended: true }} labels={labels} onOpen={vi.fn()} />));

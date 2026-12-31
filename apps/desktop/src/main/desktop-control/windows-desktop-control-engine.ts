@@ -23,7 +23,7 @@ const POWERSHELL_EXE = "powershell.exe";
 const SCRIPT_DIR_NAME = "astravia-desktop-control";
 const SCRIPT_FILE_HASH_LENGTH = 16;
 const SCRIPT_TIMEOUT_MS = 30_000;
-const LAUNCH_TIMEOUT_MS = 10_000;
+const LAUNCH_TIMEOUT_MS = 30_000;
 const POWERSHELL_MAX_BUFFER = 64 * 1024 * 1024;
 const MAX_TYPE_TEXT_LENGTH = 20_000;
 const MAX_SCROLL_DELTA = 100_000;
@@ -278,44 +278,6 @@ export function mapWindowsElements(raw: unknown): DesktopElement[] {
 	return elements;
 }
 
-const WINDOWS_APP_ALIASES: Readonly<Record<string, readonly string[]>> = {
-	飞书: ["Feishu", "Lark"],
-	feishu: ["Feishu", "Lark"],
-	lark: ["Lark", "Feishu"],
-	chrome: ["chrome", "Google Chrome"],
-	谷歌浏览器: ["chrome", "Google Chrome"],
-	"google chrome": ["chrome", "Google Chrome"],
-	edge: ["msedge"],
-	"microsoft edge": ["msedge"],
-	记事本: ["notepad"],
-	notepad: ["notepad"],
-	资源管理器: ["explorer"],
-	文件资源管理器: ["explorer"],
-	explorer: ["explorer"],
-	终端: ["wt", "powershell", "cmd"],
-	terminal: ["wt", "powershell", "cmd"],
-	系统设置: ["ms-settings:"],
-	设置: ["ms-settings:"],
-	settings: ["ms-settings:"],
-	"system settings": ["ms-settings:"],
-	微信: ["WeChat"],
-	wechat: ["WeChat"],
-	计算器: ["calc"],
-	calculator: ["calc"],
-	剪映: ["JianyingPro", "CapCut"],
-	capcut: ["CapCut", "JianyingPro"],
-	命令提示符: ["cmd"],
-	cmd: ["cmd"],
-};
-
-/** 应用名 → Windows 启动候选列表（常见中文别名与可执行文件名）。 */
-export function windowsAppLaunchCandidates(name: string): string[] {
-	const trimmed = name.trim();
-	const key = trimmed.toLowerCase();
-	const aliases = WINDOWS_APP_ALIASES[key] ?? WINDOWS_APP_ALIASES[trimmed];
-	return aliases ? [...aliases] : [trimmed];
-}
-
 export function normalizeWindowsAppName(name: unknown): string {
 	if (typeof name !== "string") invalid("应用名必须是字符串");
 	const trimmed = name.trim();
@@ -539,18 +501,16 @@ export class WindowsDesktopControlEngine implements DesktopControlEngine {
 
 	async launchApp(input: DesktopLaunchAppInput, signal?: AbortSignal): Promise<DesktopLaunchAppResult> {
 		const name = normalizeWindowsAppName(input.name);
-		const candidates = windowsAppLaunchCandidates(name);
+		if (signal?.aborted) return { launched: false, message: "已取消" };
 		let lastMessage: string | undefined;
-		for (const candidate of candidates) {
+		try {
+			// 名称解析完全在 Windows 脚本里按当前系统已安装应用动态发现，不再维护应用别名表。
+			const result = await this.runScript({ mode: "launch", name }, signal);
+			if (result.ok === true) return { launched: true };
+			lastMessage = describeScriptFailure(result);
+		} catch (error) {
 			if (signal?.aborted) return { launched: false, message: "已取消" };
-			try {
-				const result = await this.runScript({ mode: "launch", name: candidate }, signal);
-				if (result.ok === true) return { launched: true };
-				lastMessage = describeScriptFailure(result);
-			} catch (error) {
-				if (signal?.aborted) return { launched: false, message: "已取消" };
-				lastMessage = error instanceof Error ? error.message : String(error);
-			}
+			lastMessage = error instanceof Error ? error.message : String(error);
 		}
 		return { launched: false, ...(lastMessage !== undefined ? { message: lastMessage } : {}) };
 	}

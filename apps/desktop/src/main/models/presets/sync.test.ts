@@ -207,4 +207,32 @@ describe("远程追加的服务商", () => {
 			}),
 		]);
 	});
+
+	it("线上 ModelGo 赞助商出现在预置列表里，带名称、官网与图标", async () => {
+		const icon = "data:image/svg+xml;base64,PHN2Zy8+";
+		mocks.sponsors = [
+			{
+				id: "modelgo",
+				name: "ModelGo",
+				provider: {
+					id: "modelgo",
+					name: "ModelGo",
+					api: "openai-completions",
+					baseUrl: "https://api.modelgo.ai/v1",
+					url: "https://modelgo.ai/?utm_source=openvetta&utm_medium=sponsorship&utm_adgroup=provider",
+					icon,
+				},
+			},
+		];
+		const { listPresetProviders } = await import("./sync.js");
+
+		expect((await listPresetProviders()).providers.at(-1)).toMatchObject({
+			id: "modelgo",
+			displayName: "ModelGo",
+			api: "openai-completions",
+			baseUrl: "https://api.modelgo.ai/v1",
+			icon,
+			websiteUrl: "https://modelgo.ai/?utm_source=openvetta&utm_medium=sponsorship&utm_adgroup=provider",
+		});
+	});
 });

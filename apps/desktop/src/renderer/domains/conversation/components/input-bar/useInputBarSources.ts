@@ -126,7 +126,12 @@ export function useInputBarQueueSource(runtimeId?: string) {
 	};
 }
 
+export function selectVisibleInputBarTodos<T>(items: readonly T[], isStreaming: boolean): readonly T[] {
+	return isStreaming && items.length > 0 ? items : [];
+}
+
 export function useInputBarTodoSource(runtimeId?: string) {
 	const todoMap = useAtomValue(todoItemsBySessionAtom);
-	return useMemo(() => getTodoItemsForSession(todoMap, runtimeId ?? null), [todoMap, runtimeId]);
+	const items = useMemo(() => getTodoItemsForSession(todoMap, runtimeId ?? null), [todoMap, runtimeId]);
+	return items;
 }

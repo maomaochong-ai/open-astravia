@@ -114,6 +114,46 @@ describe("ctx.schedule", () => {
 		expect(attempts).toEqual([1]);
 	});
 
+	it("ends as cancelled without running the task again when aborted during the retry wait", async () => {
+		const { schedule } = createApi();
+		const attempts: number[] = [];
+		schedule.register({
+			id: "refresh",
+			label: "Refresh",
+			retry: { attempts: 3, delayMs: 60_000 },
+			run: ({ attempt }) => {
+				attempts.push(attempt);
+				throw new Error(`HTTP 50${attempt}`);
+			},
+		});
+		trigger();
+		await vi.waitFor(() => expect(attempts).toEqual([1]));
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		abortRun({ sessionId: SESSION, runId: "run-1" });
+		await vi.waitFor(() => expect(finished).toEqual([{ runId: "run-1", status: "cancelled" }]));
+		expect(attempts).toEqual([1]);
+	});
+
+	it("aborts a pending retry and stops the task when its registration is disposed", async () => {
+		const { schedule } = createApi();
+		const attempts: number[] = [];
+		const handle = schedule.register({
+			id: "refresh",
+			label: "Refresh",
+			retry: { attempts: 3, delayMs: 60_000 },
+			run: ({ attempt }) => {
+				attempts.push(attempt);
+				throw new Error(`HTTP 50${attempt}`);
+			},
+		});
+		trigger();
+		await vi.waitFor(() => expect(attempts).toEqual([1]));
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		handle.dispose();
+		await vi.waitFor(() => expect(finished).toEqual([{ runId: "run-1", status: "cancelled" }]));
+		expect(attempts).toEqual([1]);
+	});
+
 	it("rejects mistakes on the register line and requires permission", () => {
 		const run = () => undefined;
 		const { schedule } = createApi();

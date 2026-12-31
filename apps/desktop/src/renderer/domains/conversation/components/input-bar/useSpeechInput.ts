@@ -46,14 +46,31 @@ export function useSpeechInput(enabled: boolean): SpeechInputModel {
 		let active = true;
 		const unsubscribe = window.astravia.speechInput.onEvent((event) => {
 			if (!active) return;
-			if (event.type === "status") setStatus(event.status);
-			if (event.type === "partial") replaceSpeechText(event.text);
-			if (event.type === "final" && event.text) {
-				replaceSpeechText(event.text);
-				clearSpeechText();
-				focusInputEditor();
+			const ownedSession = sessionIdRef.current;
+			if (event.type === "status") {
+				// 插件（如千里眼）可能正在复用宿主语音会话；宿主输入框只跟随自己发起的会话，
+				// 避免把插件的语音转写注入当前对话输入框。
+				const transient =
+					event.status.phase === "loading" ||
+					event.status.phase === "listening" ||
+					event.status.phase === "stopping";
+				if (transient && !ownedSession) return;
+				setStatus(event.status);
+				return;
+			}
+			if (event.type === "partial" || event.type === "final") {
+				if (!ownedSession || event.sessionId !== ownedSession) return;
+				if (event.type === "partial") replaceSpeechText(event.text);
+				if (event.type === "final" && event.text) {
+					replaceSpeechText(event.text);
+					clearSpeechText();
+					focusInputEditor();
+				}
+				return;
 			}
 			if (event.type === "error") {
+				if (event.sessionId && event.sessionId !== ownedSession) return;
+				if (!ownedSession && event.sessionId) return;
 				setStatus((current) => ({ ...current, phase: "error", errorCode: event.code }));
 			}
 		});
@@ -133,6 +150,8 @@ export function useSpeechInput(enabled: boolean): SpeechInputModel {
 
 			const { sessionId } = await window.astravia.speechInput.start();
 			sessionIdRef.current = sessionId;
+			// 主进程的 listening 事件可能早于 invoke 返回，这里补一次本地状态，避免按钮仍显示未开始。
+			setStatus((current) => ({ ...current, phase: "listening" }));
 			const capture = new MicrophonePcmCapture();
 			captureRef.current = capture;
 			silenceRef.current = { chunks: 0, maxRms: 0, warned: false };

@@ -206,8 +206,8 @@ export function useGitHubInstallModel({
 		address,
 		setAddress: (next) => {
 			setAddressText(next);
-			// 地址变了，下面列着的就不再是它的内容。
-			if (inspection || error) reset();
+			// 地址变了：旧检测结果即使晚到也不能再展示，正在进行的检测立即作废。
+			if (currentId.current !== null || inspection || error || phase !== "idle") reset();
 		},
 		phase,
 		receivedBytes,

@@ -1,7 +1,6 @@
 import { Outlet } from "@tanstack/react-router";
 import { cn } from "@shared/lib/utils";
 import { PerfSendProfiler } from "@shared/lib/perf-send";
-import { activityPanelFocusAtom } from "@shared/store/activity-atoms";
 import { ThemeSurface } from "@astravia-org/theme-ui/appearance/ThemeSurface";
 import { RouteContentLoadingView } from "@astravia-org/theme-ui/app/RouteContentLoadingView";
 import { AppFrame } from "@astravia-org/theme-ui/layout/AppFrame";
@@ -19,12 +18,12 @@ import { PageHeader } from "../shared/app-shell/page-header";
 import { SessionOpenProvider } from "../shared/app-shell/session-open-context";
 import { TooltipProvider } from "../shared/components/ui/tooltip";
 import { pageHeaderImmersiveAtom } from "../shared/store/atoms";
+import { standaloneModeAtom } from "../shared/store/standalone-activity-atoms";
 import { useActiveThemePageRoute } from "../shared/theme/pages";
 import { SidebarTour } from "../shared/tour";
 import { AppBackground } from "./app-background/AppBackground";
 import { RootGlobalOverlays } from "./RootGlobalOverlays";
 import { useTitlebarAnchor } from "./useTitlebarAnchor";
-import { TITLEBAR_CENTER_FALLBACK } from "@/shared/ui-zoom";
 import type { RootLayoutModel } from "./types";
 
 /**
@@ -65,9 +64,8 @@ export function RootLayoutView({ model }: RootLayoutViewProps): JSX.Element {
 	const workspaceViewHeader = useActiveWorkspaceViewHeader();
 	// 会话页声明沉浸式页头：页头浮在消息流之上，内容占满全高（见 ChatView 的 pageHeaderImmersiveAtom）。
 	const pageImmersive = useAtomValue(pageHeaderImmersiveAtom);
-	// 活动面板铺满时，宿主外壳（侧边栏 + 全局顶栏）整体让位：面板的按钮和
-	// 根布局的让位都读同一个 atom，避免出现「面板铺满但侧栏还在」的半吊子形态。
-	const activityFocus = useAtomValue(activityPanelFocusAtom);
+	// 独立模式：内容区贴着侧边栏的一侧收成窗口圆角，见 styles.css。
+	const standaloneMode = useAtomValue(standaloneModeAtom);
 	const {
 		actions,
 		narrow,
@@ -77,14 +75,10 @@ export function RootLayoutView({ model }: RootLayoutViewProps): JSX.Element {
 		sidebarCollapsed,
 		sidebarWidth,
 	} = model;
-	const showSidebar = pageLayout !== "app" && !activityFocus;
-	// 铺满态：页头与侧边栏都消失，红绿灯没有锚点可量，用默认中线；layoutKey 纳入 activityFocus
-	// 让铺满/退出铺满都会重新测一次（此前漏了它，红绿灯会停在「还有页头」时测的旧位置上）。
-	const titlebarFallbackCenter = activityFocus ? TITLEBAR_CENTER_FALLBACK : undefined;
-	// macOS 红绿灯按页头图标的实测中线摆放；页头形态（布局、窄窗、侧栏、铺满、沉浸式）变了就重新量。
+	const showSidebar = pageLayout !== "app";
+	// macOS 红绿灯按页头图标的实测中线摆放；页头形态（布局、窄窗、侧栏、沉浸式）变了就重新量。
 	useTitlebarAnchor(
-		`${pageLayout}:${narrow}:${sidebarCollapsed}:${activityFocus}:${workspaceViewHeader?.immersive === true || pageImmersive}`,
-		titlebarFallbackCenter,
+		`${pageLayout}:${narrow}:${sidebarCollapsed}:${workspaceViewHeader?.immersive === true || pageImmersive}`,
 	);
 
 	const ensureSidebarVisible = useCallback(() => {
@@ -92,7 +86,7 @@ export function RootLayoutView({ model }: RootLayoutViewProps): JSX.Element {
 	}, [actions.openOverlay, narrow]);
 
 	const pageHeader =
-		pageLayout === "content" && !activityFocus ? (
+		pageLayout === "content" ? (
 			<PerfSendProfiler id="PageHeader">
 				<PageHeader
 				// 顶栏左簇（展开侧边栏 / 新会话 / 标题）用统一的 4px 间距：
@@ -118,9 +112,7 @@ export function RootLayoutView({ model }: RootLayoutViewProps): JSX.Element {
 				data-sidebar-collapsed={sidebarCollapsed ? "true" : "false"}
 				data-sidebar-narrow={narrow ? "true" : "false"}
 				data-sidebar-visible={!narrow && !sidebarCollapsed ? "true" : "false"}
-				// 铺满态：面板占满内容行，同时取消 AppFrame 的 8px 外边，四边真正贴到窗口。
-				data-activity-focus={activityFocus ? "true" : "false"}
-				contentClassName={activityFocus ? "p-0" : undefined}
+				data-standalone={standaloneMode ? "true" : undefined}
 				decoration={<ThemedAppBackground />}
 				overlay={<ThemeSurface className="z-20" slot="app.frameOverlay" />}
 			>
@@ -153,12 +145,7 @@ export function RootLayoutView({ model }: RootLayoutViewProps): JSX.Element {
 					<MainContentFrame
 						className="app-main-frame"
 						header={pageHeader}
-						/*
-						 * 铺满态没有页头可浮（`header` 已是 null）。此时仍挂 overlay 会留下
-						 * `.main-content-header` 的 8px 上内边距——面板顶部就多出一条空带，
-						 * 在无边框窗口（Windows / Linux）上尤其明显。
-						 */
-						headerOverlay={!activityFocus && (workspaceViewHeader?.immersive === true || pageImmersive)}
+						headerOverlay={workspaceViewHeader?.immersive === true || pageImmersive}
 					>
 						<RouteContent routePending={routePending} onOpenSession={onOpenSession} />
 				{/* 工作空间新建/编辑：入口散在切换器、设置页与「移动到工作空间」，

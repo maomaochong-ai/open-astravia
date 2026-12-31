@@ -38,12 +38,62 @@ if (-not $request -or -not $request.mode) { Fail 'bad-request' 'missing request 
 if ($request.mode -eq 'launch') {
   $launchName = [string]$request.name
   if (-not $launchName) { Fail 'invalid_request' 'missing application name' }
+  function Normalize-AppName([string]$value) {
+    if (-not $value) { return '' }
+    return (($value -replace '[\\s\\-_,，。·&]+', '').ToLowerInvariant())
+  }
+  # 先按可执行文件 / 路径 / 协议 URI 直接启动。
   try {
     Start-Process -FilePath $launchName | Out-Null
-    Write-Json @{ ok = $true }
+    Write-Json @{ ok = $true; resolved = $launchName }
+    exit 0
   } catch {
-    Fail 'launch-failed' $_.Exception.Message
+    $directError = $_.Exception.Message
   }
+  # 再按 Windows 当前安装的应用动态解析名称：开始菜单快捷方式 + AppID（Get-StartApps）。
+  $wanted = Normalize-AppName $launchName
+  if ($wanted) {
+    $found = New-Object System.Collections.ArrayList
+    function Add-Candidate([int]$score, [string]$source, [string]$target, [string]$display) {
+      [void]$found.Add([pscustomobject]@{ Score = $score; Source = $source; Target = $target; Display = $display })
+    }
+    $startDirs = @([Environment]::GetFolderPath('Programs'), [Environment]::GetFolderPath('CommonPrograms')) |
+      Where-Object { $_ -and (Test-Path $_) } | Select-Object -Unique
+    foreach ($dir in $startDirs) {
+      Get-ChildItem -Path $dir -Filter '*.lnk' -Recurse -ErrorAction SilentlyContinue | ForEach-Object {
+        $norm = Normalize-AppName $_.BaseName
+        if (-not $norm) { return }
+        if ($norm -eq $wanted) { Add-Candidate 0 'shortcut' $_.FullName $_.BaseName }
+        elseif ($wanted.Length -ge 2 -and ($norm.Contains($wanted) -or $wanted.Contains($norm))) { Add-Candidate 1 'shortcut' $_.FullName $_.BaseName }
+      }
+    }
+    try {
+      Get-StartApps -ErrorAction SilentlyContinue | ForEach-Object {
+        $appName = [string]$_.Name
+        $appId = [string]$_.AppID
+        $normName = Normalize-AppName $appName
+        $normId = Normalize-AppName $appId
+        if ($normName -eq $wanted) { Add-Candidate 0 'app' $appId $appName }
+        elseif ($wanted.Length -ge 3 -and $normId -and $normId.Contains($wanted)) { Add-Candidate 1 'app' $appId $appName }
+        elseif ($wanted.Length -ge 2 -and $normName -and ($normName.Contains($wanted) -or $wanted.Contains($normName))) { Add-Candidate 1 'app' $appId $appName }
+      }
+    } catch { }
+    $best = $found | Sort-Object Score, Display | Select-Object -First 1
+    if ($best) {
+      try {
+        if ($best.Source -eq 'shortcut') {
+          Start-Process -FilePath $best.Target | Out-Null
+        } else {
+          Start-Process -FilePath 'explorer.exe' -ArgumentList ('shell:AppsFolder\\' + $best.Target) | Out-Null
+        }
+        Write-Json @{ ok = $true; resolved = $best.Display }
+        exit 0
+      } catch {
+        Fail 'launch-failed' $_.Exception.Message
+      }
+    }
+  }
+  Fail 'launch-failed' $directError
   exit 0
 }
 

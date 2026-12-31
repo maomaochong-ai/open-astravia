@@ -21,14 +21,14 @@ export function createPluginScheduleApi(
 	const host = window.astravia.pluginHost;
 	const permissions = createPluginPermissionApi(plugin);
 	const tasks = new Map<string, PluginScheduleTask>();
-	const running = new Map<string, AbortController>();
+	const running = new Map<string, { controller: AbortController; taskId: string }>();
 	let connected = false;
 
 	const run = async (event: PluginScheduleRunEvent): Promise<void> => {
 		const task = tasks.get(event.taskId);
 		if (!task) return host.finishScheduleRun(sessionId, event.runId, { status: "cancelled" });
 		const controller = new AbortController();
-		running.set(event.runId, controller);
+		running.set(event.runId, { controller, taskId: task.id });
 		const { signal } = controller;
 		const progress = createProgressReporter((value) => {
 			void host.reportScheduleProgress(sessionId, event.runId, value).catch(() => undefined);
@@ -36,6 +36,9 @@ export function createPluginScheduleApi(
 		const retries = Math.min(MAX_RETRIES, Math.max(0, Math.floor(task.retry?.attempts ?? 0)));
 		try {
 			for (let attempt = 1; ; attempt++) {
+				if (signal.aborted) {
+					return await host.finishScheduleRun(sessionId, event.runId, { status: "cancelled" });
+				}
 				try {
 					await task.run({
 						signal,
@@ -44,6 +47,9 @@ export function createPluginScheduleApi(
 						attempt,
 						reportProgress: progress.report,
 					});
+					if (signal.aborted) {
+						return await host.finishScheduleRun(sessionId, event.runId, { status: "cancelled" });
+					}
 					return await host.finishScheduleRun(sessionId, event.runId, { status: "success" });
 				} catch (error) {
 					if (signal.aborted) {
@@ -59,6 +65,9 @@ export function createPluginScheduleApi(
 						return await host.finishScheduleRun(sessionId, event.runId, { status: "failed", error: message });
 					}
 					await waitUnlessAborted(task.retry?.delayMs ?? DEFAULT_RETRY_DELAY_MS, signal);
+					if (signal.aborted) {
+						return await host.finishScheduleRun(sessionId, event.runId, { status: "cancelled" });
+					}
 				}
 			}
 		} finally {
@@ -77,10 +86,10 @@ export function createPluginScheduleApi(
 				void run(event).catch((error: unknown) => console.warn("Plugin schedule run report failed", error));
 			}),
 			host.onScheduleAbort((event) => {
-				if (event.sessionId === sessionId) running.get(event.runId)?.abort();
+				if (event.sessionId === sessionId) running.get(event.runId)?.controller.abort();
 			}),
 			() => {
-				for (const controller of running.values()) controller.abort();
+				for (const entry of running.values()) entry.controller.abort();
 			},
 		);
 	};
@@ -110,6 +119,10 @@ export function createPluginScheduleApi(
 			const dispose = (): void => {
 				if (disposed) return;
 				disposed = true;
+				// 销毁时先中止该任务正在执行/等待重试的运行，避免插件释放后仍继续 task.run。
+				for (const entry of running.values()) {
+					if (entry.taskId === task.id) entry.controller.abort();
+				}
 				tasks.delete(task.id);
 				void registered
 					.then(() => (tasks.has(task.id) ? undefined : host.unregisterSchedule(sessionId, task.id)))

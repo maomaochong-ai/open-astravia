@@ -13,6 +13,7 @@ import { collectFileExplorerContributions } from "../plugins/components/plugin-f
 import { createPluginFileExplorerApi } from "../plugins/runtime/plugin-file-explorer-context";
 import { PluginLocalContributions } from "../plugins/runtime/plugin-local-contributions";
 import { FileExplorerSettings } from "./components/FileExplorerSettings";
+import { FilesPanel } from "./components/FilesPanel";
 import { FileTree } from "./components/FileTree";
 import { useFileTree } from "./hooks/useFileTree";
 import { useFileExplorerSelection } from "./hooks/useFileExplorerSelection";
@@ -67,6 +68,7 @@ describe("file explorer display user flows", () => {
 		await user.click(screen.getByText(".env"));
 		expect(screen.getByLabelText("selected").textContent).toBe(".env");
 		const selectedRow = document.querySelector('[data-file-path="/project/.env"]');
+		expect(selectedRow?.getAttribute("title")).toBe("/project/.env");
 		expect(selectedRow?.className).toContain("rounded-md");
 		expect(selectedRow?.className).not.toContain("ring-");
 		await user.click(screen.getByRole("button", { name: "File display settings" }));
@@ -128,6 +130,27 @@ describe("file explorer display user flows", () => {
 		act(() => { api.registerIconTheme(theme); });
 		expect(within(screen.getByRole("tree")).getByLabelText("TypeScript icon")).toBeTruthy();
 		act(() => { for (const dispose of disposers) dispose(); });
+	});
+
+	it("opens display settings from the file tree toolbar and hides dotfiles in the live tree", async () => {
+		const user = userEvent.setup();
+		const store = createStore();
+		store.set(fileExplorerPreferencesAtom, DEFAULT_FILE_EXPLORER_PREFERENCES);
+		render(
+			<Provider store={store}>
+				<FileIconThemeProvider themeId="builtin">
+					<FilesPanel cwd="/project" />
+				</FileIconThemeProvider>
+			</Provider>,
+		);
+		await screen.findByText(".env");
+
+		await user.click(screen.getByRole("button", { name: "File display settings" }));
+		await user.click(await screen.findByRole("switch", { name: "Show dotfiles and folders" }));
+
+		await waitFor(() => expect(screen.queryByText(".env")).toBeNull());
+		expect(screen.queryByText(".github")).toBeNull();
+		expect(readFileExplorerPreferences()).toMatchObject({ showHidden: false });
 	});
 
 	it("switches a built-in icon preset from settings and applies it across the file tree", async () => {

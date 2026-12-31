@@ -162,6 +162,11 @@ export class SwarmSessionService {
 		}
 	}
 
+	/** 设置页可关闭蜂巢；关闭后新会话不再注入蜂巢工具，已有会话的蜂巢状态仍可查看。 */
+	isSwarmEnabled(): boolean {
+		return this.swarmSettings().enabled;
+	}
+
 	/** 订阅某个蜂巢会话的状态变化；返回取消订阅函数。 */
 	subscribe(sessionId: string, listener: (session: SwarmSessionDocument) => void): () => void {
 		const listeners = this.sessionListeners.get(sessionId) ?? new Set<(session: SwarmSessionDocument) => void>();
@@ -1026,9 +1031,9 @@ export class SwarmSessionService {
 		if (session.status === "paused") return session;
 		this.workerPools.get(sessionId)?.interruptAll();
 		await this.turnCoordinator.abort(sessionId);
-		return this.sessionState.exclusive(sessionId, async () => {
+		await this.sessionState.exclusive(sessionId, async () => {
 			const current = await this.readSession(sessionId);
-			if (current.status !== "running") return current;
+			if (current.status !== "running") return;
 			let measured = current;
 			for (const worker of current.workers) {
 				if (worker.state === "retired" || (worker.kind ?? "general") !== "general" || !worker.workingCopyPath)
@@ -1042,8 +1047,8 @@ export class SwarmSessionService {
 			}
 			const paused = pauseSwarm(measured, Date.now(), "user-stop");
 			await this.persistSession(paused);
-			return paused;
 		});
+		return this.readSession(sessionId);
 	}
 
 	async resume(sessionId: string, options?: { readonly promptMerge?: boolean }): Promise<SwarmSessionDocument> {
@@ -1139,8 +1144,16 @@ export class SwarmSessionService {
 	 */
 	async pauseIfRunningForCoordinator(coordinatorSessionId: string): Promise<void> {
 		const session = this.findActiveForCoordinator(coordinatorSessionId);
-		if (!session || session.status !== "running") return;
-		await this.pause(session.id);
+		if (!session) return;
+		if (session.status === "running") {
+			await this.pause(session.id);
+			return;
+		}
+		// 从磁盘读回时归一的 app-restart 暂停是新状态，等它的落盘完成再返回，
+		// 避免紧接着读取会话文档时还看到旧的运行态。
+		if (session.status === "paused" && session.pauseReason === "app-restart") {
+			await this.sessionState.exclusive(session.id, () => Promise.resolve());
+		}
 	}
 
 	/** 先查内存；未加载时按重启语义从会话文档读回，供停止/恢复入口使用。 */
@@ -1189,7 +1202,7 @@ export class SwarmSessionService {
 			sourceTurnId: `ui:${randomUUID()}`,
 			...(worker ? { worker } : {}),
 		});
-		return result.session;
+		return this.readSession(result.session.id);
 	}
 
 	/** 蜂后视角往留言板发帖：点名工蜂并选择 question 即可唤醒/私信它。 */
@@ -1210,33 +1223,33 @@ export class SwarmSessionService {
 
 	async restoreDiscard(sessionId: string, landingId: string): Promise<SwarmSessionDocument> {
 		const session = await this.readSession(sessionId);
-		const result = await this.port.restoreDiscard({
+		await this.port.restoreDiscard({
 			sourceRuntimeSessionId: session.coordinator.sessionId,
 			sourceTurnId: `ui:${randomUUID()}`,
 			landingId,
 		});
-		return result.session;
+		return this.readSession(sessionId);
 	}
 
 	async undoLand(sessionId: string, landingId: string): Promise<SwarmSessionDocument> {
 		const session = await this.readSession(sessionId);
-		const result = await this.port.undoLand({
+		await this.port.undoLand({
 			sourceRuntimeSessionId: session.coordinator.sessionId,
 			sourceTurnId: `ui:${randomUUID()}`,
 			landingId,
 		});
-		return result.session;
+		return this.readSession(sessionId);
 	}
 
 	async removeWorker(sessionId: string, worker: string, changes?: "land" | "discard"): Promise<SwarmSessionDocument> {
 		const session = await this.readSession(sessionId);
-		const result = await this.port.removeWorker({
+		await this.port.removeWorker({
 			sourceRuntimeSessionId: session.coordinator.sessionId,
 			sourceTurnId: `ui:${randomUUID()}`,
 			worker,
 			...(changes ? { changes } : {}),
 		});
-		return result.session;
+		return this.readSession(sessionId);
 	}
 
 	async endSwarm(sessionId: string, summary?: string, choice?: SwarmEndChoice): Promise<SwarmSessionDocument> {
@@ -1302,11 +1315,27 @@ export class SwarmSessionService {
 	private loadCoordinatorFromDisk(coordinatorSessionId: string): SwarmSessionDocument | undefined {
 		const loaded = this.sessionState.loadFrom(coordinatorSessionId);
 		if (!loaded) return undefined;
-		if (loaded.status === "running") {
-			const paused = pauseSwarm(loaded, Date.now(), "app-restart");
+		// 记录写入的是当时蜂后会话的运行时 id；会话迁移或重新打开后 id 可能不同。
+		// 从这份会话文档读回时以当前会话 id 为准，否则缓存查找永远不命中，
+		// 每次轮询都会重新暂停并落盘，形成会话重载与舞台反复弹出。
+		const rebound =
+			loaded.coordinator.sessionId === coordinatorSessionId
+				? loaded
+				: {
+						...loaded,
+						coordinator: { ...loaded.coordinator, sessionId: coordinatorSessionId },
+					};
+		const paused = rebound.status === "running" ? pauseSwarm(rebound, Date.now(), "app-restart") : rebound;
+		const changed = paused !== loaded;
+		if (changed) {
 			this.sessionState.set(paused);
-			this.syncSwarmActivity();
+		}
+		this.syncSwarmActivity();
+		if (paused.status === "paused" || paused.status === "running") {
+			// 重启后蜂后会话重新打开时补回只读角色（角色只在运行期内存里）。
 			this.engageCoordinatorReadOnlyGate(coordinatorSessionId);
+		}
+		if (changed) {
 			void this.sessionState
 				.exclusive(paused.id, () => this.persistSession(paused))
 				.catch((error: unknown) => {
@@ -1315,14 +1344,8 @@ export class SwarmSessionService {
 						errorName: error instanceof Error ? error.name : "UnknownError",
 					});
 				});
-			return paused;
 		}
-		this.syncSwarmActivity();
-		if (loaded.status === "paused") {
-			// 重启后蜂后会话重新打开时补回只读角色（角色只在运行期内存里）。
-			this.engageCoordinatorReadOnlyGate(coordinatorSessionId);
-		}
-		return loaded;
+		return paused;
 	}
 
 	/**

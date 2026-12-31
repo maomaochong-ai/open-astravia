@@ -403,11 +403,15 @@ export class McpServerSupervisor {
 
 	/** 把 idle 的 server 真正起来；并发调用合并成一次启动。 */
 	private ensureStarted(server: ManagedMcpServer): Promise<McpClientHandle | undefined> {
+		// 启动中的 server（status === "starting"）必须等同一个 promise；
+		// 直接返回尚未 attach 的 attachedClient() 会让并发调用误判为未连接。
+		if (server.startPromise) return server.startPromise;
 		if (server.status !== "idle" || !server.lazyClient) return Promise.resolve(server.lazyClient?.attachedClient());
-		server.startPromise ??= this.startLazily(server).finally(() => {
-			server.startPromise = undefined;
+		const tracked = this.startLazily(server).finally(() => {
+			if (server.startPromise === tracked) server.startPromise = undefined;
 		});
-		return server.startPromise;
+		server.startPromise = tracked;
+		return tracked;
 	}
 
 	/**

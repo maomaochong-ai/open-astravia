@@ -73,6 +73,7 @@ describe("session search worker boundary", () => {
 					},
 				},
 			]);
+			const nativePath = repository.resolveConversationPath("native");
 			await repository.close();
 			const legacyPath = join(sessionDir, "legacy.jsonl");
 			const legacy = [
@@ -160,6 +161,15 @@ describe("session search worker boundary", () => {
 				modifiedBefore: Math.min(...replies.map((entry) => entry.session.modifiedAt)),
 			});
 			expect(excluded.flatMap((event) => event.results ?? [])).toEqual([]);
+			const missingPath = join(sessionDir, "gone.conversation.jsonl");
+			const activePathsEvents = await search("", {
+				activePaths: [nativePath, legacyPath, missingPath],
+			});
+			const activePaths = activePathsEvents
+				.flatMap((event) => event.results ?? [])
+				.map((entry) => entry.session.path);
+			expect(activePaths).toEqual(expect.arrayContaining([nativePath, legacyPath]));
+			expect(activePaths).not.toContain(missingPath);
 			const capped = await search("agent-only", { limit: 1 });
 			expect(
 				mergeSessionSearchResults(

@@ -441,12 +441,6 @@
 	"backgroundTasksBadge": {
 		"runningTasksTooltip": "{{count}} 个任务运行中"
 	},
-	"bashHeader": {
-		"statusCancelled": "已取消：{{short}}",
-		"statusError": "命令失败：{{short}}",
-		"statusPending": "正在执行：{{short}}",
-		"statusSuccess": "执行命令：{{short}}"
-	},
 	"bashTerminalCard": {
 		"copyCommand": "复制命令",
 		"metaDescription": "本地元数据，仅 UI 展示，不发送给大模型",
@@ -522,6 +516,23 @@
 	},
 	"chatExport": {
 		"defaultSessionName": "Astravia 会话"
+	},
+	"chatDock": {
+		"title": "对话",
+		"newSessionHint": "发送第一条消息后开始对话。",
+		"replying": "正在回复",
+		"expand": "展开对话",
+		"collapse": "收起对话",
+		"minimize": "收成按钮",
+		"restore": "显示输入框",
+		"waiting": "等你处理",
+		"question": "有问题等你回答",
+		"planReview": "计划等你确认",
+		"mcpRequest": "有信息等你填写",
+		"permission": "等你授权",
+		"compacting": "正在压缩上下文",
+		"retrying": "正在重试",
+		"failed": "上次回复出错"
 	},
 	"chatView": {
 		"headerActions": {
@@ -642,7 +653,6 @@
 			"replaceRange": "替换区间",
 			"unknownTarget": "未指定位置"
 		},
-		"netChangeLabel": "净 {{net}}",
 		"newTextEmpty": "空替换文本",
 		"oldTextEmpty": "空匹配文本",
 		"copyDiff": "复制差异"

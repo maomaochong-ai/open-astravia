@@ -147,7 +147,7 @@ const CHIP_TONE: Record<PortForwardViewStatus, string> = {
 
 const CHIP_DOT: Record<PortForwardViewStatus, string> = {
 	active: "bg-emerald-500",
-	reconnecting: "bg-amber-500 animate-pulse",
+	reconnecting: "astravia-live-dot bg-amber-500",
 	failed: "bg-destructive",
 };
 

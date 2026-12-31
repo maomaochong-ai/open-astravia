@@ -179,7 +179,7 @@ export function ProgressGroupStatus(): JSX.Element {
 			className={
 				done
 					? "icon-[solar--check-circle-linear] h-3.5 w-3.5 shrink-0 text-emerald-400"
-					: "icon-[solar--refresh-linear] h-3.5 w-3.5 shrink-0 animate-spin text-muted-foreground/60"
+					: "astravia-live-spin h-3.5 w-3.5 shrink-0 text-muted-foreground/60"
 			}
 		/>
 	);
@@ -340,7 +340,7 @@ export function ProgressGroupRowStatus({
 			ref={ref}
 			className={
 				status === "pending"
-					? "icon-[solar--refresh-linear] h-3.5 w-3.5 shrink-0 animate-spin text-muted-foreground/50"
+					? "astravia-live-spin h-3.5 w-3.5 shrink-0 text-muted-foreground/50"
 					: status === "error"
 						? "icon-[solar--danger-circle-linear] h-3.5 w-3.5 shrink-0 text-destructive/70"
 						: status === "cancelled"

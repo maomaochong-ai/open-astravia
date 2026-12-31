@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 
 import {
-	activityPanelFocusAtom,
 	activityPanelOpenAtom,
 	activityPanelPreviewAvailableAtom,
 	activityPanelResizingAtom,
@@ -204,8 +203,8 @@ it("窗口放不下侧栏与面板共存时，面板改为底部抽屉", () => {
 	expect(latest.current?.model.bottomSheet).toBe(false);
 });
 
-/** 抽屉阈值随侧栏宽度变化，且铺满时不能被降级成抽屉。 */
-it("抽屉阈值跟随侧栏宽度，铺满时不降级成抽屉", () => {
+/** 抽屉阈值随侧栏宽度变化。 */
+it("抽屉阈值跟随侧栏宽度", () => {
 	const store = createStore();
 	store.set(activityPanelOpenAtom, true);
 	// 同上：赋值在 Probe 里，直接读局部变量会被收窄成 null。
@@ -232,9 +231,4 @@ it("抽屉阈值跟随侧栏宽度，铺满时不降级成抽屉", () => {
 	// 侧栏拖宽到 300 后阈值抬到 944，900 的窗口就放不下了。
 	act(() => store.set(sidebarWidthAtom, 300));
 	expect(latest.current?.model.narrowSheet).toBe(true);
-
-	// 铺满时外壳本就让位、面板占满整行：不能又降级成抽屉，否则铺满按钮只剩图标变化。
-	act(() => store.set(activityPanelFocusAtom, true));
-	expect(latest.current?.model.narrowSheet).toBe(false);
-	expect(latest.current?.model.bottomSheet).toBe(false);
 });

@@ -23,18 +23,17 @@ export function SessionStatusIcon({
 			<span
 				data-session-leading-icon="true"
 				data-session-waiting="true"
-				className="icon-[solar--question-circle-bold] h-3.5 w-3.5 shrink-0 text-amber-500 motion-safe:animate-pulse"
+				className="astravia-live-pulse icon-[solar--question-circle-bold] h-3.5 w-3.5 shrink-0 text-amber-500"
 			/>
 		);
 	}
 	if (running) {
-		// 旋转图标走平滑 CSS 动画：共享步进时钟每秒只有 10 步，旋转在低帧率下会一格一格地跳。
+		// 会话在跑就一直转：平滑旋转会让整个窗口按屏幕刷新率不停出帧，所以用逐格走的八辐转圈。
 		return (
 			<span
 				data-session-leading-icon="true"
-				data-animate-when-inactive=""
 				className={cn(
-					"project-running-icon icon-[solar--refresh-linear] h-3.5 w-3.5 shrink-0 animate-spin motion-reduce:animate-none",
+					"project-running-icon astravia-live-spin h-3.5 w-3.5 shrink-0",
 					active ? "text-primary" : "text-muted-foreground",
 				)}
 			/>

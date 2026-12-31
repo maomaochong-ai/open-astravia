@@ -245,6 +245,21 @@ export async function readFilesystemDirectory(dirPath: string): Promise<FsEntry[
 	return results;
 }
 
+/**
+ * 解析符号链接后的真实路径再校验预览边界：授权目录内的链接不能把读取带到目录之外。
+ * 文件尚不存在时保留原路径，让后续 I/O 保持原有的 ENOENT 行为。
+ */
+async function resolveReadablePreviewTarget(resolved: string): Promise<string> {
+	try {
+		const real = await realpath(resolved);
+		if (!isLocalPathReadableForPreview(real)) throw new Error("Path is outside any previewable directory");
+		return real;
+	} catch (error: unknown) {
+		if ((error as NodeJS.ErrnoException).code === "ENOENT") return resolved;
+		throw error;
+	}
+}
+
 /** 按预览的可读范围打开一个文件；超出范围时抛错。本地与远程项目的路径都接受。 */
 export function openPreviewSource(filePath: string): PreviewFileSource {
 	if (isSshProjectUri(filePath)) return openRemotePreviewSource(filePath);
@@ -253,18 +268,20 @@ export function openPreviewSource(filePath: string): PreviewFileSource {
 	return {
 		path: resolved,
 		stat: async () => {
+			const target = await resolveReadablePreviewTarget(resolved);
 			try {
-				const stats = await stat(resolved);
+				const stats = await stat(target);
 				return { size: stats.size, isFile: stats.isFile(), modifiedAt: stats.mtimeMs };
 			} catch (error: unknown) {
 				if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
 				throw error;
 			}
 		},
-		read: () => readFile(resolved),
+		read: async () => readFile(await resolveReadablePreviewTarget(resolved)),
 		readHead: async (byteCount) => {
+			const target = await resolveReadablePreviewTarget(resolved);
 			const buffer = Buffer.allocUnsafe(byteCount);
-			const handle = await open(resolved, "r");
+			const handle = await open(target, "r");
 			try {
 				const { bytesRead } = await handle.read(buffer, 0, byteCount, 0);
 				return buffer.subarray(0, bytesRead);

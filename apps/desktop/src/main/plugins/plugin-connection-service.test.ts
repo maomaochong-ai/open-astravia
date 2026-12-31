@@ -175,6 +175,15 @@ describe("PluginConnectionService", () => {
 		expect(service.status("seo", "gsc")).toMatchObject({ configured: true, connected: false });
 	});
 
+	it("encodes Basic credentials with application/x-www-form-urlencoded rules", async () => {
+		provider = { ...provider, clientId: undefined, clientAuth: "basic" };
+		service.setClient("seo", "gsc", { clientId: "my client", clientSecret: "p@ss w+rd=" });
+		await service.authorize("seo", "gsc");
+		// 空格必须是 `+`（不是 `%20`），其余特殊字符按表单编码。
+		const encoded = "my+client:p%40ss+w%2Brd%3D";
+		expect(tokenHeaders[0]?.get("authorization")).toBe(`Basic ${Buffer.from(encoded).toString("base64")}`);
+	});
+
 	it("revokes on disconnect, keeps the client, and leaves nothing after uninstall", async () => {
 		provider = { ...provider, revocationUrl: "https://accounts.example.com/revoke" };
 		service.setClient("seo", "gsc", { clientId: "mine" });

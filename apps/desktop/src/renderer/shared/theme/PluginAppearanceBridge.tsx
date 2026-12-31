@@ -90,15 +90,29 @@ export function PluginAppearanceBridge(): null {
 	useEffect(() => {
 		let latestRequest = 0;
 		let disposed = false;
+		let retryTimer: number | undefined;
+		let retries = 0;
 		const refresh = async (): Promise<void> => {
+			if (retryTimer !== undefined) {
+				window.clearTimeout(retryTimer);
+				retryTimer = undefined;
+			}
 			const request = ++latestRequest;
 			let plugins: InstalledPlugin[];
 			try {
 				plugins = await window.astravia.plugins.list();
+				retries = 0;
 			} catch (error) {
 				console.error("[plugin-appearance] failed to list plugins", error);
-				// 不能一直停在「还没加载」：选了插件背景的页面会始终空着。
-				if (!disposed) setDecor((current) => current ?? { backgrounds: [], ornaments: [], appIcons: [] });
+				// 不能一直停在「还没加载」：选了插件背景或主题的页面会始终空着。启动早期主进程
+				// 还没装好时短暂重试几次，之后保留空外观等待插件变更事件。
+				if (disposed || request !== latestRequest) return;
+				setDecor((current) => current ?? { backgrounds: [], ornaments: [], appIcons: [] });
+				if (retries < 5) {
+					retries += 1;
+					if (retryTimer !== undefined) window.clearTimeout(retryTimer);
+					retryTimer = window.setTimeout(() => void refresh(), 800 * retries);
+				}
 				return;
 			}
 			if (disposed || request !== latestRequest) return;
@@ -115,6 +129,7 @@ export function PluginAppearanceBridge(): null {
 		});
 		return () => {
 			disposed = true;
+			if (retryTimer !== undefined) window.clearTimeout(retryTimer);
 			unsubscribe();
 		};
 	}, [locale, setDecor, setThemeName]);

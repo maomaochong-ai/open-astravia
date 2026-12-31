@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import type { SponsorInfo } from "@preload/api.js";
+import type { PresetProviderInfo, SponsorInfo } from "@preload/api.js";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PresetProvidersSection } from "./PresetProvidersSection";
@@ -11,7 +11,7 @@ vi.mock("react-i18next", () => {
 });
 
 const ICON = "data:image/png;base64,AA==";
-const preset = (id: string, displayName: string) => ({
+const preset = (id: string, displayName: string): PresetProviderInfo => ({
 	id,
 	displayName,
 	api: "openai-completions",
@@ -27,8 +27,27 @@ const ACME: SponsorInfo = {
 	placements: { "provider-card": { url: "https://acme.test/?from=card" } },
 	configured: false,
 };
+const MODELGO_URL =
+	"https://modelgo.ai/?utm_source=openvetta&utm_medium=sponsorship&utm_campaign=app&utm_adgroup=provider-card";
+const MODELGO: SponsorInfo = {
+	id: "modelgo",
+	name: "ModelGo",
+	tagline: { zh: "一个 API Key 调用全球主流大模型", en: "One API key for the world's leading models" },
+	icon: ICON,
+	placements: {
+		"provider-card": {
+			url: MODELGO_URL,
+			text: {
+				zh: "ModelGo 是面向开发者、团队和企业的 AI 模型聚合平台。",
+				en: "ModelGo is an AI model platform for developers, teams and businesses.",
+			},
+		},
+	},
+	providerId: "modelgo",
+	configured: false,
+};
 let sponsors: SponsorInfo[];
-let providers: ReturnType<typeof preset>[];
+let providers: PresetProviderInfo[];
 let opened: string[];
 
 beforeEach(() => {
@@ -85,5 +104,32 @@ describe("赞助供应商", () => {
 		renderSection();
 		expect(await within(section("models-preset-providers")).findByText("Acme")).toBeTruthy();
 		expect(screen.queryByText("sponsoredProviders")).toBeNull();
+	});
+
+	it("ModelGo 赞助配置显示在赞助供应商分组里，带官网链接、开关与 API Key 入口", async () => {
+		sponsors = [MODELGO];
+		providers = [
+			preset("openai", "OpenAI"),
+			{
+				...preset("modelgo", "ModelGo"),
+				baseUrl: "https://api.modelgo.ai/v1",
+				websiteUrl: "https://modelgo.ai/?utm_source=openvetta&utm_medium=sponsorship&utm_adgroup=provider",
+			},
+		];
+		renderSection();
+
+		expect(await screen.findByText("sponsoredProviders")).toBeTruthy();
+		const sponsored = within(section("models-sponsored-providers"));
+		expect(await sponsored.findByText("ModelGo")).toBeTruthy();
+		expect(sponsored.getByText("ModelGo 是面向开发者、团队和企业的 AI 模型聚合平台。")).toBeTruthy();
+		expect(section("models-sponsored-providers").querySelector("img")?.getAttribute("src")).toBe(ICON);
+		expect(sponsored.getByRole("switch")).toBeTruthy();
+		expect(sponsored.getByRole("button", { name: "enable" })).toBeTruthy();
+		fireEvent.click(sponsored.getByRole("button", { name: "visitWebsite" }));
+		expect(opened).toEqual([MODELGO_URL]);
+
+		const presets = within(section("models-preset-providers"));
+		expect(presets.getByText("OpenAI")).toBeTruthy();
+		expect(presets.queryByText("ModelGo")).toBeNull();
 	});
 });

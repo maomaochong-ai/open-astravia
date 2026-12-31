@@ -1,6 +1,7 @@
 import { realpath } from "node:fs/promises";
 import { homedir } from "node:os";
 import path, { basename } from "node:path";
+import { swarmSessionService } from "../agent-swarm/swarm-session-service-instance.js";
 import { getAppMonitorSnapshot } from "../app-monitor/app-monitor-service.js";
 import { DEFAULT_CONVERSATION_CWD, readDesktopConfig, updateDesktopConfig } from "../config/desktop-config-store.js";
 import { onConversationListChanged } from "../conversations/conversation-list-events.js";
@@ -34,9 +35,26 @@ import { scaleImageForPhone } from "./remote-image-scale.js";
 import type { RemotePluginViewsHost } from "./remote-plugin-views.js";
 import { desktopScreenPermissions } from "./remote-screen-permissions.js";
 import { toRemoteSkillOptions } from "./remote-skills.js";
+import type { RemoteSwarmHost } from "./remote-swarm-requests.js";
 import { saveRemoteUpload } from "./remote-upload-store.js";
 
 let manager: DesktopRemoteAccessManager | undefined;
+
+/** Presents the repo's older SwarmSessionService over the remote swarm wire contract. */
+const remoteSwarmHost: RemoteSwarmHost = {
+	findByCoordinator: (coordinatorSessionId) => swarmSessionService.findByCoordinator(coordinatorSessionId),
+	listEarlierSwarms: (coordinatorSessionId, excludeSwarmId) =>
+		swarmSessionService.listEarlierSwarms(coordinatorSessionId, excludeSwarmId),
+	subscribe: (swarmId, listener) => swarmSessionService.subscribe(swarmId, listener),
+	resolveWorkerRecordPath: (swarmId, workerId) => swarmSessionService.resolveWorkerRecordPath(swarmId, workerId),
+	pauseIfRunningForCoordinator: (coordinatorSessionId) =>
+		swarmSessionService.pauseIfRunningForCoordinator(coordinatorSessionId),
+	resumeAfterRestart: (swarmId, decision) => swarmSessionService.resumeAfterRestart(swarmId, decision),
+	resume: (swarmId) => swarmSessionService.resume(swarmId),
+	endSwarm: (swarmId, summary, choice) => swarmSessionService.endSwarm(swarmId, summary, choice),
+	undoLand: (swarmId, landingId) => swarmSessionService.undoLand(swarmId, landingId),
+	restoreDiscard: (swarmId, landingId) => swarmSessionService.restoreDiscard(swarmId, landingId),
+};
 
 /**
  * Wires the remote access manager to the real desktop services. Constructing
@@ -144,6 +162,7 @@ export function getDesktopRemoteAccessManager(
 				hardware: desktopHardware,
 				actions,
 				pluginViews,
+				swarm: remoteSwarmHost,
 			}),
 	});
 	return manager;

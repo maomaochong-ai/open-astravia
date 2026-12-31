@@ -117,8 +117,8 @@ export function createPluginContext({
 		capture: createCaptureApi(plugin, disposers),
 		browser: createBrowserApi(plugin, capabilitySessionId),
 		desktopControl: createDesktopControlApi(plugin, capabilitySessionId),
-		speech: createSpeechApi(plugin),
-		downloads: createDownloadsApi(plugin),
+		speech: createSpeechApi(plugin, disposers),
+		downloads: createDownloadsApi(plugin, disposers),
 		agent: agentContributions.api,
 		appActions: createPluginAppActionsApi({
 			plugin,

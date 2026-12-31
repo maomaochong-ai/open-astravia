@@ -104,7 +104,13 @@ export type RemoteRequestMethod =
 	| "plugin.views"
 	| "plugin.asset"
 	| "tool.call"
-	| "plugin.call";
+	| "plugin.call"
+	| "session.swarm"
+	/** These four are sent only to a desktop that declares `swarmDetail` (ADR-0191). */
+	| "swarm.board"
+	| "swarm.earlier"
+	| "swarm.record"
+	| "swarm.action";
 
 export interface RemoteRequest {
 	readonly type: "request";
@@ -134,12 +140,14 @@ export type RemoteEventName =
 	| "session.input"
 	| "session.resync"
 	| "diagnostics.updated"
-	/** Sent only to a phone subscribed to the screen, which declared `screen` in its hello. */
+	/** Sent only to a phone subscribed to the screen, which declared `screen` in its hello (ADR-0140). */
 	| "screen.status"
 	/** Sent only to a phone that subscribed with `cursor: true` and draws the pointer itself. */
 	| "screen.cursor"
 	/** The plugin view list changed; sent only to a phone that has asked for `plugin.views`, so released apps never see it (ADR-0173). */
-	| "plugin.views";
+	| "plugin.views"
+	/** Sent only to a phone that has asked `session.swarm`, so released apps never see it. */
+	| "session.swarm";
 
 export interface RemoteEvent {
 	readonly type: "event";
@@ -171,7 +179,7 @@ export interface RemoteError {
 		| "request_timeout"
 		| "transport_closed"
 		| "internal_error"
-		/** The file lies outside what the phone may read. */
+		/** The file lies outside what the phone may read (ADR-0139). */
 		| "forbidden"
 		/** The file is larger than a phone may preview, or a tool result exceeds `REMOTE_MAX_TOOL_RESULT_CHARS`. */
 		| "too_large"

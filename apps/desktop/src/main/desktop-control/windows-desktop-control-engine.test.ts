@@ -25,7 +25,6 @@ const {
 	mapWindowsElements,
 	normalizeWindowsAction,
 	parseWindowsKeyCombo,
-	windowsAppLaunchCandidates,
 	windowsScriptFileName,
 } = await import("./windows-desktop-control-engine.js");
 
@@ -143,11 +142,9 @@ describe("windows desktop control helpers", () => {
 	});
 
 	it("resolves Windows application aliases", () => {
-		expect(windowsAppLaunchCandidates("飞书")).toEqual(["Feishu", "Lark"]);
-		expect(windowsAppLaunchCandidates(" Chrome ")).toEqual(["chrome", "Google Chrome"]);
-		expect(windowsAppLaunchCandidates("微信")).toEqual(["WeChat"]);
-		expect(windowsAppLaunchCandidates("系统设置")).toEqual(["ms-settings:"]);
-		expect(windowsAppLaunchCandidates("UnknownApp")).toEqual(["UnknownApp"]);
+		expect(WINDOWS_DESKTOP_CONTROL_SCRIPT).toContain("Get-StartApps");
+		expect(WINDOWS_DESKTOP_CONTROL_SCRIPT).toContain("CommonPrograms");
+		expect(WINDOWS_DESKTOP_CONTROL_SCRIPT).not.toContain("WINDOWS_APP_ALIASES");
 	});
 
 	it("keeps dynamic input out of the PowerShell command line", () => {
@@ -308,16 +305,13 @@ describe("WindowsDesktopControlEngine", () => {
 		).rejects.toMatchObject({ code: "engine_failed", message: "请求已取消" });
 	});
 
-	it("launches apps by trying alias candidates in order", async () => {
+	it("launches apps by passing the requested name to dynamic Windows discovery", async () => {
 		const { engine, requests } = createEngine((request) => {
 			if (request.mode !== "launch") return { ok: false };
-			return request.name === "Lark" ? { ok: true } : { ok: false, message: "not found" };
+			return request.name === "计算器" ? { ok: true } : { ok: false, message: "not found" };
 		});
-		await expect(engine.launchApp({ name: "飞书" })).resolves.toEqual({ launched: true });
-		expect(requests.map((entry) => entry.request)).toEqual([
-			{ mode: "launch", name: "Feishu" },
-			{ mode: "launch", name: "Lark" },
-		]);
+		await expect(engine.launchApp({ name: "计算器" })).resolves.toEqual({ launched: true });
+		expect(requests.map((entry) => entry.request)).toEqual([{ mode: "launch", name: "计算器" }]);
 
 		const { engine: failing } = createEngine(() => ({ ok: false, error: "launch-failed", message: "not found" }));
 		await expect(failing.launchApp({ name: "UnknownApp" })).resolves.toEqual({

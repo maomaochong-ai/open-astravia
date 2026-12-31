@@ -62,7 +62,8 @@ export function UpdateCheckerAction({
 	const downloading = phase === "downloading";
 	const restarting = phase === "ready";
 	const busy = checking || downloading;
-	const action = restarting ? onRestart : onCheck;
+	// 没有单独的重启回调时（旧调用方/嵌入组合）仍保留可用按钮，而不是整颗按钮消失。
+	const action = restarting ? (onRestart ?? onCheck) : onCheck;
 	return (
 		<div className="flex items-center gap-2">
 			{onViewCurrent && labels.viewCurrent && (
@@ -245,8 +246,9 @@ export function UpdateCheckerView(props: UpdateCheckerViewProps): JSX.Element {
 					checking={props.checking}
 					labels={props.labels}
 					onCheck={props.onCheck}
-					onRestart={props.onRestart}
+					onRestart={props.onRestart ?? props.onPrimary}
 					phase={props.phase}
+					progress={props.progress}
 				/>
 			</div>
 			<UpdateCheckerDetail

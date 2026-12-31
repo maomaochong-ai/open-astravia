@@ -193,26 +193,57 @@ export function swarmViewModelFromDocument(session: SwarmSessionDocument, now: n
 	}));
 
 	let generatedSeq = 0;
-	const posts: SwarmPostView[] = [...session.board]
-		.sort((left, right) => (left.seq ?? 0) - (right.seq ?? 0) || left.timestamp - right.timestamp)
-		.flatMap((post): SwarmPostView[] => {
-			const seq = post.seq ?? ++generatedSeq;
-			const view = boardPostView(post, seq, coordinatorId, session.workers);
-			return view ? [view] : [];
-		});
+	const orderedBoard = [...session.board].sort(
+		(left, right) => (left.seq ?? 0) - (right.seq ?? 0) || left.timestamp - right.timestamp,
+	);
+	const posts: SwarmPostView[] = orderedBoard.flatMap((post): SwarmPostView[] => {
+		const seq = post.seq ?? ++generatedSeq;
+		const view = boardPostView(post, seq, coordinatorId, session.workers);
+		return view ? [view] : [];
+	});
 
 	const running = session.status === "running";
 	const callouts: SwarmCallout[] = [];
 	if (running) {
-		for (const post of session.board) {
-			if (post.intent !== "question" || post.source === "auto-return" || post.system) continue;
-			for (const delivery of post.deliveries ?? []) {
-				if (delivery.status !== "pending" || delivery.echoCut) continue;
-				callouts.push({
-					from: workerIdOf(post.authorWorkerId),
-					to: delivery.recipient === "coordinator" ? SWARM_COORDINATOR_ID : delivery.recipientId,
-					intent: "question",
-				});
+		// 与上游一致：蜂巢图上的流线表达「谁刚给谁发了消息、对方还没回应」。
+		// 模型帖子（包括任务分配这类 inform）都开始一条流线，目标一发言就结束它；
+		// 不再只看 deliveries 里 pending 的 question，否则正常干活期间图上没有流线。
+		const calloutIndex = new Map<string, number>();
+		const removeTarget = (targetId: string): void => {
+			for (let index = callouts.length - 1; index >= 0; index -= 1) {
+				const callout = callouts[index];
+				if (!callout || callout.to !== targetId) continue;
+				callouts.splice(index, 1);
+			}
+			calloutIndex.clear();
+			callouts.forEach((callout, index) => {
+				calloutIndex.set(`${callout.from}>${callout.to}`, index);
+			});
+		};
+		for (const post of orderedBoard) {
+			if (post.source === "system" || post.source === "user-directive" || post.system) continue;
+			const authorId = workerIdOf(post.authorWorkerId);
+			removeTarget(authorId);
+			const source = post.source ?? "model";
+			if (source !== "model") continue;
+			const rawTargets =
+				post.to ?? (post.deliveries ?? []).map((delivery) => delivery.recipientId ?? delivery.recipient);
+			for (const rawTarget of rawTargets) {
+				if (rawTarget === "all" || rawTarget === "user") continue;
+				if (rawTarget === post.authorWorkerId) continue;
+				const toId = recipientId(rawTarget, session.workers);
+				if (toId === authorId) continue;
+				const target = session.workers.find((worker) => worker.id === toId || worker.handle === toId);
+				if (target?.state === "retired") continue;
+				const key = `${authorId}>${toId}`;
+				const existing = calloutIndex.get(key);
+				const callout: SwarmCallout = { from: authorId, to: toId, intent: post.intent };
+				if (existing === undefined) {
+					calloutIndex.set(key, callouts.length);
+					callouts.push(callout);
+				} else {
+					callouts[existing] = callout;
+				}
 			}
 		}
 	}

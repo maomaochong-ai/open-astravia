@@ -178,6 +178,8 @@
 	"skillImport": {
 		"emptyArchive": "压缩包内容为空或格式无效",
 		"unsupportedFormat": "仅支持 .zip 或 .tar.gz / .tgz 格式",
+		"archiveTooLarge": "压缩包解压后体积或条目数超出限制",
+		"unsafeArchive": "压缩包包含不安全的路径或链接",
 		"skillMdNotFound": "压缩包中未找到 SKILL.md",
 		"missingName": "SKILL.md frontmatter 缺少 name 字段",
 		"missingDescription": "SKILL.md frontmatter 缺少 description 字段",

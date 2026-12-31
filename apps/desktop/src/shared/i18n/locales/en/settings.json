@@ -1628,9 +1628,13 @@
 		},
 		"brain": {
 			"model": "Default vision model",
-			"modelHint": "Reads the screenshot and element list and emits commands",
+			"modelHint": "Follows the Agent model by default; pick a downloaded local Qwen or local Ollama if needed",
+			"host": "Follow Agent model",
 			"builtin": "Local Qwen2.5-VL",
-			"ollama": "Local Ollama"
+			"ollama": "Local Ollama",
+			"groupHost": "Host",
+			"groupLocal": "Local models",
+			"groupOllama": "Local Ollama"
 		},
 		"prefs": {
 			"mode": "Control mode",
@@ -1643,8 +1647,8 @@
 			"sttDuplex": "Full duplex AmphionLive",
 			"screenControl": "Control screen",
 			"controlTarget": "Control target",
-			"controlTargetOwn": "Astravia window",
-			"controlTargetFrontmost": "Frontmost app (cross-app)",
+			"controlTargetOwn": "This window",
+			"controlTargetFrontmost": "Frontmost app",
 			"duplex": "Full duplex interaction",
 			"tts": "Speak replies",
 			"capsule": "Floating capsule shape",
@@ -1666,6 +1670,7 @@
 			"mirrorAuto": "Auto",
 			"mirrorCn": "China mirror",
 			"mirrorDirect": "Direct HuggingFace",
+			"platformOnly": "Only on macOS (Apple Silicon)",
 			"managedOnly": "Installed via managed service",
 			"running": "Running",
 			"role": {
@@ -1694,7 +1699,19 @@
 				"failed": "Download failed",
 				"paused": "Paused",
 				"canceled": "Canceled"
-			}
+			},
+			"start": "Start",
+			"stop": "Stop",
+			"group": {
+				"voice": "1. Speech recognition (pick one)",
+				"voiceHint": "Lets Farsight hear you locally; no need to install multiple.",
+				"turn": "2. Turn detection (optional)",
+				"turnHint": "Avoids cutting you off during short thinking pauses.",
+				"vision": "3. Vision & pointer (optional)",
+				"visionHint": "Offline screen vision or pixel pointer refinement; skip if you already have a working model."
+			},
+			"ollamaMode": "Local Ollama",
+			"ollamaHint": "uses local Ollama qwen2.5vl:7b"
 		}
 	},
 	"betaBadge": "BETA",

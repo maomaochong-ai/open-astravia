@@ -71,6 +71,7 @@
 		"dialogs": {
 			"deleteSessionTitle": "确认删除会话",
 			"deleteSessionMessage": "确定要永久删除会话「{{name}}」吗？此操作不可恢复。",
+			"deleteSessionFailed": "删除会话失败：{{reason}}",
 			"deleteBatchTitle": "删除批量项目",
 			"deleteBatchMessage": "确定要删除批量项目「{{name}}」吗？此操作不可撤回。",
 			"deleteConfirm": "删除",
@@ -308,15 +309,14 @@
 		"close": "关闭标签",
 		"sessionRunning": "运行中",
 		"sessionWaiting": "等你回复",
-		"menu": "会话布局菜单",
-		"exit": "回到分屏布局",
+		"menu": "独立模式",
+		"exit": "回到分屏模式",
 		"closeAll": "关闭所有面板标签",
-		"enter": "以独立模式打开"
+		"enter": "独立模式"
 	},
 	"tabPicker": {
 		"moreTabs": "更多标签页",
 		"hiddenPanels": "已隐藏面板",
-		"availablePanels": "可添加面板",
 		"hideTab": "隐藏标签页",
 		"menu": "标签页菜单",
 		"closeTab": "关闭标签页",
@@ -324,8 +324,6 @@
 		"closeRight": "关闭右侧标签页",
 		"closeOthers": "关闭其他标签页",
 		"closeAll": "关闭全部标签页",
-		"enterFullScreen": "进入全屏",
-		"exitFullScreen": "退出全屏",
 		"availablePlugins": "可添加插件面板"
 	},
 	"tour": {

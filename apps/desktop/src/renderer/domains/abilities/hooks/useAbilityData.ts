@@ -79,14 +79,38 @@ export function useAbilityData(): AbilityData {
 	const loadGenerationRef = useRef(0);
 
 	const loadLocalState = useCallback(async () => {
+		const warn = (label: string, reason: unknown): void => {
+			console.warn(`Ability local state partial load failed: ${label}`, reason);
+		};
+		// 任何一条本地轨道失败都不能把插件/技能/主题整页清空：各自回落空值，其余来源照常展示。
 		return Promise.all([
-			window.astravia.abilities.getLedger(),
-			window.astravia.abilities.listLocalPresentations(),
-			window.astravia.skills.getMarketManifest(),
-			window.astravia.skills.list(),
+			window.astravia.abilities.getLedger().catch((reason): AbilityLedger => {
+				warn("ledger", reason);
+				return {};
+			}),
+			window.astravia.abilities.listLocalPresentations().catch((reason): LocalAbilityPresentations => {
+				warn("presentations", reason);
+				return {};
+			}),
+			window.astravia.skills.getMarketManifest().catch((reason): Record<string, InstalledSkill> => {
+				warn("skills manifest", reason);
+				return {};
+			}),
+			window.astravia.skills.list().catch((reason): SkillInfo[] => {
+				warn("skills", reason);
+				return [];
+			}),
 			// 能力市场不按工作模式过滤：另一模式下已装的插件仍要出现在「我的」。
-			window.astravia.plugins.listAll(),
-			window.astravia.abilities.getOpenMcpSetupStatus(),
+			window.astravia.plugins
+				.listAll()
+				.catch((reason): InstalledPlugin[] => {
+					warn("plugins", reason);
+					return [];
+				}),
+			window.astravia.abilities.getOpenMcpSetupStatus().catch((reason): Record<string, boolean> => {
+				warn("mcp setup status", reason);
+				return {};
+			}),
 		]);
 	}, []);
 
@@ -187,15 +211,28 @@ export function useAbilityData(): AbilityData {
 		load(false);
 	}, [load, language]);
 
+	// 插件加载/启用/停用后刷新本地安装态，避免启动早期列表暂时为空后一直不更新。
+	useEffect(() => {
+		const subscribe = window.astravia.plugins.onPluginsChanged;
+		if (typeof subscribe !== "function") return;
+		return subscribe((event) => {
+			if (event?.reason === "dev-status") return;
+			void refreshLocalInstallState().catch(() => undefined);
+		});
+	}, [refreshLocalInstallState]);
+
 	const market = useMemo(
 		() => mergeAbilityCatalogs(serverMarket, open.catalog.snapshots),
 		[open.catalog.snapshots, serverMarket],
 	);
 
+	const openLoadState = getOpenMarketplaceLoadState(open.catalog);
+	// 列表读取本身失败且没有可用缓存时算作「已尝试但不可用」，避免被误认为没配置来源而静默。
+	const openState = open.error && !openLoadState.usable ? { attempted: true, usable: false } : openLoadState;
 	const error = shouldReportAbilityLoadFailure({
 		localFailed,
 		server: { attempted: cloudMarketplaceEnabled, usable: cloudMarketplaceEnabled && !serverFailed },
-		open: getOpenMarketplaceLoadState(open.catalog),
+		open: openState,
 	})
 		? i18n.t("abilities:error.loadFailed")
 		: null;
@@ -213,16 +250,8 @@ export function useAbilityData(): AbilityData {
 		localPresentations,
 		loading,
 		refreshing: refreshing || open.refreshing,
-		error:
-			[
-				...new Set(
-					[
-						error,
-						open.error,
-						cloudMarketplaceEnabled && serverFailed ? i18n.t("abilities:error.serverFailed") : null,
-					].filter(Boolean),
-				),
-			].join(" / ") || null,
+		// 单个来源或云市场失败只在各自入口展示，不常驻页顶。
+		error,
 		refresh,
 		refreshLocalInstallState,
 		addMarketplaceSource: open.addSource,

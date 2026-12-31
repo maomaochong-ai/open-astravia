@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, relative } from "node:path";
 import { resolveBuildResourceFilters } from "./build-resource-filters.mjs";
 import { validateDesktopBuildEnvironment } from "./desktop-build-environment.mjs";
 import {
@@ -13,7 +13,11 @@ import {
 import { LINUX_PACKAGE_METADATA, LINUX_RELEASE_TARGETS } from "./linux-packaging-contract.mjs";
 import { loadBuildEnv } from "./load-build-env.mjs";
 import { resolveInstalledPackageRoot } from "./installed-package-root.mjs";
-import { pruneKoffiNativeBuilds, resolvePackagedNativeDependencies } from "./packaged-native-dependencies.mjs";
+import {
+	isForeignPrebuild,
+	pruneKoffiNativeBuilds,
+	resolvePackagedNativeDependencies,
+} from "./packaged-native-dependencies.mjs";
 import { resolveReleaseInfo } from "./resolve-release-info.mjs";
 import { prepareSpeechModels, SPEECH_MODEL_RESOURCE_ROOT } from "./fetch-speech-models.mjs";
 import { prepareVendorRuntimes } from "./fetch-vendor-runtimes.mjs";
@@ -204,7 +208,11 @@ const optionalExternalDeps = packagedNativeDependencies.optional;
 // both the collector and runtime require() resolve them; the asarUnpack glob
 // `node_modules/<dep>/**/*` then unpacks them alongside the native module.
 function stageDepTree(dep, sourceDir, destDir, seen = new Set()) {
-	cpSync(sourceDir, destDir, { recursive: true });
+	const platformFamilies = resolvePlatformFamilies();
+	cpSync(sourceDir, destDir, {
+		recursive: true,
+		filter: (source) => !isForeignPrebuild(dep, relative(sourceDir, source), platformFamilies),
+	});
 	const pkg = JSON.parse(readFileSync(join(sourceDir, "package.json"), "utf8"));
 	for (const transDep of Object.keys(pkg.dependencies ?? {})) {
 		const key = `${dep}>${transDep}`;

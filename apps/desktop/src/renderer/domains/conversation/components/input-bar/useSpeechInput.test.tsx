@@ -89,6 +89,22 @@ describe("useSpeechInput", () => {
 		expect(speechInput.start).not.toHaveBeenCalled();
 	});
 
+	it("ignores speech sessions started by plugins such as Farsight", async () => {
+		const { result } = renderHook(() => useSpeechInput(true));
+		await waitFor(() => expect(result.current.title).toBe("inputBar.speech.actions.start"));
+
+		act(() => emit({ type: "status", status: { ...READY_STATUS, phase: "listening" } }));
+		expect(result.current.active).toBe(false);
+		expect(result.current.title).toBe("inputBar.speech.actions.start");
+
+		act(() => emit({ type: "partial", sessionId: "farsight-session", text: "打开计算器" }));
+		act(() => emit({ type: "final", sessionId: "farsight-session", text: "打开计算器" }));
+		expect(mocks.replaceSpeechText).not.toHaveBeenCalled();
+		expect(mocks.clearSpeechText).not.toHaveBeenCalled();
+		expect(mocks.focusInputEditor).not.toHaveBeenCalled();
+		act(() => emit({ type: "status", status: READY_STATUS }));
+	});
+
 	it("starts with the bundled model and inserts final text", async () => {
 		const { result } = renderHook(() => useSpeechInput(true));
 		await waitFor(() => expect(result.current.title).toBe("inputBar.speech.actions.start"));

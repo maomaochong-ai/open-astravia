@@ -1,6 +1,8 @@
-import { Component, useMemo } from "react";
+import { setChatDockVisibleAtom } from "@shared/store/chat-dock-atoms";
+import { useSetAtom } from "jotai";
+import { Component, useCallback, useEffect, useMemo } from "react";
 import type { ErrorInfo, ReactNode } from "react";
-import { __ActivityTabContext } from "@astravia-org/plugin-sdk";
+import { __ActivityTabContext, type ActivityTabLayout } from "@astravia-org/plugin-sdk";
 import type { RegisteredActivityTab } from "@shared/store/atoms";
 import { PluginI18nBoundary } from "../runtime/plugin-i18n";
 
@@ -38,14 +40,25 @@ export function PluginActivityTabPanel({
 	tab,
 	cwd,
 	active,
+	layout,
 }: {
 	tab: RegisteredActivityTab;
 	cwd: string | null;
 	active: boolean;
+	layout: ActivityTabLayout;
 }): JSX.Element {
 	const TabComponent = tab.component;
 	const tabKey = `${tab.pluginId}:${tab.tabId}`;
-	const contextValue = useMemo(() => ({ cwd, active }), [cwd, active]);
+	const setDockVisible = useSetAtom(setChatDockVisibleAtom);
+	const setConversationDockVisible = useCallback(
+		(visible: boolean) => setDockVisible(`plugin:${tabKey}`, visible),
+		[setDockVisible, tabKey],
+	);
+	useEffect(() => () => setConversationDockVisible(true), [setConversationDockVisible]);
+	const contextValue = useMemo(
+		() => ({ cwd, active, layout, setConversationDockVisible }),
+		[cwd, active, layout, setConversationDockVisible],
+	);
 	return (
 		<div className="flex min-h-0 flex-1 flex-col overflow-hidden" data-astravia-plugin-activity-tab={tabKey}>
 			<PluginActivityTabErrorBoundary tabKey={tabKey}>

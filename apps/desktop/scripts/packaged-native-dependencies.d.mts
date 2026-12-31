@@ -17,4 +17,6 @@ export function resolveMainBundleExternals(options?: PackagedNativeDependencyOpt
 
 export function resolveKoffiNativeTriplets(platformTags: string[]): string[];
 
+export function isForeignPrebuild(name: string, relativePath: string, platformFamilies: Set<string>): boolean;
+
 export function pruneKoffiNativeBuilds(packageDir: string, platformTags: string[]): void;

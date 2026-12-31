@@ -132,4 +132,12 @@ describe("能力页布局", () => {
 		fireEvent.click(screen.getByRole("button", { name: "个人" }));
 		expect(setScope).toHaveBeenCalledWith("mine");
 	});
+
+	it("只在模型报告真实加载失败时显示顶部提示，部分来源失败不占顶部", () => {
+		const { rerender } = render(<AbilitiesPageView model={makeModel({ errors: [] })} />);
+		expect(screen.queryByText(/部分能力暂时无法加载/)).toBeNull();
+
+		rerender(<AbilitiesPageView model={makeModel({ errors: ["加载能力失败"] })} />);
+		expect(screen.getByText("部分能力暂时无法加载：加载能力失败")).toBeTruthy();
+	});
 });

@@ -183,7 +183,7 @@ macOS 主窗口带毛玻璃，页面每出一帧系统都要整窗重新合成�
 表达「还在进行」的常驻动效（呼吸文字、状态点、波纹、转弧）：
 
 - CSS 只写静止态（相位 0 的外观必须就是正常外观，光晕这类没有动画就该看不见的元素写 `opacity: 0`），**不写 `animation` / `@keyframes … infinite`**。
-- 元素带登记在 `shared/lib/live-animations.ts` 里的类名（`.processing-shimmer`、`.tool-call-shimmer-text`、`.astravia-live-dot`、`.todo-label-sheen`、`.todo-marker-spin`、`.activity-dot-halo/-core`、`.send-button-ripple-1/-2`）。宿主用 Web Animations API 挂 `steps(16)` 的 opacity/transform 动画，并把 `startTime` 锁到文档时间线原点：所有指示器同拍，整页每秒最多因此多出 10 帧，主线程零开销。新增一种指示器就往登记表加一行。只有 `.tool-call-shimmer-text` 例外地用平滑曲线：它旁边的转圈图标本来就逐帧重绘，不会多出帧。
+- 元素带登记在 `shared/lib/live-animations.ts` 里的类名（`.processing-shimmer`、`.tool-call-shimmer-text`、`.astravia-live-dot`、`.astravia-live-pulse`、`.astravia-live-ping`、`.astravia-live-spin`、`.astravia-live-orbit`、`.todo-label-sheen`、`.todo-marker-spin`、`.activity-dot-halo/-core`、`.send-button-ripple-1/-2`）。宿主用 Web Animations API 挂步进动画（统一 100ms 一步，`startTime` 锁到文档时间线原点）：所有指示器同拍，整页每秒最多因此多出 10 帧，主线程零开销。运行中旋转统一用 `.astravia-live-spin`（八辐图标，8 步一圈）或 `.astravia-live-orbit`（虚线环，24 步），不要再用 `animate-spin` 或 `@keyframes … infinite`；新增一种指示器就往登记表加一行。只有 `.tool-call-shimmer-text` 例外地用平滑曲线：它旁边的转圈图标本来就逐帧重绘，不会多出帧。
 - 流式期间的内容动效统一由 `@astravia-org/theme-ui/shared/streaming-motion` 控制，分 `smooth`（默认）与 `classic`（掉帧时自动退回，也是 A/B 的对照组）。新增过渡用 `playTransition` 或 `.streaming-enter`，两者都已处理 classic 与「减少动态效果」：
   - 淡入、位移、缩放用 CSS 或 Web Animations；折叠与新行撑开用 CSS，曲线取 `--streaming-spring`。消息流里不用 motion，也不写每帧改布局的 JS；滚动跟随是唯一例外。
   - 跟随底部走 `tail-climb.ts`：视口按内容的平均到达速度持续上升，不是每多一行冲一下再停；发送消息与回复收尾也走它，不瞬间贴底。用户往上滚立即松手。正文后面的状态标签、操作栏与页脚由 `tail-stage.ts` 按同一高度补偿：满一屏后钉在原处，不满一屏时匀速下移，新行从标签上方渐变露出（非 mac 用裁切）。自定义回复模板用 `AgentMessage.Content` 即可自动生效。
@@ -202,7 +202,7 @@ macOS 主窗口带毛玻璃，页面每出一帧系统都要整窗重新合成�
 
 **新增图标一律优先 solar**（`icon-[solar--*-linear]`，统一用 `linear` 线性风格），其次才是 mdi。存量 `icon-[mdi--*]` 渐进迁移，改动相关组件时顺手替换为 solar 同义图标。禁止引入其他 collection（`lucide`、`tabler` 等），避免 collection 蔓延。
 
-solar 常用对照：菜单 `menu-dots`、关闭 `close-circle`、删除 `trash-bin-trash`、编辑 `pen-2`、文件夹 `folder` / `folder-open`、新建 `add-circle` / `add-folder`、设置 `settings`、铃铛 `bell`、会话 `chat-round-line`、加载旋转 `refresh` + `animate-spin`、折叠箭头 `alt-arrow-down` / `alt-arrow-up`。
+solar 常用对照：菜单 `menu-dots`、关闭 `close-circle`、删除 `trash-bin-trash`、编辑 `pen-2`、文件夹 `folder` / `folder-open`、新建 `add-circle` / `add-folder`、设置 `settings`、铃铛 `bell`、会话 `chat-round-line`、运行中旋转 `.astravia-live-spin`（不再使用图标 + `animate-spin`）、折叠箭头 `alt-arrow-down` / `alt-arrow-up`。
 
 ### 6.2 尺寸梯度
 

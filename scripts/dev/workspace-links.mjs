@@ -5,6 +5,7 @@ import {
 	mkdirSync,
 	readdirSync,
 	readFileSync,
+	realpathSync,
 	rmSync,
 	statSync,
 	symlinkSync,
@@ -167,8 +168,18 @@ export function repairWorkspaceLinks(repoRoot) {
 			const stats = lstatSync(installedPath, { throwIfNoEntry: false });
 			if (!stats) continue;
 			if (stats.isSymbolicLink()) {
-				// 能进去的链接已经是预期布局，不用动。
-				if (isTraversableDirectory(installedPath)) continue;
+				// 能进去还不够：并行工作副本/旧安装可能把链接指向仓库外的另一份源码。
+				// 只有链接真实指向当前 workspace 目录时才算布局正常。
+				if (isTraversableDirectory(installedPath)) {
+					try {
+						const target = realpathSync(installedPath);
+						const expected = realpathSync(workspacePackage.dir);
+						const same = process.platform === "win32" ? target.toLowerCase() === expected.toLowerCase() : target === expected;
+						if (same) continue;
+					} catch {
+						// 链接无法解析时按旧布局处理。
+					}
+				}
 			} else if (!stats.isDirectory()) {
 				continue;
 			}

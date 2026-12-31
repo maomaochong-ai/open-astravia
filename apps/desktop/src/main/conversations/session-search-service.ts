@@ -19,10 +19,17 @@ export interface SessionSearchSource extends DesktopSessionSearchSource {
 	readonly sessionDir?: string;
 	readonly sessions?: readonly DesktopSessionHistoryInfo[];
 	readonly executionModeByPath?: ReadonlyMap<string, SessionExecutionMode>;
+	/** 只要这几个会话时给出它们的路径：逐个读取，不列目录。 */
+	readonly sessionPaths?: readonly string[];
 }
 
 export interface SessionSearchServiceDependencies {
 	readonly listSessions: (source: SessionSearchSource) => Promise<readonly DesktopSessionHistoryInfo[]>;
+	/** 单个会话的摘要；读不出来时为 undefined。 */
+	readonly describeSession: (
+		path: string,
+		source: SessionSearchSource,
+	) => Promise<DesktopSessionHistoryInfo | undefined>;
 	readonly readHistory: (path: string) => { history: HistoryEntry[] };
 	readonly readFingerprint: (path: string) => Promise<string>;
 	readonly now?: () => number;
@@ -68,7 +75,10 @@ export class SessionSearchService {
 		);
 		let newest: DesktopSessionSearchResult[] = [];
 		let skipped = 0;
-		if (!query) return { limited: false, skipped };
+		const activePaths = new Set((request.activePaths ?? []).map((path) => resolve(path)));
+		if (!query && activePaths.size === 0) return { limited: false, skipped };
+		// 空查询 + activePaths：只列出这些会话本身，不做任何文本匹配。
+		const listActiveOnly = !query;
 		const seen = new Set<string>();
 		const candidates: { session: DesktopSessionHistoryInfo; source: SessionSearchSource }[] = [];
 		const canEnterResults = (session: DesktopSessionHistoryInfo) =>
@@ -101,13 +111,23 @@ export class SessionSearchService {
 				const revision = this.catalogRevision;
 				const key = `${source.cwd}\0${source.sessionDir ?? ""}`;
 				const cached = this.catalogs.get(key);
+				const { sessionPaths } = source;
 				sessions =
 					source.sessions ??
+					(sessionPaths
+						? (
+								await Promise.allSettled(
+									sessionPaths.map((path) => this.dependencies.describeSession(path, source)),
+								)
+							)
+								.map((result) => (result.status === "fulfilled" ? result.value : undefined))
+								.filter((session) => session !== undefined)
+						: null) ??
 					(cached && this.now() - cached.at < 1_000
 						? cached.sessions
 						: await this.dependencies.listSessions(source));
 				signal.throwIfAborted();
-				if (!source.sessions && revision === this.catalogRevision && sessions.length <= 10_000) {
+				if (!source.sessions && !sessionPaths && revision === this.catalogRevision && sessions.length <= 10_000) {
 					this.catalogs.delete(key);
 					this.catalogs.set(key, { at: this.now(), sessions });
 					let count = [...this.catalogs.values()].reduce((sum, entry) => sum + entry.sessions.length, 0);
@@ -137,6 +157,10 @@ export class SessionSearchService {
 				)
 					continue;
 				const title = session.name?.trim() ?? "";
+				if (listActiveOnly) {
+					if (activePaths.has(path)) emit(session, source, { field: "title", snippet: title });
+					continue;
+				}
 				if (normalizeSearchText(title).includes(query)) {
 					emit(session, source, { field: "title", snippet: createSearchSnippet(title, query) });
 				} else candidates.push({ session, source });

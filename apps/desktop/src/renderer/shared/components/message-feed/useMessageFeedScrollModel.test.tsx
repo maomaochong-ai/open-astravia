@@ -937,6 +937,42 @@ describe("useMessageFeedScrollModel", () => {
 		expect(scrollToIndex).toHaveBeenCalledWith({ index: "LAST", align: "end", behavior: "auto" });
 	});
 
+	it("lands on the tail when switching sessions while the previous session items are still present", () => {
+		const frames: FrameRequestCallback[] = [];
+		vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => {
+			frames.push(callback);
+			return frames.length;
+		});
+		vi.stubGlobal("cancelAnimationFrame", vi.fn());
+		const previousItems = [{ id: "old-1" }, { id: "old-2" }];
+		const { result, rerender } = renderHook(
+			({ resetKey, items }) =>
+				useMessageFeedScrollModel({
+					active: false,
+					items,
+					resetKey,
+				}),
+			{ initialProps: { resetKey: "feed-a", items: previousItems } },
+		);
+		const scrollToIndex = vi.fn();
+		(result.current.virtuosoRef as { current: VirtuosoHandle | null }).current = {
+			scrollToIndex,
+		} as unknown as VirtuosoHandle;
+		frames.splice(0);
+
+		// 切换会话的那一刻，父组件仍保留上一会话的 items。
+		rerender({ resetKey: "feed-b", items: previousItems });
+		expect(scrollToIndex).not.toHaveBeenCalled();
+
+		// 新会话历史到达，替换掉上一会话的 items，必须补一次尾部落地。
+		rerender({ resetKey: "feed-b", items: [{ id: "new-1" }] });
+		act(() => {
+			for (const callback of frames.splice(0)) callback(0);
+		});
+
+		expect(scrollToIndex).toHaveBeenCalledWith({ index: "LAST", align: "end", behavior: "auto" });
+	});
+
 	it("lets wheel scrolling settle before writing scrollTop at the bottom", () => {
 		vi.useFakeTimers();
 		const feed = mountFeed({ active: true, items: [{ id: "a" }] });

@@ -11,7 +11,7 @@ export function WaitingPulseBadge(): JSX.Element {
 	return (
 		<span
 			aria-hidden="true"
-			className="pointer-events-none absolute -top-1 -right-1 flex h-3 w-3 items-center justify-center rounded-full bg-amber-500 text-[8px] font-bold leading-none text-white motion-safe:animate-pulse"
+			className="astravia-live-pulse pointer-events-none absolute -top-1 -right-1 flex h-3 w-3 items-center justify-center rounded-full bg-amber-500 text-[8px] font-bold leading-none text-white"
 		>
 			?
 		</span>

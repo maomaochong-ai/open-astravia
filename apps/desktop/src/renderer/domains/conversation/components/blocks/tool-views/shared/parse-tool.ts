@@ -221,16 +221,3 @@ export function toolLabel(block: ToolCallBlock, aliased = false): { name: string
 
 	return composeToolLabel(displayName, detail, description, aliased);
 }
-
-export function truncateFirstLine(cmd: string, maxLen = 40): string {
-	const first = cmd.split("\n")[0] ?? "";
-	return first.length > maxLen ? `${first.slice(0, maxLen - 1)}…` : first;
-}
-
-export function bashHeaderLabel(status: ToolCallBlock["status"], cmd: string): string {
-	const short = truncateFirstLine(cmd);
-	if (status === "pending") return i18n.t("chat:bashHeader.statusPending", { short });
-	if (status === "error") return i18n.t("chat:bashHeader.statusError", { short });
-	if (status === "cancelled") return i18n.t("chat:bashHeader.statusCancelled", { short });
-	return i18n.t("chat:bashHeader.statusSuccess", { short });
-}

@@ -45,8 +45,20 @@ export function parsePluginSchedule(input: PluginScheduleInput): PluginScheduleD
 
 function parseTrigger(input: PluginScheduleInput): PluginScheduleTrigger | null {
 	if (input.every !== undefined) {
-		const { minutes = 0, hours = 0, days = 0 } = input.every;
-		const intervalMs = (minutes + hours * 60 + days * 24 * 60) * 60_000;
+		const raw: unknown = input.every;
+		if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
+			throw new Error(`Schedule ${input.id} every must be an object with minutes, hours or days`);
+		}
+		const record = raw as Record<string, unknown>;
+		const parts: Record<"minutes" | "hours" | "days", number> = { minutes: 0, hours: 0, days: 0 };
+		for (const name of ["minutes", "hours", "days"] as const) {
+			const value = record[name] ?? 0;
+			if (typeof value !== "number" || !Number.isFinite(value) || value < 0) {
+				throw new Error(`Schedule ${input.id} ${name} must be a non-negative finite number`);
+			}
+			parts[name] = value;
+		}
+		const intervalMs = (parts.minutes + parts.hours * 60 + parts.days * 24 * 60) * 60_000;
 		if (!(intervalMs >= MIN_PLUGIN_SCHEDULE_INTERVAL_MS && intervalMs <= MAX_INTERVAL_MS)) {
 			throw new Error(`Schedule ${input.id} interval must be between 5 minutes and 31 days`);
 		}

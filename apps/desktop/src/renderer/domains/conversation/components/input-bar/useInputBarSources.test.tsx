@@ -11,7 +11,7 @@ import { renderHook } from "@testing-library/react";
 import { createStore, Provider } from "jotai";
 import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
-import { useInputBarInteractionSource, useInputBarSessionSource } from "./useInputBarSources";
+import { selectVisibleInputBarTodos, useInputBarInteractionSource, useInputBarSessionSource } from "./useInputBarSources";
 
 describe("useInputBarSessionSource", () => {
 	it("keeps the composer editable while an existing session is still hydrating", () => {
@@ -41,6 +41,22 @@ describe("useInputBarSessionSource", () => {
 
 		expect(result.current.hasSession).toBe(false);
 		expect(result.current.effectiveCwd).toBe("");
+	});
+});
+
+describe("selectVisibleInputBarTodos", () => {
+	const items = [
+		{ id: 1, content: "Ship", status: "in_progress" as const },
+		{ id: 2, content: "Done", status: "done" as const },
+	];
+
+	it("shows the live checklist while a turn is running", () => {
+		expect(selectVisibleInputBarTodos(items, true)).toEqual(items);
+	});
+
+	it("hides finished or stale checklists once the turn is idle", () => {
+		expect(selectVisibleInputBarTodos(items, false)).toEqual([]);
+		expect(selectVisibleInputBarTodos([], true)).toEqual([]);
 	});
 });
 

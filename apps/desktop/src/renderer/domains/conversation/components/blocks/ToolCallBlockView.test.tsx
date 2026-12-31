@@ -89,23 +89,22 @@ describe("message content compound primitives", () => {
 				result="passed"
 				status="success"
 				startedAt={1}
-				durationMs={10}
 				startedAtLabel="00:00"
 				durationLabel="10ms"
 				headerLabel="Shell"
-				labels={{ executing: "Running", meta: "meta", metaDescription: "Details" }}
+				labels={{ metaDescription: "Details" }}
 			>
 				<BashTerminal.Card>
 					<BashTerminal.Header>
-						<BashTerminal.StatusDot />
+						<BashTerminal.StatusIcon />
 						<BashTerminal.HeaderLabel />
+						<BashTerminal.Meta />
 						<BashTerminal.CopyAction>
 							<button type="button">Copy command</button>
 						</BashTerminal.CopyAction>
 					</BashTerminal.Header>
 					<BashTerminal.Command />
 					<BashTerminal.Result />
-					<BashTerminal.Meta />
 				</BashTerminal.Card>
 			</BashTerminal.Root>,
 		);

@@ -23,13 +23,32 @@ export interface FarsightModelEntry {
 	name: string;
 	roleKey: string;
 	tierKey: string;
+	expectedMb?: number;
 	healthUrl?: string;
 	hfRepo: string;
 	hfRevision?: string;
 	/** 单文件模型直接给出文件名；多文件模型通过仓库树接口枚举。 */
 	hfFile?: string;
+	/** 仅能在该桌面平台运行（MLX 模型仅 Apple Silicon macOS）。 */
+	platform?: "darwin";
 	/** 随宿主语音输入分发，无需下载。 */
 	bundled?: boolean;
+}
+
+function detectClientPlatform(): string {
+	if (typeof navigator === "undefined") return "unknown";
+	const hint = `${navigator.platform ?? ""} ${navigator.userAgent ?? ""}`;
+	if (/mac/i.test(hint)) return "darwin";
+	if (/win/i.test(hint)) return "win32";
+	if (/linux/i.test(hint)) return "linux";
+	return "unknown";
+}
+
+export function isModelPlatformSupported(
+	model: Pick<FarsightModelEntry, "platform">,
+	platform: string = detectClientPlatform(),
+): boolean {
+	return !model.platform || platform === "unknown" || platform === model.platform;
 }
 
 export const FARSIGHT_MODELS: readonly FarsightModelEntry[] = [
@@ -38,6 +57,7 @@ export const FARSIGHT_MODELS: readonly FarsightModelEntry[] = [
 		name: "Zipformer Streaming ASR",
 		roleKey: "farsight.models.role.streaming",
 		tierKey: "farsight.models.tier.bundled",
+		expectedMb: 530,
 		hfRepo: "csukuangfj/sherpa-onnx-streaming-zipformer-bilingual-zh-en-2023-02-20",
 		bundled: true,
 	},
@@ -46,6 +66,7 @@ export const FARSIGHT_MODELS: readonly FarsightModelEntry[] = [
 		name: "SenseVoiceSmall",
 		roleKey: "farsight.models.role.sensevoice",
 		tierKey: "farsight.models.tier.recommended",
+		expectedMb: 230,
 		hfRepo: "csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17",
 		healthUrl: "http://127.0.0.1:8081/",
 	},
@@ -54,14 +75,17 @@ export const FARSIGHT_MODELS: readonly FarsightModelEntry[] = [
 		name: "AmphionLive",
 		roleKey: "farsight.models.role.amphion",
 		tierKey: "farsight.models.tier.flagship",
+		expectedMb: 7580,
 		hfRepo: "AmphionLive/AmphionLive-1.0-9B-MLX-4bit",
 		healthUrl: "http://127.0.0.1:8769/healthz",
+		platform: "darwin",
 	},
 	{
 		id: "whisper-base",
 		name: "Whisper Base",
 		roleKey: "farsight.models.role.whisper",
 		tierKey: "farsight.models.tier.fallback",
+		expectedMb: 141,
 		hfRepo: "ggerganov/whisper.cpp",
 		hfFile: "ggml-base.bin",
 	},
@@ -70,6 +94,7 @@ export const FARSIGHT_MODELS: readonly FarsightModelEntry[] = [
 		name: "LiveKit Turn-Detector",
 		roleKey: "farsight.models.role.eou",
 		tierKey: "farsight.models.tier.pairing",
+		expectedMb: 389,
 		hfRepo: "livekit/turn-detector",
 		hfRevision: "v0.4.1-intl",
 		healthUrl: "http://127.0.0.1:8085/",
@@ -79,16 +104,20 @@ export const FARSIGHT_MODELS: readonly FarsightModelEntry[] = [
 		name: "Qwen2.5-VL-7B-Instruct",
 		roleKey: "farsight.models.role.vlm",
 		tierKey: "farsight.models.tier.offline",
+		expectedMb: 5392,
 		hfRepo: "mlx-community/Qwen2.5-VL-7B-Instruct-4bit",
 		healthUrl: "http://127.0.0.1:8086/v1/models",
+		platform: "darwin",
 	},
 	{
 		id: "dexter-0.8b",
 		name: "Dexter-1-0.8B",
 		roleKey: "farsight.models.role.dexter",
 		tierKey: "farsight.models.tier.advanced",
+		expectedMb: 4250,
 		hfRepo: "SteelmanLabs/Dexter-1-0.8B",
 		healthUrl: "http://127.0.0.1:8084/",
+		platform: "darwin",
 	},
 ];
 
@@ -319,4 +348,9 @@ export function reconcileFarsightDownloads(
 		else states[model.id] = "idle";
 	}
 	return { states, ids, progress };
+}
+
+export function formatModelSizeMb(mb: number): string {
+	if (!Number.isFinite(mb) || mb <= 0) return "";
+	return mb >= 1024 ? `${(mb / 1024).toFixed(1)} GB` : `${Math.round(mb)} MB`;
 }

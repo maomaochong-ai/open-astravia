@@ -5,7 +5,8 @@ import { getAstraviaHomePath } from "@astravia/action-rpc";
 import type { TeamSessionWorkspaceKind } from "@astravia/agent-team";
 import { atomicWriteJSONAsync } from "@astravia/toolkit/atomic-write";
 
-const CATALOG_PATH = resolve(getAstraviaHomePath(), "conversation-ownership.v1.json");
+export const CONVERSATION_OWNERSHIP_CATALOG_PATH = resolve(getAstraviaHomePath(), "conversation-ownership.v1.json");
+const CATALOG_PATH = CONVERSATION_OWNERSHIP_CATALOG_PATH;
 
 export type ConversationOwner = {
 	readonly kind: "agent-team";

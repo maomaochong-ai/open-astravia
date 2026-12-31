@@ -70,6 +70,7 @@ export function InputBarView({ model, className, classNames, children }: InputBa
 						animate={{ opacity: 1, y: 0 }}
 						exit={{ opacity: 0, y: 12 }}
 						transition={SOFT}
+						data-input-takeover=""
 						className="absolute inset-x-0 bottom-0 z-20"
 					>
 						<McpElicitationPanel request={model.pendingMcpElicitation} />
@@ -81,6 +82,7 @@ export function InputBarView({ model, className, classNames, children }: InputBa
 						animate={{ opacity: 1, y: 0 }}
 						exit={{ opacity: 0, y: 12 }}
 						transition={SOFT}
+						data-input-takeover=""
 						className="absolute inset-x-0 bottom-0 z-20"
 					>
 						<QuestionPanel pending={model.pendingQuestion} />
@@ -92,6 +94,7 @@ export function InputBarView({ model, className, classNames, children }: InputBa
 						animate={{ opacity: 1, y: 0 }}
 						exit={{ opacity: 0, y: 12 }}
 						transition={SOFT}
+						data-input-takeover=""
 						className="absolute inset-x-0 bottom-0 z-20"
 					>
 						<PlanReviewPanel pending={model.pendingPlanReview} />

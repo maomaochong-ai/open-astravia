@@ -1,6 +1,7 @@
 import { open } from "node:fs/promises";
 import type { Message } from "@astravia/ai";
 import type { HistoryEntry } from "@astravia/runtime-core";
+import { projectSessionFileText } from "./file-conversation-session-services.js";
 
 /**
  * 会话文件尾部的「快速预览」读取。
@@ -17,8 +18,11 @@ import type { HistoryEntry } from "@astravia/runtime-core";
  * - 首行可能是被切断的半行，必须丢掉；
  * - 单行损坏就跳过，不能让预览整块失败；
  * - 不保证覆盖完整历史，调用方必须把它当作「临时内容」，随后用完整历史替换。
+ * - 文件本身装得进预算（`truncated: false`）时调用方会把它当作完整历史；这时必须走
+ *   与完整读取相同的严格投影，否则会漏掉错误/压缩边界/耗时/分支等条目，甚至把
+ *   渲染端首屏的残缺历史当成规范历史。
  */
-export const SESSION_PREVIEW_TAIL_BYTES = 256 * 1024;
+export const SESSION_PREVIEW_TAIL_BYTES = 2 * 1024 * 1024;
 
 /** 只读文件尾部的字节，返回解析出的记录；文件比预算短时 truncated 为 false。 */
 export async function readSessionHistoryTail(
@@ -33,9 +37,18 @@ export async function readSessionHistoryTail(
 		const buffer = Buffer.alloc(length);
 		await handle.read(buffer, 0, length, start);
 		const text = buffer.toString("utf8");
-		// 从中间开始读时首行一定是半行；从头读时首行是完整记录（文件头），要一起丢掉，
-		// 因为预览只关心消息，文件头不是 HistoryEntry 形状的独立条目也得让渲染层自己判。
-		return { history: parseHistoryTailText(text, start > 0), truncated: start > 0 };
+		if (start === 0) {
+			try {
+				// 整份文件已在手里：严格投影一次，结果与 openViewer 的完整历史完全一致。
+				const { history } = projectSessionFileText(filePath, text);
+				return { history, truncated: false };
+			} catch {
+				// 文件可能正被写入（尾部半行）或损坏：退回片段语义，让渲染端继续走完整读取/错误路径。
+				return { history: parseHistoryTailText(text, false), truncated: true };
+			}
+		}
+		// 从中间开始读时首行一定是半行，必须丢掉。
+		return { history: parseHistoryTailText(text, true), truncated: true };
 	} finally {
 		await handle.close();
 	}
@@ -47,20 +60,22 @@ export interface SessionHistoryTail {
 	readonly truncated: boolean;
 }
 
-/**
- * 会话文件的每一行是一条信封记录：`{ recordType: "conversation.event", event: {...} }`，
- * 也可能是 `{ recordType: "conversation.seed" | ... }` 这类非事件记录。历史条目是里面的
- * `event`。早期/兼容写法里也有把事件直接铺在顶层的，两种都认。
- */
-function unwrapRecord(value: unknown): unknown {
-	if (!value || typeof value !== "object") return null;
-	const record = value as { type?: unknown; event?: unknown };
-	if (record.event && typeof record.event === "object") return record.event;
-	return value;
-}
-
 /** 能独立还原成历史条目的记录类型（即 {@link HistoryEntry} 的几种形态）。 */
 const HISTORY_ENTRY_TYPES = new Set(["message", "compaction", "assistant_turn_timing", "error", "custom_marker"]);
+
+function documentEntryOf(value: unknown): { readonly id?: string; readonly parentId?: string | null } {
+	if (!value || typeof value !== "object") return {};
+	const record = value as { documentEntry?: unknown };
+	const entry = record.documentEntry;
+	if (!entry || typeof entry !== "object") return {};
+	const candidate = entry as { id?: unknown; parentId?: unknown };
+	return {
+		...(typeof candidate.id === "string" ? { id: candidate.id } : {}),
+		...(typeof candidate.parentId === "string" || candidate.parentId === null
+			? { parentId: candidate.parentId }
+			: {}),
+	};
+}
 
 /**
  * 一条记录 → 一条可交给 `fullHistoryToChat` 的历史条目。
@@ -76,20 +91,35 @@ const HISTORY_ENTRY_TYPES = new Set(["message", "compaction", "assistant_turn_ti
  */
 function toHistoryEntry(value: unknown): HistoryEntry | null {
 	if (!value || typeof value !== "object") return null;
-	const record = value as Record<string, unknown>;
+	const envelope = value as Record<string, unknown>;
+	const hasEvent = Boolean(envelope.event && typeof envelope.event === "object");
+	const record = (hasEvent ? envelope.event : envelope) as Record<string, unknown>;
 	if (typeof record.type !== "string") return null;
 	if (record.type === "message.appended") {
 		const message = record.message;
 		if (!message || typeof message !== "object") return null;
+		const role = (message as { role?: unknown }).role;
+		// 与 history 投影口径一致：只保留对话消息，续写副本与系统消息不进历史。
+		if (role !== "user" && role !== "assistant" && role !== "toolResult") return null;
+		const origin = record.origin as { kind?: unknown } | undefined;
+		if (origin?.kind === "continuation") return null;
+		const documentEntry = hasEvent ? documentEntryOf(envelope) : {};
+		const entryId =
+			typeof record.entryId === "string"
+				? record.entryId
+				: typeof documentEntry.id === "string"
+					? documentEntry.id
+					: undefined;
 		return {
 			type: "message",
-			...(typeof record.entryId === "string" ? { entryId: record.entryId } : {}),
+			...(entryId !== undefined ? { entryId } : {}),
+			...(documentEntry.parentId !== undefined ? { parentId: documentEntry.parentId } : {}),
 			...(typeof record.messageId === "string" ? { messageId: record.messageId } : {}),
 			...(typeof record.turnId === "string" ? { turnId: record.turnId } : {}),
 			message: message as Message,
 		};
 	}
-	if (HISTORY_ENTRY_TYPES.has(record.type)) return value as HistoryEntry;
+	if (HISTORY_ENTRY_TYPES.has(record.type)) return record as HistoryEntry;
 	return null;
 }
 
@@ -105,7 +135,7 @@ export function parseHistoryTailText(text: string, droppedLeadingLine = true): H
 		if (!line) continue;
 		try {
 			const value: unknown = JSON.parse(line);
-			const entry = toHistoryEntry(unwrapRecord(value));
+			const entry = toHistoryEntry(value);
 			if (entry) entries.push(entry);
 		} catch {
 			// 半行、损坏行都跳过：预览宁缺一条，也不能整块失败。

@@ -2,22 +2,23 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => {
 	const handlers = new Map<string, (...args: unknown[]) => unknown>();
+	const session = { id: "swarm-1", workers: [] };
 	const service = {
 		create: vi.fn(),
 		list: vi.fn(() => []),
 		findByCoordinator: vi.fn(() => undefined),
-		readSession: vi.fn(),
+		readSession: vi.fn(() => Promise.resolve(session)),
 		send: vi.fn(),
-		pause: vi.fn(),
-		resume: vi.fn(),
-		land: vi.fn(),
-		undoLand: vi.fn(),
-		restoreDiscard: vi.fn(),
-		removeWorker: vi.fn(),
+		pause: vi.fn(() => Promise.resolve(session)),
+		resume: vi.fn(() => Promise.resolve(session)),
+		land: vi.fn(() => Promise.resolve(session)),
+		undoLand: vi.fn(() => Promise.resolve(session)),
+		restoreDiscard: vi.fn(() => Promise.resolve(session)),
+		removeWorker: vi.fn(() => Promise.resolve(session)),
 		messageWorker: vi.fn(),
-		postBoard: vi.fn(),
-		endSwarm: vi.fn(),
-		resumeAfterRestart: vi.fn(),
+		postBoard: vi.fn(() => Promise.resolve(session)),
+		endSwarm: vi.fn(() => Promise.resolve(session)),
+		resumeAfterRestart: vi.fn(() => Promise.resolve(session)),
 		listEarlierSwarms: vi.fn(() => []),
 		isSwarmAvailable: vi.fn(() => true),
 		resolveWorkerRecordPath: vi.fn(() => null),
@@ -104,6 +105,43 @@ describe("agent-swarm IPC validation", () => {
 			kind: "decisions",
 			decisions: { api: "land" },
 		});
+	});
+
+	it("strips work-tree snapshots from session documents sent to the renderer", () => {
+		const session = {
+			id: "swarm-1",
+			workers: [
+				{
+					id: "w1",
+					handle: "builder",
+					baseSnapshot: { files: { "a.txt": "A".repeat(1024) } },
+					baseSnapshotRef: "ref-base",
+				},
+			],
+			landings: [
+				{
+					id: "landing-1",
+					undoSnapshot: { files: { "a.txt": "old" } },
+					undoSnapshotRef: "ref-undo",
+					discardSnapshot: { files: { "a.txt": "discard" } },
+					discardSnapshotRef: "ref-discard",
+				},
+			],
+		};
+		mocks.service.findByCoordinator.mockReturnValue(session as never);
+		const found = handler("astravia:agent-swarm:find-by-coordinator")({}, "coordinator-1") as {
+			workers: Array<Record<string, unknown>>;
+			landings: Array<Record<string, unknown>>;
+		};
+		expect(found.workers[0]).toMatchObject({ id: "w1", handle: "builder", baseSnapshotRef: "ref-base" });
+		expect(found.workers[0]).not.toHaveProperty("baseSnapshot");
+		expect(found.landings[0]).toMatchObject({
+			id: "landing-1",
+			undoSnapshotRef: "ref-undo",
+			discardSnapshotRef: "ref-discard",
+		});
+		expect(found.landings[0]).not.toHaveProperty("undoSnapshot");
+		expect(found.landings[0]).not.toHaveProperty("discardSnapshot");
 	});
 
 	it("rejects malformed create fields instead of ignoring them", async () => {

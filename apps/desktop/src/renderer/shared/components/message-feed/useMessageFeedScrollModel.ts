@@ -184,20 +184,25 @@ export function useMessageFeedScrollModel<T>({
 	const itemIdentity = getItemIdentity(items, getItemKey);
 	const initialViewportSelectionRef = useRef<InitialViewportSelection | null>(null);
 	const pendingInitialTailRef = useRef(false);
-	if (initialViewportSelectionRef.current === null || initialViewportSelectionRef.current.resetKey !== resetKey) {
+	const previousSelection = initialViewportSelectionRef.current;
+	const resetKeyChanged = previousSelection !== null && previousSelection.resetKey !== resetKey;
+	let selection = previousSelection;
+	if (selection === null || resetKeyChanged) {
 		// Virtuoso 的 restoreStateFrom 是初始化输入。会话先以空列表挂载、随后再补齐历史时，
 		// 不应在中途注入旧快照或改写初始索引，否则会覆盖正在进行的底部定位。
 		const snapshot = readCachedFeedState(resetKey, items.length, itemIdentity);
-		initialViewportSelectionRef.current = {
+		selection = {
 			resetKey,
 			snapshot,
 			initialTopMostItemIndex: snapshot === undefined ? INITIAL_TAIL_LOCATION : undefined,
 		};
-		// initialTopMostItemIndex 只在挂载那一刻生效，作用在空列表上时定位不到任何消息：
-		// 切换会话时列表先被清空，历史补齐后必须补一次尾部落地，否则会停在旧位置。
-		pendingInitialTailRef.current = snapshot === undefined && !initialTargetKey && items.length === 0;
+		initialViewportSelectionRef.current = selection;
+		// initialTopMostItemIndex 只在挂载那一刻生效：切换会话时列表可能仍是上一会话的 items，
+		// 新会话历史随后替换进来时不会再次挂载 Virtuoso，必须补一次尾部落地。
+		pendingInitialTailRef.current =
+			snapshot === undefined && !initialTargetKey && (items.length === 0 || resetKeyChanged);
 	}
-	const { initialTopMostItemIndex, snapshot: restoreStateFrom } = initialViewportSelectionRef.current;
+	const { initialTopMostItemIndex, snapshot: restoreStateFrom } = selection;
 	const scrollerElementRef = useRef<HTMLElement | null>(null);
 	const [scrollerElement, setScrollerElement] = useState<HTMLElement | null>(null);
 	const [scrollToBottomVisibilityState, setScrollToBottomVisibilityState] = useState(() => ({
@@ -672,8 +677,9 @@ export function useMessageFeedScrollModel<T>({
 		});
 	}, [getItemKey, initialTargetKey, items, onInitialTargetHandled, setShouldFollowBottom]);
 
-	// 空列表挂载后历史才补齐时，initialTopMostItemIndex 早已错过生效时机（Virtuoso 只在挂载那一刻读取），
-	// 这里在第一批消息到达后补一次尾部落地；命中缓存快照或指定了 initialTargetKey 时各有自己的定位语义。
+	// 空列表挂载后历史才补齐、或切换会话时上一会话 items 仍在随后才被替换时，
+	// initialTopMostItemIndex 早已错过生效时机（Virtuoso 只在挂载那一刻读取），
+	// 这里在第一批当前会话消息到达后补一次尾部落地；命中缓存快照或指定了 initialTargetKey 时各有自己的定位语义。
 	useEffect(() => {
 		if (!pendingInitialTailRef.current || initialTargetKey || items.length === 0) return;
 		pendingInitialTailRef.current = false;
@@ -683,7 +689,7 @@ export function useMessageFeedScrollModel<T>({
 		requestAnimationFrame(() => {
 			virtuosoRef.current?.scrollToIndex?.({ index: "LAST", align: "end", behavior: "auto" });
 		});
-	}, [initialTargetKey, items.length, setShouldFollowBottom]);
+	}, [initialTargetKey, items, setShouldFollowBottom]);
 
 	useEffect(() => {
 		void items;

@@ -1,4 +1,5 @@
 import { CurrentScenarioActivityPanel } from "@domains/activity-panel/components/ActivityPanel";
+import type { ReactNode } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import { useTranslation } from "react-i18next";
 import { cn } from "@shared/lib/utils";
@@ -70,6 +71,10 @@ interface NewSessionPageViewProps {
 	standaloneScope?: string | null;
 	/** 独立模式前台停在某个面板标签时藏起主列（保持挂载）。 */
 	covered?: boolean;
+	/** 该标签要求把会话输入框浮在底部时，只保留输入框，其余内容让位。 */
+	docked?: boolean;
+	/** 宿主可以给输入栏套一层悬浮对话外壳。 */
+	wrapInputBar?: (inputBar: ReactNode) => ReactNode;
 	subtitle: string;
 }
 
@@ -102,6 +107,8 @@ export function NewSessionPageView({
 	teamComposer,
 	standaloneScope,
 	covered = false,
+	docked = false,
+	wrapInputBar = (inputBar) => inputBar,
 	subtitle,
 }: NewSessionPageViewProps): JSX.Element {
 	const activeRuntimeIds = useActiveSessionRuntimeIds();
@@ -136,31 +143,36 @@ export function NewSessionPageView({
 
 	return (
 		<div className="new-session-layout relative flex h-full min-w-0 flex-1 flex-col bg-background">
-			<NewSessionBackground layer="page" />
+			{docked ? null : <NewSessionBackground layer="page" />}
 			{/* 沉浸式顶栏（main[data-header-overlay]）浮在内容上：整行先让出顶栏高度，活动面板从顶栏下方开始；
 			    主列再用负 margin 抵回去，让背景铺到顶栏下面，内容用同样高的 padding 避开顶栏。 */}
 			<div className="relative flex min-h-0 flex-1 [[data-header-overlay=true]_&]:pt-11">
 			<NewSessionPageLayoutView
 				isShort={isShort}
-				background={<NewSessionBackground layer="column" />}
-				themedBackground={<ThemedNewSessionBackground />}
+				docked={docked}
+				background={docked ? null : <NewSessionBackground layer="column" />}
+				themedBackground={docked ? null : <ThemedNewSessionBackground />}
 				dropZone={(children) => (
 					// 独立模式切到别的标签时本页只是看不见，仍保持挂载：草稿、附件和已选的项目、分支都不受影响。
+					// 标签要了对话时，本页只把输入框浮在标签内容上方，其余内容让位。
 					<div
 						data-new-session-column=""
-						inert={covered}
+						inert={covered && !docked}
+						style={docked ? { background: "transparent" } : undefined}
 						className={cn(
-							"relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-background [[data-header-overlay=true]_&]:-mt-11 [[data-header-overlay=true]_&]:pt-11",
-							covered && "invisible",
+							"relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden [[data-header-overlay=true]_&]:-mt-11 [[data-header-overlay=true]_&]:pt-11",
+							!docked && "bg-background",
+							covered && (docked ? "pointer-events-none z-20" : "invisible"),
 							className,
 						)}
 					>
 						{children}
 						{/* 走全局提示，不占页面版面；放在这里是为了只在新会话页出现。 */}
-						<SponsorWelcomeToast />
+						{docked ? null : <SponsorWelcomeToast />}
 						</div>
 					)}
 					hero={
+					docked ? null : (
 					// 命令区向上生长会盖到 hero 上，模式切换与吉祥物会浮在面板前面挡住内容，
 					// 因此展开期间把 hero 整块淡出并禁用命中。
 					<motion.div
@@ -200,8 +212,9 @@ export function NewSessionPageView({
 							showProjectSelector={!stackProjectSelector}
 						/>
 					</motion.div>
+					)
 				}
-				inputBar={
+				inputBar={wrapInputBar(
 					<motion.div
 						className="relative"
 						animate={{ y: commandPanelShift ? PANEL_SHIFT_Y : 0 }}
@@ -230,7 +243,7 @@ export function NewSessionPageView({
 								onSend={onSend}
 								onAbort={onAbort}
 								startNewSessionGoal={onStartGoal}
-								toolbarLeading={stackProjectSelector ? undefined : worktreeSelector}
+								toolbarLeading={docked || stackProjectSelector ? undefined : worktreeSelector}
 								cwdOverride={cwd}
 								onExpandedChange={onCommandPanelExpandedChange}
 								sendPending={preparingProject ? { label: preparingLabel } : undefined}
@@ -239,7 +252,7 @@ export function NewSessionPageView({
 						)}
 						{/* 窄插槽下的项目选择器：跟着输入栏一起位移，横向留白与输入框卡片对齐
 						    （`px-2 sm:px-4` + 内层 `max-w-2xl`），保证它的左缘压在卡片左缘上。 */}
-						{stackProjectSelector && (
+						{stackProjectSelector && !docked && (
 							<div className="px-2 sm:px-4">
 								<div className="mx-auto mt-2 flex w-full min-w-0 max-w-2xl items-center gap-2">
 									<NewSessionProjectSelector
@@ -255,10 +268,10 @@ export function NewSessionPageView({
 							</div>
 						)}
 					</motion.div>
-				}
+				)}
 				landing={
 					/* 没有贡献上屏时连槽位都不给：空着也占一份下边距，输入栏会跟着挪一下。 */
-					contextBlock.contexts.length === 0 ? undefined : (
+					docked || contextBlock.contexts.length === 0 ? undefined : (
 					/* 插件上下文区走布局的落地槽：它跟着内容长高，留在输入栏那一格里会把
 					   输入框整体往上顶。窄屏下的项目选择器仍在输入栏那格，所以它天然排在
 					   「选项目」之后，不会把这一步挤到内容底下。

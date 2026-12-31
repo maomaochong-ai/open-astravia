@@ -1,9 +1,7 @@
-import { withPluginTabVisibility } from "@domains/plugins/runtime/attached-tabs";
 import type { ActivityTabKey } from "@shared/lib/project-profile";
 import {
-	attachedPluginTabsAtom,
 	isConversationBusyAtom,
-	openActivityTabAtom,
+	openOrRestoreActivityTabAtom,
 } from "@shared/store/atoms";
 import { pendingInteractionPathsAtom } from "@shared/store/pending-interactions-atoms";
 import {
@@ -15,9 +13,10 @@ import {
 	standaloneAddableTabsAtom,
 } from "@shared/store/standalone-activity-atoms";
 import { StandaloneTabsView } from "@astravia-org/theme-ui/activity";
-import { useAtom, useAtomValue, useSetAtom } from "jotai";
-import { type ReactNode, useMemo } from "react";
+import { useAtomValue, useSetAtom } from "jotai";
+import { type ReactNode, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { ActivityTabContextMenu } from "./activity-panel/ActivityTabContextMenu";
 
 /** 独立模式的顶栏标签；分栏时不渲染，标题照常显示。 */
 export function StandaloneTabs({
@@ -38,8 +37,8 @@ export function StandaloneTabs({
 	const select = useSetAtom(selectStandaloneActivityTabAtom);
 	const close = useSetAtom(closeStandaloneActivityTabAtom);
 	const reorder = useSetAtom(reorderStandaloneActivityTabsAtom);
-	const openTab = useSetAtom(openActivityTabAtom);
-	const [attached, setAttached] = useAtom(attachedPluginTabsAtom);
+	const openTab = useSetAtom(openOrRestoreActivityTabAtom);
+	const [tabMenu, setTabMenu] = useState<{ key: ActivityTabKey; x: number; y: number } | null>(null);
 	const busy = useAtomValue(isConversationBusyAtom);
 	const waitingPaths = useAtomValue(pendingInteractionPathsAtom);
 	const labels = useMemo(
@@ -56,26 +55,46 @@ export function StandaloneTabs({
 	if (!view.enabled || !host) return null;
 
 	const add = (key: string): void => {
-		if (key.startsWith("plugin:")) {
-			const next = withPluginTabVisibility(attached, host.workspaceId, key.slice("plugin:".length), true);
-			if (next) setAttached(next);
-		}
 		openTab({ workspaceId: host.workspaceId, key: key as ActivityTabKey });
 	};
 
+	const closeTabs = (keys: readonly ActivityTabKey[]): void => {
+		for (const key of keys) close(key);
+	};
+
 	return (
-		<StandaloneTabsView
-			sessionTitle={sessionTitle}
-			sessionCrumb={sessionCrumb}
-			sessionStatus={waitingPaths.has(host.scope) ? "waiting" : busy ? "running" : "idle"}
-			tabs={view.tabs}
-			active={view.active}
-			addable={addable}
-			onSelect={(key) => select(key as ActivityTabKey | null)}
-			onClose={(key) => close(key as ActivityTabKey)}
-			onAdd={add}
-			onReorder={(keys) => reorder(keys as ActivityTabKey[])}
-			labels={labels}
-		/>
+		<>
+			<StandaloneTabsView
+				sessionTitle={sessionTitle}
+				sessionCrumb={sessionCrumb}
+				sessionStatus={waitingPaths.has(host.scope) ? "waiting" : busy ? "running" : "idle"}
+				tabs={view.tabs}
+				active={view.active}
+				addable={addable}
+				onSelect={(key) => select(key as ActivityTabKey | null)}
+				onClose={(key) => close(key as ActivityTabKey)}
+				onAdd={add}
+				onReorder={(keys) => reorder(keys as ActivityTabKey[])}
+				onTabContextMenu={(key, point) => setTabMenu({ key: key as ActivityTabKey, ...point })}
+				labels={labels}
+			/>
+			{tabMenu ? (
+				<ActivityTabContextMenu
+					items={view.tabs.map((tab) => ({ key: tab.key, removable: true }))}
+					labels={{
+						closeTab: t("tabPicker.closeTab"),
+						closeLeft: t("tabPicker.closeLeft"),
+						closeRight: t("tabPicker.closeRight"),
+						closeOthers: t("tabPicker.closeOthers"),
+						closeAll: t("tabPicker.closeAll"),
+					}}
+					x={tabMenu.x}
+					y={tabMenu.y}
+					tabKey={tabMenu.key}
+					onClose={() => setTabMenu(null)}
+					onCloseTabs={closeTabs}
+				/>
+			) : null}
+		</>
 	);
 }

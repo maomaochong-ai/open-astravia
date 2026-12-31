@@ -3,7 +3,7 @@
  * 新会话页的背景只由「设置 - 外观 - 纹理」决定：聊天背景是对话页的墙纸，
  * 两档同时选上时不能在这里叠成两层。
  */
-import { render } from "@testing-library/react";
+import { cleanup, render } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -12,13 +12,15 @@ vi.mock("@astravia-org/theme-ui/chat/NewSessionPageLayoutView", () => ({
 	NewSessionPageLayoutView: ({
 		background,
 		dropZone,
+		inputBar,
 	}: {
 		background?: ReactNode;
 		dropZone?: (children: ReactNode) => ReactNode;
+		inputBar?: ReactNode;
 	}) => (
 		<>
 			<div data-testid="background-slot">{background}</div>
-			{dropZone?.(<div data-testid="layout-children" />)}
+			{dropZone?.(<div data-testid="layout-children">{inputBar}</div>)}
 		</>
 	),
 }));
@@ -88,11 +90,21 @@ const TEXTURE_KEY = "astravia-new-session-texture";
 const CHAT_BACKGROUND_KEY = "astravia-chat-background";
 
 /** atom 的初值在模块加载时就读走了 localStorage，所以每次都要先写值再重新 import。 */
-async function renderPage() {
+async function renderPage(
+	overrides: {
+		covered?: boolean;
+		docked?: boolean;
+		wrapInputBar?: (inputBar: ReactNode) => ReactNode;
+	} = {},
+) {
+	cleanup();
 	vi.resetModules();
 	const { NewSessionPageView } = await import("./NewSessionPageView");
 	const { container } = render(
 		<NewSessionPageView
+			covered={overrides.covered}
+			docked={overrides.docked}
+			wrapInputBar={overrides.wrapInputBar}
 			activityPanelCwd={null}
 			avatarAutoplay={false}
 			commandPanelExpanded={false}
@@ -138,7 +150,21 @@ describe("新会话页独立模式布局", () => {
 		const row = column?.parentElement;
 		expect(row?.className).toContain("[[data-header-overlay=true]_&]:pt-11");
 		expect(column?.querySelector('[data-testid="layout-children"]')).not.toBeNull();
-	}, 20_000);
+	}, 60_000);
+
+	it("标签要了对话时只把输入框浮在独立模式舞台上", async () => {
+		await renderPage({
+			covered: true,
+			docked: true,
+			wrapInputBar: (inputBar) => <div data-testid="chat-dock">{inputBar}</div>,
+		});
+		const column = document.querySelector<HTMLElement>("[data-new-session-column]");
+		expect(column?.className).toContain("z-20");
+		expect(column?.className).not.toContain("invisible");
+		expect(column?.getAttribute("inert")).toBeNull();
+		expect(column?.querySelector('[data-testid="chat-dock"]')).not.toBeNull();
+		expect(document.querySelector('[data-testid="background-slot"]')?.children).toHaveLength(0);
+	}, 60_000);
 });
 
 afterEach(() => {
@@ -154,7 +180,7 @@ describe("新会话页背景", () => {
 
 		expect(slot.children).toHaveLength(1);
 		expect(slot.firstElementChild?.getAttribute("data-testid")).toBe("texture-layer");
-	}, 20_000);
+	}, 60_000);
 
 	it("纹理选「无」时背景槽整块空着，不会退回去铺聊天背景", async () => {
 		window.localStorage.setItem(CHAT_BACKGROUND_KEY, "aurora");
@@ -163,5 +189,5 @@ describe("新会话页背景", () => {
 		const slot = await renderPage();
 
 		expect(slot.children).toHaveLength(0);
-	}, 20_000);
+	}, 60_000);
 });

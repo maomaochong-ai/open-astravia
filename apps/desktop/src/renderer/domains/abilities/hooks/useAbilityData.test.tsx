@@ -43,7 +43,7 @@ function catalog(slug = "existing", failed = false, id = "official"): OpenMarket
 		syncedAt: "2026-08-30T00:00:00.000Z",
 		stale: failed,
 		...(failed ? { error: "sync-failed" as const } : {}),
-		abilities: [{
+		abilities: slug ? [{
 			slug,
 			type: "mcp",
 			name: slug,
@@ -64,7 +64,7 @@ function catalog(slug = "existing", failed = false, id = "official"): OpenMarket
 				marketplaceVersion: "v1",
 				repository,
 			},
-		}],
+		}] : [],
 	};
 	return { sources: [source], snapshots: [snapshot], abilities: snapshot.abilities, failedSourceIds: failed ? [source.id] : [] };
 }
@@ -129,8 +129,7 @@ describe("useAbilityData independent markets", () => {
 		const { result } = renderHook(() => useAbilityData());
 		await waitFor(() => expect(result.current.refreshing).toBe(false));
 		expect(mocks.fetchMarket).not.toHaveBeenCalled();
-		expect(result.current.error).toContain("abilities:error.loadFailed");
-		expect(result.current.error).toContain("Official");
+		expect(result.current.error).toBe("abilities:error.loadFailed");
 	});
 
 	it("does not request or report the cloud marketplace while signed out (open-source build)", async () => {
@@ -142,23 +141,25 @@ describe("useAbilityData independent markets", () => {
 		expect(result.current.error).toBeNull();
 	});
 
-	it("keeps GitHub usable when cloud fails and shows the separate failure", async () => {
+	it("keeps GitHub usable without a persistent top error when cloud fails", async () => {
 		mocks.fetchMarket.mockRejectedValue(new Error("offline"));
 		const { result } = renderHook(() => useAbilityData());
 		await waitFor(() => expect(result.current.refreshing).toBe(false));
 		expect(result.current.market).toHaveLength(1);
-		expect(result.current.error).toContain("abilities:error.serverFailed");
+		expect(result.current.error).toBeNull();
 	});
 
-	it("retains stale content and clears the warning after a successful single-source retry", async () => {
+	it("retains stale content and clears the failed source after a successful single-source retry", async () => {
 		api.listOpenMarketplaces.mockResolvedValue(catalog("cached", true));
 		const { result } = renderHook(() => useAbilityData());
 		await waitFor(() => expect(result.current.refreshing).toBe(false));
-		expect(result.current.error).toContain("Official");
+		expect(result.current.error).toBeNull();
+		expect(result.current.marketplaceCatalog.failedSourceIds).toEqual(["official"]);
 		api.listOpenMarketplaces.mockResolvedValue(catalog("fresh"));
 		await act(() => result.current.refreshMarketplaceSource("official"));
 		expect(api.refreshMarketplaceSource).toHaveBeenCalledWith("official");
 		expect(result.current.market[0]?.slug).toBe("fresh");
+		expect(result.current.marketplaceCatalog.failedSourceIds).toEqual([]);
 		expect(result.current.error).toBeNull();
 	});
 
@@ -185,9 +186,42 @@ describe("useAbilityData independent markets", () => {
 		const { result } = renderHook(() => useAbilityData());
 		await waitFor(() => expect(result.current.refreshing).toBe(false));
 		expect(result.current.market.map((ability) => ability.slug)).toEqual(["fresh", "cached"]);
-		expect(result.current.error).toContain("community");
-		expect(result.current.error).not.toContain("abilities:error.loadFailed");
+		expect(result.current.error).toBeNull();
+		expect(result.current.marketplaceCatalog.failedSourceIds).toEqual(["community"]);
 		expect(mocks.fetchMarket).not.toHaveBeenCalled();
+	});
+
+	it("does not show a persistent top error when the community source fails and the official source works", async () => {
+		mocks.cloud = false;
+		const healthy = catalog("fresh");
+		const broken = catalog("", true, "community");
+		api.listOpenMarketplaces.mockResolvedValue({
+			sources: [...healthy.sources, ...broken.sources],
+			snapshots: [...healthy.snapshots, ...broken.snapshots],
+			abilities: [...healthy.abilities],
+			failedSourceIds: broken.failedSourceIds,
+		});
+		const { result } = renderHook(() => useAbilityData());
+		await waitFor(() => expect(result.current.refreshing).toBe(false));
+		expect(result.current.market.map((ability) => ability.slug)).toEqual(["fresh"]);
+		expect(result.current.error).toBeNull();
+		expect(result.current.marketplaceCatalog.failedSourceIds).toEqual(["community"]);
+		expect(result.current.marketplaceSources.map((source) => source.id)).toEqual(["official", "community"]);
+	});
+
+	it("shows loadFailed when every attempted source fails without a usable cache", async () => {
+		mocks.cloud = false;
+		const official = catalog("", true, "official");
+		const community = catalog("", true, "community");
+		api.listOpenMarketplaces.mockResolvedValue({
+			sources: [...official.sources, ...community.sources],
+			snapshots: [...official.snapshots, ...community.snapshots],
+			abilities: [],
+			failedSourceIds: [...official.failedSourceIds, ...community.failedSourceIds],
+		});
+		const { result } = renderHook(() => useAbilityData());
+		await waitFor(() => expect(result.current.refreshing).toBe(false));
+		expect(result.current.error).toBe("abilities:error.loadFailed");
 	});
 
 	it("retains a newly added source after sync failure so it can be retried", async () => {
@@ -196,10 +230,18 @@ describe("useAbilityData independent markets", () => {
 		const failed = catalog("", true, "community");
 		api.addMarketplaceSource.mockResolvedValueOnce(failed.sources[0]);
 		api.refreshMarketplaceSource.mockResolvedValueOnce(failed.snapshots[0]);
-		api.listOpenMarketplaces.mockResolvedValue({ ...failed, snapshots: [], abilities: [] });
+		const official = catalog("official-fresh");
+		const broken = { ...failed, snapshots: [], abilities: [] };
+		api.listOpenMarketplaces.mockResolvedValue({
+			sources: [...official.sources, ...broken.sources],
+			snapshots: [...official.snapshots, ...broken.snapshots],
+			abilities: [...official.abilities],
+			failedSourceIds: broken.failedSourceIds,
+		});
 		await act(() => result.current.addMarketplaceSource({ repository: "example/community" }));
-		expect(result.current.marketplaceSources[0]?.id).toBe("community");
-		expect(result.current.error).toContain("community");
+		expect(result.current.marketplaceSources.map((source) => source.id)).toEqual(["official", "community"]);
+		expect(result.current.marketplaceCatalog.failedSourceIds).toEqual(["community"]);
+		expect(result.current.error).toBeNull();
 		expect(api.removeMarketplaceSource).not.toHaveBeenCalled();
 	});
 

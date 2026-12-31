@@ -10,6 +10,7 @@ vi.mock("../../../router", () => ({ router: { navigate: vi.fn() } }));
 const speechBridge = {
 	getStatus: vi.fn(async () => ({ supported: true, phase: "ready", modelId: "zipformer" })),
 	start: vi.fn(async () => ({ sessionId: "speech-1" })),
+	pushAudio: vi.fn(),
 	stop: vi.fn(async () => {}),
 	cancel: vi.fn(async () => {}),
 	onEvent: vi.fn(() => () => {}),
@@ -120,5 +121,23 @@ describe("PluginContext speech and downloads facades", () => {
 		const downloadSubscription = ctx.downloads.onEvent(() => undefined);
 		downloadSubscription.dispose();
 		expect(downloadsBridge.onEvent).toHaveBeenCalledTimes(1);
+	});
+
+	it("releases speech and download event subscriptions when the activation disposers run", () => {
+		const speechUnsubscribe = vi.fn();
+		const downloadsUnsubscribe = vi.fn();
+		speechBridge.onEvent.mockReturnValueOnce(speechUnsubscribe);
+		downloadsBridge.onEvent.mockReturnValueOnce(downloadsUnsubscribe);
+		const ctx = createContext(["speech.input", "downloads.manage"]);
+		const speechEvents: unknown[] = [];
+		ctx.speech.onEvent((event) => speechEvents.push(event));
+		ctx.downloads.onEvent(() => undefined);
+		expect(speechUnsubscribe).not.toHaveBeenCalled();
+		expect(downloadsUnsubscribe).not.toHaveBeenCalled();
+
+		for (const dispose of disposers.splice(0)) dispose();
+
+		expect(speechUnsubscribe).toHaveBeenCalledTimes(1);
+		expect(downloadsUnsubscribe).toHaveBeenCalledTimes(1);
 	});
 });

@@ -178,6 +178,8 @@
 	"skillImport": {
 		"emptyArchive": "The archive is empty or not a valid archive",
 		"unsupportedFormat": "Only .zip and .tar.gz / .tgz archives are supported",
+		"archiveTooLarge": "The archive exceeds the extraction size or entry limit",
+		"unsafeArchive": "The archive contains an unsafe path or link",
 		"skillMdNotFound": "SKILL.md was not found in the archive",
 		"missingName": "The SKILL.md frontmatter is missing the name field",
 		"missingDescription": "The SKILL.md frontmatter is missing the description field",

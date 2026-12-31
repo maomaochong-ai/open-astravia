@@ -120,14 +120,17 @@ export class SpeechInputService {
 			try {
 				const status = await this.modelManager.getStatus();
 				if (status.phase !== "ready") return;
-				this.publishTransient("loading");
+				// 后台预热不广播 loading：它只是提前加载模型，不应让每次重启都看起来卡在加载语音包。
+				// 加载失败也只记日志，等用户真的点击录音时再按 start() 的错误路径反馈。
 				await this.ensureInitialized();
 				if (!this.activeSessionId) {
 					this.publishTransient("ready");
 					this.scheduleIdleShutdown();
 				}
-			} catch {
-				this.publishTransient("error", "recognizer-start-failed");
+			} catch (error) {
+				log.warn("speech recognition preload failed", {
+					errorName: error instanceof Error ? error.name : "UnknownError",
+				});
 			}
 		})();
 
@@ -156,9 +159,20 @@ export class SpeechInputService {
 			await this.ensureInitialized();
 			const sessionId = randomUUID();
 			this.activeSessionId = sessionId;
-			this.sessionWaiter = createDeferred();
+			const waiter = createDeferred();
+			this.sessionWaiter = waiter;
+			const timer = setTimeout(() => {
+				if (this.sessionWaiter === waiter) {
+					waiter.reject(new Error("Speech recognition start timed out"));
+					this.sessionWaiter = null;
+				}
+			}, 15_000);
 			this.requireChild().postMessage({ type: "start", sessionId });
-			await this.sessionWaiter.promise;
+			try {
+				await waiter.promise;
+			} finally {
+				clearTimeout(timer);
+			}
 			this.publishTransient("listening");
 			return { sessionId };
 		} catch (error) {
@@ -174,19 +188,33 @@ export class SpeechInputService {
 		this.child?.postMessage({ type: "audio", sessionId, samples });
 	}
 
+	private async waitForSessionReply(timeoutMs: number): Promise<void> {
+		const waiter = createDeferred();
+		this.sessionWaiter = waiter;
+		const timer = setTimeout(() => {
+			if (this.sessionWaiter === waiter) {
+				waiter.reject(new Error("Speech recognition stop timed out"));
+				this.sessionWaiter = null;
+			}
+		}, timeoutMs);
+		try {
+			await waiter.promise;
+		} finally {
+			clearTimeout(timer);
+		}
+	}
+
 	async stop(sessionId: string): Promise<void> {
 		if (sessionId !== this.activeSessionId) return;
 		this.publishTransient("stopping");
-		this.sessionWaiter = createDeferred();
 		this.requireChild().postMessage({ type: "stop", sessionId });
-		await this.sessionWaiter.promise;
+		await this.waitForSessionReply(5_000);
 	}
 
 	async cancel(sessionId: string): Promise<void> {
 		if (sessionId !== this.activeSessionId) return;
-		this.sessionWaiter = createDeferred();
 		this.requireChild().postMessage({ type: "cancel", sessionId });
-		await this.sessionWaiter.promise;
+		await this.waitForSessionReply(5_000);
 	}
 
 	/** 无活动录音时立刻关闭识别宿主，供隐藏/挂起窗口时回收原生内存。 */

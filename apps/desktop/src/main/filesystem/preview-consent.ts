@@ -1,4 +1,4 @@
-import { stat } from "node:fs/promises";
+import { realpath, stat } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { isSshProjectUri } from "@astravia/ssh-transport";
 import { allowPreviewRoot, isLocalPathReadableForPreview } from "./filesystem-service.js";
@@ -28,7 +28,8 @@ export async function requestPreviewConsent(
 	confirm: (scope: PreviewConsentScope) => Promise<boolean>,
 ): Promise<boolean> {
 	if (!needsPreviewConsent(filePath)) return true;
-	const resolved = resolve(filePath);
+	// 同意的是实际会被读取的文件所在的文件夹：符号链接按其真实目标授权，避免链接指向目录之外。
+	const resolved = await realpath(resolve(filePath));
 	if (!(await stat(resolved)).isFile()) throw new Error("Path is not a file");
 	const scope = consentScopeFor(resolved);
 	if (!(await confirm(scope))) return false;

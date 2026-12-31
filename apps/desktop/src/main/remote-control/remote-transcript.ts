@@ -24,7 +24,7 @@ const MAX_PAGE_ENTRIES = 120;
  * one WebRTC data channel message may be: a longer one fails the whole P2P channel, so
  * the phone lost the link and showed the history as failed.
  */
-const PAGE_BUDGET_BYTES = 160 * 1024;
+export const PAGE_BUDGET_BYTES = 160 * 1024;
 /** What one entry's reply and thinking keep when that entry alone is past the budget. */
 const OVERSIZED_TEXT_CHARS = 40_000;
 const OVERSIZED_THINKING_CHARS = 10_000;

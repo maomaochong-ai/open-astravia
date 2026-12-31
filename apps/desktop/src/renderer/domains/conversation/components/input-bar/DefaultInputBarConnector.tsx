@@ -23,6 +23,7 @@ import {
 	useInputBarDraftSource,
 	useInputBarInteractionSource,
 	useInputBarQueueSource,
+	selectVisibleInputBarTodos,
 	useInputBarSessionSource,
 	useInputBarTodoSource,
 } from "./useInputBarSources";
@@ -59,6 +60,8 @@ export const DefaultInputBarConnector = memo(function DefaultInputBarConnector(p
 	const firstSuggestion = inlineSuggestion.visible ? inlineSuggestion.suggestion : undefined;
 	const queue = useInputBarQueueSource(runtimeId);
 	const todoItems = useInputBarTodoSource(runtimeId);
+	// 输入框下方的待办条只表达「这一轮正在进行的工作」：轮次结束后旧清单可能还要在
+	// 活动面板里回看，但不该继续挂在输入框下方看起来像仍在执行。
 	const currentScenario = useAtomValue(currentScenarioAtom);
 	const goalMode = useGoalModeModel(props.startNewSessionGoal);
 	const goalVisible =
@@ -151,7 +154,14 @@ export const DefaultInputBarConnector = memo(function DefaultInputBarConnector(p
 		return items;
 	}, [props.onSendQueued, session.activeSession, queue.items.length, queue.paused, interactions.sandboxPermission, t]);
 	const bottomPanelPills = useBottomPanelPills(props.workSurface ?? null);
-	const todo = useMemo<InputBarTodoModel | null>(() => todoItems.length > 0 ? { items: todoItems, onOpenPanel: trigger.openTodoPanel } : null, [todoItems, trigger.openTodoPanel]);
+	const visibleTodoItems = useMemo(
+		() => selectVisibleInputBarTodos(todoItems, session.isStreaming),
+		[session.isStreaming, todoItems],
+	);
+	const todo = useMemo<InputBarTodoModel | null>(
+		() => (visibleTodoItems.length > 0 ? { items: [...visibleTodoItems], onOpenPanel: trigger.openTodoPanel } : null),
+		[visibleTodoItems, trigger.openTodoPanel],
+	);
 	const goal = useMemo<InputBarGoalModel | null>(
 		() =>
 			goalVisible && goalMode.state

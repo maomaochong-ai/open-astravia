@@ -10,6 +10,7 @@ import {
 	KB_PROCESSING_CWD,
 	KB_PROCESSING_SESSION_DIR,
 } from "../config/desktop-config-store.js";
+import { projectCwdForWorktreeSession } from "../worktrees/worktree-state.js";
 
 const SESSION_HEADER_READ_BYTES = 64 * 1024;
 
@@ -48,6 +49,9 @@ export function isConversationCwd(cwd: string): boolean {
 
 export function resolveSessionListCwd(cwd: string): string {
 	if (isConversationCwd(cwd)) return DEFAULT_CONVERSATION_CWD;
+	// worktree 里运行的会话归它的项目。
+	const worktreeProject = projectCwdForWorktreeSession(cwd);
+	if (worktreeProject) return worktreeProject;
 	const absoluteCwd = resolve(cwd);
 	if (absoluteCwd === resolve(DEFAULT_IM_CONVERSATION_CWD)) return DEFAULT_IM_CONVERSATION_CWD;
 	if (absoluteCwd === resolve(KB_PROCESSING_CWD)) return KB_PROCESSING_CWD;

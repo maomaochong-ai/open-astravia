@@ -26,6 +26,7 @@ export function SettingRow({
 	children,
 	border = true,
 	icon,
+	titleBadge,
 }: {
 	title: string;
 	description?: string;
@@ -33,6 +34,8 @@ export function SettingRow({
 	border?: boolean;
 	/** 标题前的图标，如品牌标识。 */
 	icon?: ReactNode;
+	/** 标题右侧的小徽标（如已下载/运行中）。 */
+	titleBadge?: ReactNode;
 }): JSX.Element {
 	return (
 		<div
@@ -41,8 +44,11 @@ export function SettingRow({
 			<div className="flex min-w-0 flex-1 basis-0 items-center gap-1.5">
 				{icon ? <span className="mr-1 flex shrink-0 items-center text-foreground">{icon}</span> : null}
 				<div className="min-w-0 flex-1 basis-0">
-					<div className="truncate text-[13px] font-medium text-foreground" title={title}>
-						{title}
+					<div className="flex min-w-0 items-center gap-1.5">
+						<div className="truncate text-[13px] font-medium text-foreground" title={title}>
+							{title}
+						</div>
+						{titleBadge}
 					</div>
 					{description && (
 						<div className="mt-0.5 line-clamp-2 text-[12px] text-muted-foreground" title={description}>

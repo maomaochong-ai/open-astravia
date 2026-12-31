@@ -55,9 +55,10 @@ export function SwarmStages(): JSX.Element | null {
 			endRequested
 		: false;
 	useEffect(() => {
-		// 舞台消失（继续运行/已结束）后清除“暂时关闭”，下次再进入结束或重启阶段仍会弹出。
-		if (!stageActive) setDismissed(null);
-	}, [stageActive]);
+		// 只有会话确实离开舞台状态（继续运行/已结束）才清除「暂时关闭」；轮询时
+		// 会话短暂缺席（session 为 null）不能把同一阶段的关闭状态冲掉。
+		if (session && !stageActive) setDismissed(null);
+	}, [session, stageActive]);
 
 	if (!session || !view) return null;
 

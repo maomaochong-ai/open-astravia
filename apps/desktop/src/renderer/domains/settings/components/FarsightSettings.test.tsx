@@ -32,9 +32,11 @@ vi.mock("@astravia-org/theme-ui/settings", () => ({
 			{children}
 		</section>
 	),
-	SettingRow: ({ title, children }: { title?: string; children: React.ReactNode }) => (
+	SettingRow: ({ title, description, titleBadge, children }: { title?: string; description?: string; titleBadge?: React.ReactNode; children: React.ReactNode }) => (
 		<div>
 			<span>{title}</span>
+			{titleBadge}
+			{description ? <span>{description}</span> : null}
 			{children}
 		</div>
 	),
@@ -123,6 +125,8 @@ beforeEach(() => {
 	headerCalls.length = 0;
 	navigateCalls.length = 0;
 	window.localStorage.clear();
+	Object.defineProperty(navigator, "platform", { configurable: true, value: "MacIntel" });
+	Object.defineProperty(navigator, "userAgent", { configurable: true, value: "Mozilla/5.0 (Macintosh)" });
 	installAstraviaStub();
 	vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("offline")));
 });
@@ -148,9 +152,9 @@ describe("FarsightSettings", () => {
 		]) {
 			expect(screen.getByRole("heading", { level: 2, name: titleKey })).toBeTruthy();
 		}
-		// 系统权限区不再重复展示辅助功能/屏幕录制行，而是指向统一的权限管理页。
-		expect(screen.queryByText("farsight.permission.accessibility")).toBeNull();
-		expect(screen.queryByText("farsight.permission.screen")).toBeNull();
+		// 与参考实现一致：直接展示跨应用所需的两项权限状态，同时保留统一权限管理入口。
+		expect(screen.getByText("farsight.permission.accessibility")).toBeTruthy();
+		expect(screen.getByText("farsight.permission.screen")).toBeTruthy();
 		expect(screen.getByText("farsight.permission.crossApp")).toBeTruthy();
 		expect(screen.queryByText("farsight.permission.micManaged")).toBeNull();
 	});
@@ -169,6 +173,25 @@ describe("FarsightSettings", () => {
 		const authorize = await screen.findByRole("button", { name: "farsight.permission.openMicrophone" });
 		fireEvent.click(authorize);
 		expect(permissions.openPane).toHaveBeenCalledWith("microphone");
+	});
+
+	it("opens the specific system pane from the accessibility and screen rows", async () => {
+		const permissions = window.astravia.permissions as unknown as {
+			checkAll: ReturnType<typeof vi.fn>;
+			openPane: ReturnType<typeof vi.fn>;
+		};
+		permissions.checkAll.mockResolvedValue({
+			microphone: "granted",
+			accessibility: "denied",
+			screenRecording: "denied",
+		});
+		render(<FarsightSettings />);
+		const buttons = await screen.findAllByRole("button", { name: "farsight.permission.open" });
+		expect(buttons).toHaveLength(2);
+		fireEvent.click(buttons[0] as HTMLElement);
+		fireEvent.click(buttons[1] as HTMLElement);
+		expect(permissions.openPane).toHaveBeenNthCalledWith(1, "accessibility");
+		expect(permissions.openPane).toHaveBeenNthCalledWith(2, "screen-recording");
 	});
 
 	it("navigates to unified permission settings for cross-app permissions", async () => {
@@ -243,6 +266,13 @@ describe("FarsightSettings", () => {
 		}
 	});
 
+	it("defaults to following the host Agent model and lists local alternatives", () => {
+		render(<FarsightSettings />);
+		const select = screen.getByLabelText("farsight.brain.model") as HTMLSelectElement;
+		expect(select.value).toBe("host-agent");
+		expect(screen.getByRole("option", { name: "farsight.brain.host" })).toBeTruthy();
+	});
+
 	it("lists detected Ollama vision models in the vision model selector", async () => {
 		vi.stubGlobal(
 			"fetch",
@@ -264,6 +294,100 @@ describe("FarsightSettings", () => {
 		const select = screen.getByLabelText("farsight.brain.model") as HTMLSelectElement;
 		fireEvent.change(select, { target: { value: "local-ollama:qwen2.5vl:7b" } });
 		expect(window.localStorage.getItem("astravia.farsight.vision-model")).toBe("local-ollama:qwen2.5vl:7b");
+	});
+
+	it("shows a downloaded local vision model with its state and lets the user select it", async () => {
+		const downloads = window.astravia.downloads as unknown as { list: ReturnType<typeof vi.fn> };
+		downloads.list.mockResolvedValue([
+			{
+				id: "dl-vlm",
+				url: "https://hf-mirror.com/model.safetensors",
+				filename: "model.safetensors",
+				path: "C:/downloads/farsight/qwen2.5-vl-7b/model.safetensors",
+				totalBytes: 10,
+				receivedBytes: 10,
+				status: "completed",
+				createdAt: 1,
+			},
+		]);
+		render(<FarsightSettings />);
+		const option = await screen.findByRole("option", { name: /farsight\.brain\.builtin/ });
+		expect((option as HTMLOptionElement).value).toBe("builtin-local:qwen2.5-vl-7b");
+		fireEvent.change(screen.getByLabelText("farsight.brain.model"), {
+			target: { value: "builtin-local:qwen2.5-vl-7b" },
+		});
+		expect(window.localStorage.getItem("astravia.farsight.vision-model")).toBe("builtin-local:qwen2.5-vl-7b");
+	});
+
+	it("starts the managed EOU service from the settings model library", async () => {
+		const downloads = window.astravia.downloads as unknown as { list: ReturnType<typeof vi.fn> };
+		downloads.list.mockResolvedValue([
+			{
+				id: "dl-eou",
+				url: "https://hf-mirror.com/languages.json",
+				filename: "languages.json",
+				path: "C:/downloads/farsight/livekit-eou/languages.json",
+				totalBytes: 1,
+				receivedBytes: 1,
+				status: "completed",
+				createdAt: 1,
+			},
+		]);
+		const ensure = vi.fn(async () => undefined);
+		const stop = vi.fn(async () => undefined);
+		const holder = globalThis as unknown as Record<string, unknown>;
+		holder.__astraviaFarsightRuntime_v1 = { eouService: { ensure, stop } };
+		try {
+			render(<FarsightSettings />);
+			const start = await screen.findByRole("button", { name: "farsight.models.start" });
+			fireEvent.click(start);
+			await waitFor(() => expect(ensure).toHaveBeenCalledTimes(1));
+		} finally {
+			delete holder.__astraviaFarsightRuntime_v1;
+		}
+	});
+
+	it("hides manual permission rows on Windows and uses Ollama mode for local vision", async () => {
+		Object.defineProperty(navigator, "platform", { configurable: true, value: "Win32" });
+		Object.defineProperty(navigator, "userAgent", { configurable: true, value: "Mozilla/5.0 (Windows NT 10.0; Win64; x64)" });
+		render(<FarsightSettings />);
+		expect(screen.queryByText("farsight.permission.accessibility")).toBeNull();
+		expect(screen.queryByText("farsight.permission.screen")).toBeNull();
+		expect(screen.queryByText("farsight.permission.crossApp")).toBeNull();
+		expect(await screen.findByText("farsight.models.ollamaMode")).toBeTruthy();
+	});
+
+	it("does not overlap download reconcile polls while a host list call is still pending", async () => {
+		vi.useFakeTimers();
+		try {
+			const downloads = window.astravia.downloads as unknown as { list: ReturnType<typeof vi.fn> };
+			let resolveList: ((items: unknown[]) => void) | undefined;
+			downloads.list.mockReturnValueOnce(
+				new Promise<unknown[]>((resolve) => {
+					resolveList = resolve;
+				}),
+			);
+			render(<FarsightSettings />);
+			await act(async () => {
+				await vi.advanceTimersByTimeAsync(10);
+			});
+			expect(downloads.list).toHaveBeenCalledTimes(1);
+			await act(async () => {
+				await vi.advanceTimersByTimeAsync(1600);
+				await vi.advanceTimersByTimeAsync(1600);
+			});
+			expect(downloads.list).toHaveBeenCalledTimes(1);
+			await act(async () => {
+				resolveList?.([]);
+				await Promise.resolve();
+			});
+			await act(async () => {
+				await vi.advanceTimersByTimeAsync(1600);
+			});
+			expect(downloads.list).toHaveBeenCalledTimes(2);
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 
 	it("polls permissions while the page stays open", async () => {

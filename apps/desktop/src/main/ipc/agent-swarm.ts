@@ -1,5 +1,11 @@
 import { randomUUID } from "node:crypto";
-import type { SendSwarmMessageInput, SwarmEndChoice, SwarmSessionDocument } from "@astravia/agent-swarm";
+import type {
+	SendSwarmMessageInput,
+	SwarmEndChoice,
+	SwarmLandingRecord,
+	SwarmSessionDocument,
+	SwarmWorker,
+} from "@astravia/agent-swarm";
 import type { SessionExecutionMode } from "@astravia/runtime-core";
 import { ipcMain } from "electron";
 import { swarmSessionService } from "../agent-swarm/swarm-session-service-instance.js";
@@ -35,6 +41,51 @@ const CHANNELS = {
 } as const;
 
 const SESSION_UPDATED_EVENT = "astravia:agent-swarm:session-updated";
+
+function stripWorkerSnapshot(worker: SwarmWorker): SwarmWorker {
+	if (!worker.baseSnapshot) return worker;
+	const { baseSnapshot: _baseSnapshot, ...rest } = worker;
+	return rest;
+}
+
+function stripLandingSnapshots(landing: SwarmLandingRecord): SwarmLandingRecord {
+	let next = landing;
+	if (next.undoSnapshot) {
+		const { undoSnapshot: _undoSnapshot, ...rest } = next;
+		next = rest;
+	}
+	if (next.discardSnapshot) {
+		const { discardSnapshot: _discardSnapshot, ...rest } = next;
+		next = rest;
+	}
+	return next;
+}
+
+/**
+ * 会话文档里为了合并/撤销而保存的整棵工作树快照只属于主进程；送到渲染进程里
+ * 既用不到，又可能是一份数百 MB 的目录快照，会让渲染进程直接 OOM。IPC 出口统一剥掉快照内容，
+ * 只保留小体积引用（`baseSnapshotRef` / `undoSnapshotRef` / `discardSnapshotRef`）。
+ */
+function projectSessionResult(result: SwarmSessionDocument): SwarmSessionDocument;
+function projectSessionResult(result: Promise<SwarmSessionDocument>): Promise<SwarmSessionDocument>;
+function projectSessionResult(
+	result: SwarmSessionDocument | Promise<SwarmSessionDocument> | undefined,
+): SwarmSessionDocument | Promise<SwarmSessionDocument> | undefined {
+	if (result === undefined) return undefined;
+	if (typeof (result as PromiseLike<SwarmSessionDocument>).then === "function") {
+		return Promise.resolve(result as Promise<SwarmSessionDocument>).then(forRenderer);
+	}
+	return forRenderer(result as SwarmSessionDocument);
+}
+
+function forRenderer(session: SwarmSessionDocument): SwarmSessionDocument {
+	const workers = session.workers.map(stripWorkerSnapshot);
+	const landings = session.landings?.map(stripLandingSnapshots);
+	const workersChanged = workers.some((worker, index) => worker !== session.workers[index]);
+	const landingsChanged = landings?.some((landing, index) => landing !== session.landings?.[index]) ?? false;
+	if (!workersChanged && !landingsChanged) return session;
+	return { ...session, workers, ...(landings === undefined ? {} : { landings }) };
+}
 
 function requiredString(value: unknown, field: string): string {
 	if (typeof value !== "string" || value.trim().length === 0) throw new Error(`${field} must be a non-empty string`);
@@ -125,24 +176,23 @@ export function registerAgentSwarmIpc(): () => void {
 		try {
 			const session = await swarmSessionService.create(parseCreateInput(input));
 			log.info("swarm create completed", { swarmSessionId: session.id, elapsedMs: Date.now() - startedAt });
-			return session;
+			return forRenderer(session);
 		} catch (error) {
 			log.error("swarm create failed", { elapsedMs: Date.now() - startedAt, error: errorMessage(error) });
 			throw error;
 		}
 	});
-	ipcMain.handle(CHANNELS.LIST, () => swarmSessionService.listSessions());
-	ipcMain.handle(
-		CHANNELS.FIND_BY_COORDINATOR,
-		(_event, sessionId: unknown) =>
-			swarmSessionService.findByCoordinator(requiredString(sessionId, "sessionId")) ?? null,
-	);
+	ipcMain.handle(CHANNELS.LIST, () => swarmSessionService.listSessions().map(forRenderer));
+	ipcMain.handle(CHANNELS.FIND_BY_COORDINATOR, (_event, sessionId: unknown) => {
+		const session = swarmSessionService.findByCoordinator(requiredString(sessionId, "sessionId"));
+		return session ? forRenderer(session) : null;
+	});
 	ipcMain.handle(CHANNELS.LIST_SIDEBAR, () => listSwarmSidebarConversations());
 	ipcMain.handle(CHANNELS.AVAILABLE, (_event, sessionId: unknown) =>
 		swarmSessionService.isSwarmAvailable(requiredString(sessionId, "sessionId")),
 	);
 	ipcMain.handle(CHANNELS.GET, (_event, id: unknown) =>
-		swarmSessionService.readSession(requiredString(id, "sessionId")),
+		projectSessionResult(swarmSessionService.readSession(requiredString(id, "sessionId"))),
 	);
 	ipcMain.handle(CHANNELS.SEND, async (_event, id: unknown, input: unknown) => {
 		const sessionId = requiredString(id, "sessionId");
@@ -151,7 +201,7 @@ export function registerAgentSwarmIpc(): () => void {
 		try {
 			const next: SwarmSessionDocument = await swarmSessionService.send(sessionId, parsed);
 			log.info("swarm send completed", { swarmSessionId: sessionId, elapsedMs: Date.now() - startedAt });
-			return next;
+			return forRenderer(next);
 		} catch (error) {
 			log.error("swarm send failed", {
 				swarmSessionId: sessionId,
@@ -165,40 +215,48 @@ export function registerAgentSwarmIpc(): () => void {
 		swarmSessionService.deleteSession(requiredString(id, "sessionId")),
 	);
 	ipcMain.handle(CHANNELS.ABORT, (_event, id: unknown) => swarmSessionService.abort(requiredString(id, "sessionId")));
-	ipcMain.handle(CHANNELS.PAUSE, (_event, id: unknown) => swarmSessionService.pause(requiredString(id, "sessionId")));
+	ipcMain.handle(CHANNELS.PAUSE, (_event, id: unknown) =>
+		projectSessionResult(swarmSessionService.pause(requiredString(id, "sessionId"))),
+	);
 	ipcMain.handle(CHANNELS.RESUME, (_event, id: unknown) =>
-		swarmSessionService.resume(requiredString(id, "sessionId")),
+		projectSessionResult(swarmSessionService.resume(requiredString(id, "sessionId"))),
 	);
 	ipcMain.handle(CHANNELS.LAND, (_event, id: unknown, worker: unknown) => {
 		if (worker !== undefined && (typeof worker !== "string" || worker.trim().length === 0)) {
 			throw new Error("worker must be a non-empty string when provided");
 		}
-		return swarmSessionService.land(
-			requiredString(id, "sessionId"),
-			typeof worker === "string" ? worker.trim() : undefined,
+		return projectSessionResult(
+			swarmSessionService.land(
+				requiredString(id, "sessionId"),
+				typeof worker === "string" ? worker.trim() : undefined,
+			),
 		);
 	});
 	ipcMain.handle(CHANNELS.UNDO_LAND, (_event, id: unknown, landingId: unknown) =>
-		swarmSessionService.undoLand(requiredString(id, "sessionId"), requiredString(landingId, "landingId")),
+		projectSessionResult(
+			swarmSessionService.undoLand(requiredString(id, "sessionId"), requiredString(landingId, "landingId")),
+		),
 	);
 	ipcMain.handle(CHANNELS.RESTORE_DISCARD, (_event, id: unknown, landingId: unknown) =>
-		swarmSessionService.restoreDiscard(requiredString(id, "sessionId"), requiredString(landingId, "landingId")),
+		projectSessionResult(
+			swarmSessionService.restoreDiscard(requiredString(id, "sessionId"), requiredString(landingId, "landingId")),
+		),
 	);
 	ipcMain.handle(CHANNELS.REMOVE_WORKER, (_event, id: unknown, worker: unknown, changes: unknown) => {
 		if (changes !== undefined && changes !== "land" && changes !== "discard") {
 			throw new Error("changes must be land or discard");
 		}
-		return swarmSessionService.removeWorker(
-			requiredString(id, "sessionId"),
-			requiredString(worker, "worker"),
-			changes,
+		return projectSessionResult(
+			swarmSessionService.removeWorker(requiredString(id, "sessionId"), requiredString(worker, "worker"), changes),
 		);
 	});
 	ipcMain.handle(CHANNELS.MESSAGE_WORKER, (_event, id: unknown, worker: unknown, text: unknown) =>
-		swarmSessionService.messageWorker(
-			requiredString(id, "sessionId"),
-			requiredString(worker, "worker"),
-			requiredString(text, "text"),
+		projectSessionResult(
+			swarmSessionService.messageWorker(
+				requiredString(id, "sessionId"),
+				requiredString(worker, "worker"),
+				requiredString(text, "text"),
+			),
 		),
 	);
 	ipcMain.handle(CHANNELS.POST_BOARD, (_event, id: unknown, input: unknown) => {
@@ -218,34 +276,38 @@ export function registerAgentSwarmIpc(): () => void {
 			}
 			to = record.to.map((item) => item.trim());
 		}
-		return swarmSessionService.postBoard(requiredString(id, "sessionId"), {
-			intent: record.intent,
-			text,
-			...(to?.length ? { to } : {}),
-		});
+		return projectSessionResult(
+			swarmSessionService.postBoard(requiredString(id, "sessionId"), {
+				intent: record.intent,
+				text,
+				...(to?.length ? { to } : {}),
+			}),
+		);
 	});
 	ipcMain.handle(CHANNELS.RESOLVE_WORKER_RECORD, (_event, id: unknown, worker: unknown) =>
 		swarmSessionService.resolveWorkerRecordPath(requiredString(id, "sessionId"), requiredString(worker, "worker")),
 	);
-	ipcMain.handle(CHANNELS.END, (_event, id: unknown, summary: unknown, choice: unknown) =>
-		swarmSessionService.endSwarm(
-			requiredString(id, "sessionId"),
-			typeof summary === "string" && summary.trim() ? summary.trim() : undefined,
-			parseEndChoice(choice),
-		),
-	);
+	ipcMain.handle(CHANNELS.END, (_event, id: unknown, summary: unknown, choice: unknown) => {
+		// 参数解析保持同步抛错：契约测试与调用方都依赖非法 choice 立刻失败。
+		const sessionId = requiredString(id, "sessionId");
+		const trimmedSummary = typeof summary === "string" && summary.trim() ? summary.trim() : undefined;
+		const parsedChoice = parseEndChoice(choice);
+		return projectSessionResult(swarmSessionService.endSwarm(sessionId, trimmedSummary, parsedChoice));
+	});
 	ipcMain.handle(CHANNELS.RESUME_AFTER_RESTART, (_event, id: unknown, decision: unknown) => {
 		if (decision !== "continue" && decision !== "end") throw new Error("decision must be continue or end");
-		return swarmSessionService.resumeAfterRestart(requiredString(id, "sessionId"), decision);
+		return projectSessionResult(swarmSessionService.resumeAfterRestart(requiredString(id, "sessionId"), decision));
 	});
 	ipcMain.handle(CHANNELS.LIST_EARLIER, (_event, coordinatorSessionId: unknown, excludeSwarmId: unknown) => {
 		if (excludeSwarmId !== undefined && (typeof excludeSwarmId !== "string" || !excludeSwarmId.trim())) {
 			throw new Error("excludeSwarmId must be a non-empty string when provided");
 		}
-		return swarmSessionService.listEarlierSwarms(
-			requiredString(coordinatorSessionId, "coordinatorSessionId"),
-			typeof excludeSwarmId === "string" ? excludeSwarmId.trim() : undefined,
-		);
+		return swarmSessionService
+			.listEarlierSwarms(
+				requiredString(coordinatorSessionId, "coordinatorSessionId"),
+				typeof excludeSwarmId === "string" ? excludeSwarmId.trim() : undefined,
+			)
+			.map(forRenderer);
 	});
 	const subscriptions = new Map<string, () => void>();
 	ipcMain.handle(CHANNELS.SUBSCRIBE, (event, id: unknown) => {
@@ -253,7 +315,7 @@ export function registerAgentSwarmIpc(): () => void {
 		const subscriptionId = `${sessionId}:${randomUUID()}`;
 		const unsubscribe = swarmSessionService.subscribe(sessionId, (session) => {
 			if (event.sender.isDestroyed()) return;
-			event.sender.send(SESSION_UPDATED_EVENT, subscriptionId, session);
+			event.sender.send(SESSION_UPDATED_EVENT, subscriptionId, forRenderer(session));
 		});
 		const cleanup = () => {
 			event.sender.removeListener("destroyed", cleanup);

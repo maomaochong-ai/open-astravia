@@ -1,6 +1,7 @@
 import type { HistoryEntry } from "@astravia/runtime-core";
 import { describe, expect, it } from "vitest";
 import type { HistoryDelta } from "@/shared/history-delta";
+import { historyEntriesOfChatItems } from "./chat-service";
 import { applyViewerHistoryDelta } from "./viewer-history-delta";
 
 function userEntry(entryId: string, text: string): HistoryEntry {
@@ -43,6 +44,29 @@ describe("applyViewerHistoryDelta", () => {
 
 		expect(next.map((item) => item.kind)).toEqual(["user", "user", "user"]);
 		expect(next.map((item) => item.id)).toEqual(["a", "b", "c"]);
+	});
+
+	it("keeps a second identical entry while dropping only the overlapping copy", () => {
+		const duplicate = {
+			type: "error",
+			message: "boom",
+			timestamp: "2026-01-01T00:00:00.000Z",
+		} satisfies HistoryEntry;
+		const previous = applyViewerHistoryDelta([], {
+			mode: "full",
+			items: [duplicate],
+			length: 1,
+			anchorEntryId: "error:2026-01-01T00:00:00.000Z:boom",
+		});
+
+		const next = applyViewerHistoryDelta(previous, {
+			mode: "delta",
+			items: [duplicate, duplicate],
+			length: 2,
+			anchorEntryId: "error:2026-01-01T00:00:00.000Z:boom",
+		});
+
+		expect(historyEntriesOfChatItems(next)).toHaveLength(2);
 	});
 
 	it("keeps the previous reference when a delta only repeats entries", () => {

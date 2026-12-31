@@ -64,6 +64,18 @@ describe("StandaloneTabsView", () => {
 		expect(handlers.onSelect).toHaveBeenCalledWith("browser");
 	});
 
+	it("draws the active tab with the GlassButton surface contract", () => {
+		const handlers = props({ active: "file" });
+		const host = render(createElement(StandaloneTabsView, handlers));
+		const activeCell = host.querySelector<HTMLElement>('[data-tabkey="file"]');
+		expect(activeCell?.dataset.active).toBe("true");
+		expect(activeCell?.dataset.slot).toBe("glass-button");
+		expect(activeCell?.dataset.variant).toBe("glass");
+		const idleCell = host.querySelector<HTMLElement>('[data-tabkey="browser"]');
+		expect(idleCell?.hasAttribute("data-slot")).toBe(false);
+		expect(idleCell?.hasAttribute("data-active")).toBe(false);
+	});
+
 	it("closes a panel tab from its close button and shows addable tabs", () => {
 		const handlers = props({
 			addable: [{ key: "git", label: "Git", subtitle: "Plugin" }],

@@ -97,6 +97,22 @@ function sameList(left: readonly SwarmSessionDocument[], right: readonly SwarmSe
 	return left.length === right.length && left.every((session, index) => session === right[index]);
 }
 
+function isTerminal(status: SwarmSessionDocument["status"]): boolean {
+	return status === "completed" || status === "failed" || status === "cancelled";
+}
+
+/**
+ * 同一毫秒内时间戳可能相同：结束/进行中的蜂巢不能被晚到的重启暂停快照拉回，
+ * 已结束的蜂巢也不能被任何未结束快照复活。
+ */
+function isStaleSnapshot(previous: SwarmSessionDocument, next: SwarmSessionDocument): boolean {
+	if (next.updatedAt < previous.updatedAt) return true;
+	if (next.updatedAt > previous.updatedAt) return false;
+	if (isTerminal(previous.status) && !isTerminal(next.status)) return true;
+	if (next.status === "paused" && next.pauseReason === "app-restart" && previous.status !== "paused") return true;
+	return false;
+}
+
 function mergeSelected(
 	current: readonly SwarmSessionDocument[],
 	selected: readonly SwarmSessionDocument[],
@@ -106,7 +122,8 @@ function mergeSelected(
 		.map((session) => {
 			const known = currentById.get(session.id);
 			if (!known) return session;
-			return known.updatedAt > session.updatedAt ? known : shareDocument(known, session);
+			// 主进程的异步旧快照（例如重启暂停的落盘晚于结束）不能把本地状态拉回更早的阶段。
+			return isStaleSnapshot(known, session) ? known : shareDocument(known, session);
 		})
 		.sort((left, right) => right.updatedAt - left.updatedAt);
 	return sameList(current, merged) ? current : merged;
@@ -118,7 +135,7 @@ function updateSession(
 	return (current) => {
 		const previous = current.find((session) => session.id === next.id);
 		// 主进程的异步旧快照（例如重启暂停的落盘晚于结束）不能把本地状态拉回更早的阶段。
-		if (previous && next.updatedAt < previous.updatedAt) return current;
+		if (previous && isStaleSnapshot(previous, next)) return current;
 		const merged = previous ? shareDocument(previous, next) : next;
 		const rest = current.filter((session) => session.id !== next.id);
 		const sorted = [merged, ...rest].sort((left, right) => right.updatedAt - left.updatedAt);

@@ -271,6 +271,36 @@ describe("swarmViewModelFromDocument", () => {
 		expect(withoutSession.workers[0]?.hasSession).toBe(false);
 	});
 
+	it("draws a callout for an inform message until the target posts back", () => {
+		const directive: SwarmSessionDocument["board"][number] = {
+			id: "post-1",
+			seq: 1,
+			authorWorkerId: "coordinator:swarm-1",
+			text: "Research the API",
+			intent: "inform",
+			to: ["researcher"],
+			deliveries: [{ recipientId: "worker-1", recipient: "researcher", intent: "inform", status: "pending" }],
+			source: "model",
+			timestamp: 1,
+		};
+		const replied: SwarmSessionDocument["board"][number] = {
+			id: "post-2",
+			seq: 2,
+			authorWorkerId: "worker-1",
+			text: "On it",
+			intent: "inform",
+			to: ["coordinator"],
+			source: "model",
+			timestamp: 2,
+		};
+		expect(swarmViewModelFromDocument(document({ board: [directive] })).callouts).toEqual([
+			{ from: "coordinator", to: "worker-1", intent: "inform" },
+		]);
+		expect(swarmViewModelFromDocument(document({ board: [directive, replied] })).callouts).toEqual([
+			{ from: "worker-1", to: "coordinator", intent: "inform" },
+		]);
+	});
+
 	it("stops the queen, call-outs and busy count once the swarm is no longer running", () => {
 		const board: SwarmSessionDocument["board"] = [
 			{

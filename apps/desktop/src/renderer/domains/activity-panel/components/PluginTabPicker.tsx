@@ -47,7 +47,7 @@ export function PluginTabPicker({
 				menu: t("tabPicker.menu"),
 				moreTabs: t("tabPicker.moreTabs"),
 				hiddenPanels: t("tabPicker.hiddenPanels"),
-				availablePanels: t("tabPicker.availablePanels"),
+				availablePlugins: t("tabPicker.availablePlugins"),
 			}}
 		/>
 	);

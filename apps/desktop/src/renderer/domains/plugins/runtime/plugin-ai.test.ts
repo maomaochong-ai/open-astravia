@@ -178,6 +178,14 @@ describe("createPluginAiApi default model", () => {
 		expect(requested).toEqual(["acme/first", "acme/session"]);
 	});
 
+	it("uses the model picked in the composer on a new session over the global default", async () => {
+		config = { defaultModel: "acme/fixed", providers };
+		store.set(selectedModelAtom, "acme/session");
+		await api().complete({ prompt: "q" });
+
+		expect(requested).toEqual(["acme/session"]);
+	});
+
 	it("prefers the configured default and falls back to the session once it is gone", async () => {
 		openSession("acme/session");
 		config = { defaultModel: "acme/fixed", providers };

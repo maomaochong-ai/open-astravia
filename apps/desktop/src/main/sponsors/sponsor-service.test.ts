@@ -1,8 +1,41 @@
 import { describe, expect, it } from "vitest";
 import { parseSponsorFeed, toSponsorInfo } from "./sponsor-feed.js";
-import { SponsorService, type SponsorServiceOptions } from "./sponsor-service.js";
+import { SPONSOR_FEED_URLS, SponsorService, type SponsorServiceOptions } from "./sponsor-service.js";
 
 const IMAGE = "data:image/svg+xml;base64,PHN2Zy8+";
+/** 与线上 feed 同结构的 ModelGo 赞助配置（图标换成小 data URL，避免测试依赖网络与大载荷）。 */
+const MODELGO_FEED = {
+	schemaVersion: 1,
+	sponsors: [
+		{
+			id: "modelgo",
+			name: "ModelGo",
+			startsAt: "2026-12-30T00:00:00+08:00",
+			endsAt: "2027-01-31T00:00:00+08:00",
+			tagline: { zh: "一个 API Key 调用全球主流大模型", en: "One API key for the world's leading models" },
+			icon: IMAGE,
+			placements: {
+				"provider-card": {
+					url: "https://modelgo.ai/?utm_source=openvetta&utm_medium=sponsorship&utm_campaign=app&utm_adgroup=provider-card",
+					text: {
+						zh: "ModelGo 是面向开发者、团队和企业的 AI 模型聚合平台。",
+						en: "ModelGo is an AI model platform for developers, teams and businesses.",
+					},
+				},
+				welcome: {
+					url: "https://modelgo.ai/?utm_source=openvetta&utm_medium=sponsorship&utm_campaign=app&utm_adgroup=welcome",
+				},
+			},
+			provider: {
+				id: "modelgo",
+				name: "ModelGo",
+				api: "openai-completions",
+				baseUrl: "https://api.modelgo.ai/v1",
+				url: "https://modelgo.ai/?utm_source=openvetta&utm_medium=sponsorship&utm_campaign=app&utm_adgroup=provider",
+			},
+		},
+	],
+};
 const PROVIDER = {
 	id: "acme",
 	name: "Acme",
@@ -86,7 +119,44 @@ describe("toSponsorInfo", () => {
 		["只配置了别家", { openai: { baseUrl: "https://api.openai.com/v1" } }, false],
 	])("%s", (_name, providers, configured) => {
 		if (!sponsor) throw new Error("fixture");
-		expect(toSponsorInfo(sponsor, providers).configured).toBe(configured);
+		const info = toSponsorInfo(sponsor, providers);
+		expect(info.providerId).toBe("acme");
+		expect(info.configured).toBe(configured);
+	});
+
+	it("解析线上 ModelGo 配置时保留服务商、展示位与介绍", () => {
+		const [modelgo] = parseSponsorFeed(MODELGO_FEED) ?? [];
+		if (!modelgo) throw new Error("fixture");
+		expect(modelgo.provider).toMatchObject({
+			id: "modelgo",
+			name: "ModelGo",
+			baseUrl: "https://api.modelgo.ai/v1",
+			icon: IMAGE,
+		});
+		expect(modelgo.placements["provider-card"]?.text?.zh).toContain("ModelGo");
+		const info = toSponsorInfo(modelgo, {});
+		expect(info).toMatchObject({
+			id: "modelgo",
+			providerId: "modelgo",
+			configured: false,
+			tagline: MODELGO_FEED.sponsors[0]?.tagline,
+		});
+	});
+});
+
+describe("SPONSOR_FEED_URLS", () => {
+	it("保留 Astravia 官方市场覆盖地址，并以可用的上游社区赞助索引兜底", () => {
+		expect(SPONSOR_FEED_URLS[0]).toBe(
+			"https://raw.githubusercontent.com/maomaochong-ai/astravia-official-marketplace/gh-pages/sponsors/index.json",
+		);
+		expect(SPONSOR_FEED_URLS).toContain(
+			"https://raw.githubusercontent.com/openvetta/vetta-community/sponsors-index/index.json",
+		);
+		expect(SPONSOR_FEED_URLS).toContain(
+			"https://cdn.jsdelivr.net/gh/openvetta/vetta-community@sponsors-index/index.json",
+		);
+		expect(new Set(SPONSOR_FEED_URLS).size).toBe(SPONSOR_FEED_URLS.length);
+		expect(SPONSOR_FEED_URLS.every((url) => url.startsWith("https://"))).toBe(true);
 	});
 });
 
@@ -154,5 +224,52 @@ describe("SponsorService", () => {
 		await expect(service.refresh()).resolves.toBeUndefined();
 		expect(await service.active()).toEqual([]);
 		expect(changes).toEqual([]);
+	});
+
+	it("主地址返回 404 时不阻断，按顺序回退到能返回 ModelGo 配置的地址", async () => {
+		const requested: string[] = [];
+		const saved: { url: string }[] = [];
+		const { service, changes } = createService({
+			urls: SPONSOR_FEED_URLS,
+			fetch: async (url) => {
+				requested.push(url);
+				if (url === "https://raw.githubusercontent.com/openvetta/vetta-community/sponsors-index/index.json") {
+					return json(MODELGO_FEED, { etag: '"modelgo-v1"' });
+				}
+				return new Response("not found", { status: 404 });
+			},
+			writeCache: async (value) => void saved.push(value as { url: string }),
+		});
+
+		await service.refresh();
+
+		expect(requested.slice(0, 3)).toEqual([SPONSOR_FEED_URLS[0], SPONSOR_FEED_URLS[1], SPONSOR_FEED_URLS[2]]);
+		expect(await service.active()).toMatchObject([{ id: "modelgo", provider: { id: "modelgo" } }]);
+		expect(saved.map((entry) => entry.url)).toEqual([SPONSOR_FEED_URLS[2]]);
+		expect(changes).toHaveLength(1);
+	});
+
+	it("回退到备用地址后，ETag 只带在曾返回它的地址上", async () => {
+		const requests: { url: string; etag: string | null }[] = [];
+		const { service } = createService({
+			urls: ["https://primary.test", "https://fallback.test"],
+			fetch: async (url, init) => {
+				requests.push({ url, etag: new Headers(init.headers).get("if-none-match") });
+				if (url === "https://primary.test") return new Response("not found", { status: 404 });
+				return new Headers(init.headers).get("if-none-match") === '"v1"'
+					? new Response(null, { status: 304 })
+					: json(feed(SPONSOR), { etag: '"v1"' });
+			},
+		});
+
+		await service.refresh();
+		await service.refresh();
+
+		expect(requests).toEqual([
+			{ url: "https://primary.test", etag: null },
+			{ url: "https://fallback.test", etag: null },
+			{ url: "https://primary.test", etag: null },
+			{ url: "https://fallback.test", etag: '"v1"' },
+		]);
 	});
 });

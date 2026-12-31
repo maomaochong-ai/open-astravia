@@ -4,7 +4,7 @@ import type { FloatingActivityTabPlacement } from "@shared/store/atoms";
 import { FloatingActivityTabView } from "@astravia-org/theme-ui/activity/FloatingActivityTabView";
 import { type ComponentType, type JSX, memo, Suspense, useCallback, useEffect, useLayoutEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { ActivityTabActivationContextProvider } from "../../registry/activation-context";
+import { ActivityTabActivationContextProvider, ActivityTabLayoutContextProvider } from "../../registry/activation-context";
 import type { ResolvedActivityTab } from "../../registry/types";
 import type { ActivityPanelFrameProps } from "./ActivityPanelFrame";
 import type { ActivityPanelActions } from "./types";
@@ -59,11 +59,13 @@ export const ActivityTabSurface = memo(function ActivityTabSurface({
 	const Content = tab.definition.component;
 	const active = floating !== null || (standalone ? standalone.isActive : isActiveDocked);
 	const contentPortal = createPortal(
-		<ActivityTabActivationContextProvider value={active}>
-			<Suspense fallback={null}>
-				<Content />
-			</Suspense>
-		</ActivityTabActivationContextProvider>,
+		<ActivityTabLayoutContextProvider value={floating ? "floating" : standalone ? "standalone" : "docked"}>
+			<ActivityTabActivationContextProvider value={active}>
+				<Suspense fallback={null}>
+					<Content />
+				</Suspense>
+			</ActivityTabActivationContextProvider>
+		</ActivityTabLayoutContextProvider>,
 		contentHost,
 		`activity-tab-content:${tab.id}`,
 	);

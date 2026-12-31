@@ -23,15 +23,6 @@
 	}
 }
 
-@keyframes context-ring-spin {
-	from {
-		transform: rotate(0deg);
-	}
-	to {
-		transform: rotate(360deg);
-	}
-}
-
 @keyframes session-title-marquee {
 	0%,
 	15% {
@@ -56,7 +47,7 @@
 
 /* ─── 「进行中」指示器 ───
    .processing-shimmer / .astravia-live-dot / .tool-call-shimmer-text / .send-button-ripple-* /
-   .todo-label-sheen / .todo-marker-spin / .activity-dot-* 这些类在 CSS 里只写静止态，
+   .todo-label-sheen / .todo-marker-spin / .activity-dot-* / .astravia-live-spin / .astravia-live-orbit 这些类在 CSS 里只写静止态，
    不写 infinite 关键帧：macOS 主窗口带毛玻璃，页面每出一帧系统都要整窗重合成，各自 60fps 的
    呼吸/波纹叠在一起足以把 GPU 顶到几成。呼吸由宿主（apps/desktop shared/lib/live-animations.ts）
    用 Web Animations API 挂上 steps(16) 的合成器动画，并把所有指示器的 startTime 锁到同一相位，
@@ -64,6 +55,13 @@
    没有宿主动画时它们就是静止的正常外观。 */
 .processing-shimmer {
 	color: var(--foreground);
+}
+
+/* 八辐转圈：最亮的一辐在前，后面依次变淡，宿主每 100ms 转一格（45°）。颜色取文字色，尺寸由使用处给。 */
+.astravia-live-spin {
+	display: inline-block;
+	background-color: currentColor;
+	mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round'%3E%3Cpath opacity='1.0' d='M12.0 6.6L12.0 2.4'/%3E%3Cpath opacity='0.89' d='M8.2 8.2L5.2 5.2'/%3E%3Cpath opacity='0.77' d='M6.6 12.0L2.4 12.0'/%3E%3Cpath opacity='0.66' d='M8.2 15.8L5.2 18.8'/%3E%3Cpath opacity='0.54' d='M12.0 17.4L12.0 21.6'/%3E%3Cpath opacity='0.42' d='M15.8 15.8L18.8 18.8'/%3E%3Cpath opacity='0.31' d='M17.4 12.0L21.6 12.0'/%3E%3Cpath opacity='0.19' d='M15.8 8.2L18.8 5.2'/%3E%3C/svg%3E") center / 100% 100% no-repeat;
 }
 
 textarea::placeholder {

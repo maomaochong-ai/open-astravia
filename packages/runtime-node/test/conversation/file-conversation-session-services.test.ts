@@ -360,6 +360,26 @@ function completed(sessionId: string, timestamp = 4): TurnCompletedEvent {
 	};
 }
 
+describe("单会话摘要", () => {
+	it("describes one session exactly as the listing does, and nothing for other files", async () => {
+		const rootDir = await createTemporaryRoot();
+		const cwd = join(rootDir, "workspace");
+		const repository = new FileConversationRepository({ rootDir });
+		await repository.create({ sessionId: "one", createdAt: 10 });
+		await repository.append("one", 0, [started("one", 100), userMessage("one", "only question", 110)]);
+		const sessionPath = repository.resolveConversationPath("one");
+		await repository.close();
+
+		const catalog = new FileConversationRuntimeSessionCatalog();
+		const [listed] = await catalog.listSessions(cwd, rootDir);
+		expect(listed).toMatchObject({ firstMessage: "only question", cwd });
+		expect(await catalog.describeSession(sessionPath, cwd)).toEqual(listed);
+		expect(await catalog.describeSession(join(rootDir, "missing.conversation.jsonl"), cwd)).toBeUndefined();
+		await writeFile(join(rootDir, "notes.txt"), "not a session");
+		expect(await catalog.describeSession(join(rootDir, "notes.txt"), cwd)).toBeUndefined();
+	});
+});
+
 describe("会话历史投影缓存", () => {
 	it("同一版本重复读取不再重新解析，但文件追加后立刻看到新消息", async () => {
 		const rootDir = await createTemporaryRoot();

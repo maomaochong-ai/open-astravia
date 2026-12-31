@@ -7,11 +7,13 @@ import {
 	readFileInfo,
 	readMessageEvent,
 	readModelOptions,
+	readProjectSummaries,
 	readQuestionRequest,
 	readScreenCursor,
 	readScreenStatus,
 	readSessionState,
 	readSessionSummaries,
+	readSpaces,
 	readToolEvent,
 	readTranscriptEntries,
 } from "../src/index.js";
@@ -40,6 +42,43 @@ describe("remote api payload readers", () => {
 			},
 		]);
 		expect(readSessionSummaries(undefined)).toEqual([]);
+	});
+
+	it("reads workspaces and per-row workspace ids, treating their absence as the main workspace", () => {
+		expect(
+			readSpaces({
+				spaces: [
+					{ id: "work", name: "Work", icon: { kind: "solar", value: "code" } },
+					{ id: "fun", name: "Fun", icon: { kind: "emoji", value: "🎮" } },
+					{ id: "bad-kind", name: "X", icon: { kind: "url", value: "x" } },
+					{ id: "no-icon", name: "Y" },
+				],
+			}),
+		).toEqual([
+			{ id: "work", name: "Work", icon: { kind: "solar", value: "code" } },
+			{ id: "fun", name: "Fun", icon: { kind: "emoji", value: "🎮" } },
+		]);
+		expect(readSpaces({ projects: [] })).toEqual([]);
+		const [project] = readProjectSummaries({
+			projects: [{ cwd: "/p", name: "P", sessionCount: 1, spaceId: "work" }],
+		});
+		expect(project?.spaceId).toBe("work");
+		const [session] = readSessionSummaries({ sessions: [{ id: "a", projectCwd: "/p", spaceId: "work" }] });
+		expect(session?.spaceId).toBe("work");
+		expect(readSessionSummaries({ sessions: [{ id: "a", projectCwd: "/p" }] })[0]?.spaceId).toBeUndefined();
+	});
+
+	it("reads which worktree a session runs in, and whether that worktree is gone", () => {
+		const [branch, removed, plain] = readSessionSummaries({
+			sessions: [
+				{ id: "a", projectCwd: "/p", worktree: { branch: "astravia/fix-login" } },
+				{ id: "b", projectCwd: "/p", worktree: { removed: true } },
+				{ id: "c", projectCwd: "/p", worktree: "astravia/fix-login" },
+			],
+		});
+		expect(branch?.worktree).toEqual({ branch: "astravia/fix-login", removed: false });
+		expect(removed?.worktree).toEqual({ branch: undefined, removed: true });
+		expect(plain?.worktree).toBeUndefined();
 	});
 
 	it("reads the pin time only when it is a number", () => {
@@ -234,10 +273,28 @@ describe("remote api payload readers", () => {
 		expect(readDeviceStatus(base)?.actions).toBe(false);
 	});
 
+	it("treats a desktop that does not mention pluginViews as unable to answer plugin.views", () => {
+		const base = { deviceName: "Mac", lanEndpoints: [], relayEnabled: true, runningSessionCount: 0 };
+		expect(readDeviceStatus({ ...base, pluginViews: true })?.pluginViews).toBe(true);
+		expect(readDeviceStatus(base)?.pluginViews).toBe(false);
+	});
+
+	it("treats a desktop that does not mention swarm as unable to answer session.swarm", () => {
+		const base = { deviceName: "Mac", lanEndpoints: [], relayEnabled: true, runningSessionCount: 0 };
+		expect(readDeviceStatus({ ...base, swarm: true })?.swarm).toBe(true);
+		expect(readDeviceStatus(base)?.swarm).toBe(false);
+	});
+
 	it("treats a desktop that does not mention projectCreate as unable to create projects", () => {
 		const base = { deviceName: "Mac", lanEndpoints: [], relayEnabled: true, runningSessionCount: 0 };
 		expect(readDeviceStatus({ ...base, projectCreate: true })?.projectCreate).toBe(true);
 		expect(readDeviceStatus(base)?.projectCreate).toBe(false);
+	});
+
+	it("treats a desktop that only mentions swarm as unable to answer the panel's requests", () => {
+		const base = { deviceName: "Mac", lanEndpoints: [], relayEnabled: true, runningSessionCount: 0, swarm: true };
+		expect(readDeviceStatus({ ...base, swarmDetail: true })?.swarmDetail).toBe(true);
+		expect(readDeviceStatus(base)?.swarmDetail).toBe(false);
 	});
 
 	it("reads the pointer's shape and keeps its hot spot inside the image", () => {

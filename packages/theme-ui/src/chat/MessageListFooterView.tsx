@@ -42,7 +42,7 @@ export function MessageListFooterPending({ label }: { readonly label: string }):
 			transition={INDICATOR_TRANSITION}
 			className="flex items-center gap-2 py-1 text-[12px] text-muted-foreground"
 		>
-			<span className="icon-[solar--refresh-linear] h-3.5 w-3.5 shrink-0 animate-spin" aria-hidden />
+			<span className="astravia-live-spin h-3.5 w-3.5 shrink-0" aria-hidden />
 			<span>{label}</span>
 		</motion.div>
 	);
@@ -57,7 +57,7 @@ export function MessageListFooterCompacting({ label }: { readonly label: string 
 			transition={INDICATOR_TRANSITION}
 			className="flex items-center gap-2 rounded-lg border border-amber-500/20 bg-amber-500/5 px-3 py-2"
 		>
-			<svg width={14} height={14} style={{ animation: "context-ring-spin 1s linear infinite" }}>
+			<svg width={14} height={14} className="astravia-live-orbit">
 				<circle
 					cx={7}
 					cy={7}
@@ -100,7 +100,7 @@ export function MessageListFooterRetry({
 			transition={INDICATOR_TRANSITION}
 			className="flex items-center gap-2 rounded-lg border border-border/60 bg-muted/40 px-3 py-2"
 		>
-			<span className="icon-[solar--refresh-linear] h-3.5 w-3.5 shrink-0 animate-spin text-muted-foreground/60" />
+			<span className="astravia-live-spin h-3.5 w-3.5 shrink-0 text-muted-foreground/60" />
 			<span className="min-w-0">
 				<span className="block text-[12px] text-foreground/80">{label}</span>
 				{detail ? <span className="block truncate text-[11px] text-muted-foreground/70">{detail}</span> : null}

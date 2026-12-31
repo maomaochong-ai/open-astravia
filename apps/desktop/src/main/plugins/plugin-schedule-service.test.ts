@@ -205,6 +205,11 @@ describe("parsePluginSchedule", () => {
 		[{ id: "../x" }, "Schedule id"],
 		[{ label: " " }, "label"],
 		[{ timeoutMs: Number.NaN }, "timeoutMs"],
+		[{ every: { minutes: "5" as unknown as number } }, "minutes"],
+		[{ every: { hours: Number.NaN } }, "hours"],
+		[{ every: { days: Number.POSITIVE_INFINITY } }, "days"],
+		[{ every: { minutes: -5 } }, "minutes"],
+		[{ every: "hourly" as unknown as { minutes: number } }, "every"],
 	] satisfies [Partial<PluginScheduleInput>, string][])("rejects %j", (input, message) => {
 		expect(() => parsePluginSchedule({ id: "refresh", label: "刷新", ...input })).toThrow(message);
 	});

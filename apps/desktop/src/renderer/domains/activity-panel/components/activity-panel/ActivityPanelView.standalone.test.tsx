@@ -11,9 +11,6 @@ vi.mock("motion/react", () => ({
 	AnimatePresence: ({ children }: { children: ReactNode }) => children,
 	motion: { div: ({ children }: { children: ReactNode }) => <div>{children}</div> },
 }));
-vi.mock("../../hooks/useActivityTabMaximize", () => ({
-	useActivityTabMaximize: () => ({ isMaximized: false, exit: vi.fn(), toggle: vi.fn(), width: 0 }),
-}));
 vi.mock("../../hooks/useDockedContentReady", () => ({
 	useDockedContentReady: () => true,
 }));
@@ -88,6 +85,14 @@ describe("ActivityPanelView standalone stage", () => {
 
 	beforeEach(() => {
 		(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+		vi.stubGlobal(
+			"ResizeObserver",
+			class {
+				observe(): void {}
+				unobserve(): void {}
+				disconnect(): void {}
+			},
+		);
 		container = document.createElement("div");
 		document.body.append(container);
 		root = createRoot(container);
@@ -96,6 +101,24 @@ describe("ActivityPanelView standalone stage", () => {
 	afterEach(() => {
 		act(() => root.unmount());
 		container.remove();
+		vi.unstubAllGlobals();
+	});
+
+	it("shows the standalone entry button for the active split tab", () => {
+		const viewActions = actions();
+		const splitModel = {
+			...model(),
+			isOpen: true,
+			standalone: { available: true, enabled: false, keys: new Set<"file">(), active: null },
+			tabItems: [{ key: "file" as const, label: "文件" }],
+		};
+		act(() => {
+			root.render(<ActivityPanelView actions={viewActions} Frame={frame} model={splitModel} />);
+		});
+		const button = container.querySelector<HTMLButtonElement>('button[aria-label="standalone.enter"]');
+		expect(button).not.toBeNull();
+		act(() => button?.click());
+		expect(viewActions.onEnterStandalone).toHaveBeenCalledWith("file");
 	});
 
 	it("clears the immersive header and fills the page without a rounded bordered frame", () => {

@@ -96,6 +96,52 @@ describe("useLiveSwarmSessions", () => {
 		expect(view.result.current.sessions[0]).toBe(ended);
 	});
 
+	it("ignores a stale snapshot with the same timestamp as the newer state", async () => {
+		const { view, push } = mount();
+		await waitFor(() => expect(view.result.current.sessions).toHaveLength(1));
+		const first = view.result.current.sessions[0]!;
+		const captured = push();
+		act(() =>
+			captured?.({
+				...structuredClone(first),
+				status: "completed",
+				updatedAt: 5,
+			}),
+		);
+		act(() =>
+			captured?.({
+				...structuredClone(first),
+				status: "paused",
+				pauseReason: "app-restart",
+				updatedAt: 5,
+			}),
+		);
+		expect(view.result.current.sessions[0]?.status).toBe("completed");
+	});
+
+	it("does not let a polling reload overwrite a newer pushed state with a stale snapshot", async () => {
+		let push: ((next: SwarmSessionDocument) => void) | undefined;
+		const stale = document({ status: "paused", pauseReason: "app-restart", pausedAt: 3, updatedAt: 5 });
+		const load = vi.fn(async () => [stale]);
+		const subscribe = vi.fn(async (_id: string, handler: (next: SwarmSessionDocument) => void) => {
+			push = handler;
+			return vi.fn();
+		});
+		Object.defineProperty(window, "astravia", {
+			configurable: true,
+			value: { agentSwarm: { subscribe } },
+		});
+		const view = renderHook(({ key }) => useLiveSwarmSessions(load, key), {
+			initialProps: { key: "first" },
+		});
+		await waitFor(() => expect(view.result.current.sessions).toHaveLength(1));
+		act(() => push?.({ ...stale, status: "completed", updatedAt: 6, pauseReason: undefined, pausedAt: undefined }));
+		expect(view.result.current.sessions[0]?.status).toBe("completed");
+		view.rerender({ key: "second" });
+		await waitFor(() => expect(load).toHaveBeenCalledTimes(2));
+		expect(view.result.current.sessions[0]?.status).toBe("completed");
+	});
+
 	it("shares unchanged workers and posts when a push changes one worker", async () => {
 		const { view, push } = mount();
 		await waitFor(() => expect(view.result.current.sessions).toHaveLength(1));

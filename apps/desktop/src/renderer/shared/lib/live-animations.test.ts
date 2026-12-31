@@ -94,6 +94,22 @@ describe("installLiveAnimations", () => {
 		}
 	});
 
+	it("turns long-running spinners one step at a time, on the same ticks as every other indicator", () => {
+		for (const selector of LIVE_ANIMATION_SELECTORS) mount(selector.replace(/^\./, "").replace(/\./g, " "));
+		uninstall = installLiveAnimations();
+		const stepMs = created.map(({ animation }) => {
+			const steps = Number(/^steps\((\d+), end\)$/.exec(String(animation.options.easing))?.[1]);
+			// 起点也要落在整步上，否则换帧时刻错开，帧数会叠加。
+			expect(Math.abs((animation.startTime ?? Number.NaN) % 100)).toBe(0);
+			return Number(animation.options.duration) / steps;
+		});
+		expect(new Set(stepMs)).toEqual(new Set([100]));
+
+		const spinner = created.find(({ element }) => element.className === "astravia-live-spin");
+		// 八辐一圈八步：每步正好一辐，看不出跳格。
+		expect(spinner?.animation.options).toMatchObject({ duration: 800, easing: "steps(8, end)" });
+	});
+
 	it("does nothing when the user prefers reduced motion", () => {
 		vi.stubGlobal("matchMedia", () => ({ matches: true }));
 		mount("processing-shimmer");

@@ -46,8 +46,10 @@ function LandingRow({
 } & Omit<SwarmLandingLogProps, "landings" | "workers">): JSX.Element {
 	const { t, i18n } = useTranslation("agent-swarm");
 	const entry = workersById.get(landing.workerId);
-	const color = swarmWorkerColor(entry?.index ?? 0);
-	const handle = entry?.worker.handle ?? landing.workerId;
+	const byHandle = entry ? undefined : [...workersById.values()].find(({ worker }) => worker.handle === landing.workerId);
+	const resolved = entry ?? byHandle;
+	const color = swarmWorkerColor(resolved?.index ?? 0);
+	const handle = resolved?.worker.handle ?? landing.workerId;
 	const kind = landing.kind ?? "landed";
 	const verdict = kind === "landed" ? swarmLandingVerdict(landing) : "none";
 	return (

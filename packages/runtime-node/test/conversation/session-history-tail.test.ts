@@ -1,5 +1,10 @@
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { MessageAppendedEvent, TurnCompletedEvent, TurnStartedEvent } from "@astravia/runtime-core/kernel";
 import { describe, expect, it } from "vitest";
-import { parseHistoryTailText } from "../../src/conversation/session-history-tail.js";
+import { FileConversationRepository } from "../../src/conversation/index.js";
+import { parseHistoryTailText, readSessionHistoryTail } from "../../src/conversation/session-history-tail.js";
 
 function line(type: string, extra: Record<string, unknown> = {}): string {
 	return JSON.stringify({ type, ...extra });
@@ -71,5 +76,72 @@ describe("会话文件尾部解析", () => {
 	it("CRLF 行尾正常工作（Windows 上写出的文件）", () => {
 		const text = `${line("message", { a: 1 })}\r\n${line("message", { a: 2 })}\r\n`;
 		expect(parseHistoryTailText(text, false)).toHaveLength(2);
+	});
+
+	it("小会话按完整严格投影返回（带 entryId、与完整读取一致），不把有损片段当整份历史", async () => {
+		const rootDir = await mkdtemp(join(tmpdir(), "astravia-tail-preview-"));
+		try {
+			const repository = new FileConversationRepository({ rootDir });
+			const sessionId = "tail-small";
+			await repository.create({ sessionId, createdAt: 10, cwd: join(rootDir, "workspace") });
+			const started: TurnStartedEvent = {
+				type: "turn.started",
+				sessionId,
+				turnId: "turn-1",
+				snapshotId: "snapshot-1",
+				timestamp: 1,
+			};
+			const user: MessageAppendedEvent = {
+				type: "message.appended",
+				sessionId,
+				turnId: "turn-1",
+				messageId: "user-1",
+				message: { role: "user", content: "你好", timestamp: 2 },
+				timestamp: 2,
+			};
+			const assistant: MessageAppendedEvent = {
+				type: "message.appended",
+				sessionId,
+				turnId: "turn-1",
+				messageId: "assistant-1",
+				message: {
+					role: "assistant",
+					content: [{ type: "text", text: "在的" }],
+					api: "openai-responses",
+					provider: "openai",
+					model: "test-model",
+					usage: {
+						input: 1,
+						output: 1,
+						cacheRead: 0,
+						cacheWrite: 0,
+						totalTokens: 2,
+						cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+					},
+					stopReason: "stop",
+					timestamp: 3,
+				},
+				timestamp: 3,
+			};
+			const completed: TurnCompletedEvent = {
+				type: "turn.completed",
+				sessionId,
+				turnId: "turn-1",
+				stopReason: "stop",
+				timestamp: 4,
+			};
+			await repository.append(sessionId, 0, [started, user, assistant, completed]);
+			const path = repository.resolveConversationPath(sessionId);
+			await repository.close();
+
+			const preview = await readSessionHistoryTail(path);
+			expect(preview.truncated).toBe(false);
+			const entries = preview.history.filter((entry) => entry.type === "message");
+			expect(entries).toHaveLength(2);
+			expect(entries.map((entry) => (entry as { entryId?: string }).entryId)).toEqual(["event-2", "event-3"]);
+			expect(entries.map((entry) => (entry as { messageId?: string }).messageId)).toEqual(["user-1", "assistant-1"]);
+		} finally {
+			await rm(rootDir, { recursive: true, force: true });
+		}
 	});
 });

@@ -186,6 +186,196 @@ export interface RemotePluginViews {
 }
 
 /**
+ * A swarm as a phone shows it (docs/swarm/core-model.md「适用场景」): its members, their state and
+ * spend. A phone that asked for `detail` also gets what its swarm panel draws (ADR-0191); one that did
+ * not only learns that a decision is waiting on the desktop.
+ */
+export interface RemoteSwarmView {
+	/**
+	 * `ending`: someone has to say what happens to changes that have not landed. `ended` is only sent
+	 * with `detail`; without it a finished swarm is `null`.
+	 */
+	readonly phase: "running" | "paused" | "ending" | "ended";
+	/** Present while paused. `app-restart` waits for a decision. */
+	readonly pauseReason?: "user-stop" | "app-restart";
+	/** US dollars, the whole swarm. */
+	readonly costTotal: number;
+	/** A worker ran a background command (possibly an external agent), so `costTotal` may leave its spend out. */
+	readonly mayExcludeExternalCost: boolean;
+	/** Files waiting to land across the workers still in the swarm; landing happens on the desktop. */
+	readonly unlandedFileCount: number;
+	/** Every member dispatched, retired ones included, in dispatch order. */
+	readonly members: readonly RemoteSwarmMember[];
+	/** Only for a phone that asked for it. */
+	readonly detail?: RemoteSwarmDetail;
+}
+
+export interface RemoteSwarmDetail {
+	readonly swarmId: string;
+	readonly startedAt: number;
+	/** What the swarm is for; null when it was recorded before goals were kept. */
+	readonly goal: string | null;
+	/** The queen's plan, in her order. */
+	readonly tasks: readonly RemoteSwarmTask[];
+	readonly queen: "thinking" | "standby";
+	/** The newest post on the board; a phone showing it reads on from the last one it has. */
+	readonly lastPostSeq: number;
+	/** Oldest first. */
+	readonly landings: readonly RemoteSwarmLanding[];
+	/** Swarms this session ran before this one, oldest first. */
+	readonly earlier: readonly RemoteEarlierSwarm[];
+}
+
+export interface RemoteSwarmTask {
+	readonly id: number;
+	readonly title: string;
+	readonly worker: string | null;
+	readonly status: "pending" | "in_progress" | "done" | "cancelled";
+}
+
+export interface RemoteEarlierSwarm {
+	readonly swarmId: string;
+	readonly startedAt: number;
+	readonly endedAt: number;
+}
+
+/** What a verifier said about landed changes: nothing, that they hold, or something about an older version of them. */
+export type RemoteSwarmVerdict = "none" | "verified" | "outdated";
+
+export interface RemoteSwarmLanding {
+	readonly id: string;
+	readonly worker: string;
+	readonly at: number;
+	readonly kind: "landed" | "discarded";
+	/** The landing was undone, or the discarded changes were restored. */
+	readonly reverted: boolean;
+	readonly verdict: RemoteSwarmVerdict;
+	/** Relative to the session's directory, so `file.read` opens them; may be fewer than `fileCount`. */
+	readonly files: readonly string[];
+	readonly fileCount: number;
+}
+
+export interface RemoteSwarmMemberDetail {
+	readonly kind: "general" | "readonly" | "verifier";
+	/** One line on what it is here for. */
+	readonly title: string | null;
+	readonly todos: readonly { readonly content: string; readonly status: "pending" | "in_progress" | "done" }[];
+	readonly unlandedFiles: number;
+	/** It writes the project directory itself, only these paths; absent for one with its own copy or none. */
+	readonly sharedPaths?: readonly string[];
+	/** It has started, so `swarm.record` has something to read. */
+	readonly hasRecord: boolean;
+	/** The pause or a restart cut its last turn short. */
+	readonly unfinished: boolean;
+}
+
+export interface RemoteSwarmMember {
+	/** Board name without the `@`. */
+	readonly name: string;
+	/** Dispatch order, from 0; picks the member's colour from the shared palette and never changes. */
+	readonly colorIndex: number;
+	readonly state: RemoteSwarmMemberState;
+	/** Absent while the member has no todo list. */
+	readonly todo?: { readonly done: number; readonly total: number };
+	readonly costTotal: number;
+	/** Only for a phone that asked for it. */
+	readonly detail?: RemoteSwarmMemberDetail;
+}
+
+/** Docs/swarm/ui.md「状态」; `since` is the desktop's clock in epoch milliseconds. */
+export type RemoteSwarmMemberState =
+	| { readonly kind: "working"; readonly retry?: { readonly used: number; readonly max: number } }
+	| { readonly kind: "waiting"; readonly on: "command"; readonly label: string; readonly since: number }
+	| { readonly kind: "waiting"; readonly on: "browser"; readonly since: number }
+	| { readonly kind: "idle" }
+	| { readonly kind: "queued" }
+	| { readonly kind: "blocked"; readonly reason: "sync-conflict"; readonly files: number }
+	| { readonly kind: "blocked"; readonly reason: "request-failed" }
+	| { readonly kind: "retired" }
+	/** The whole swarm is paused; every member that has not retired shows this. */
+	| { readonly kind: "paused" };
+
+/** `session.swarm` response and event payload; `null` when the session runs no swarm. */
+export interface RemoteSwarmUpdate {
+	readonly swarm: RemoteSwarmView | null;
+}
+
+/** One post on the board. Members are named without the `@`; the queen is `coordinator`. */
+export type RemoteSwarmPost =
+	| {
+			readonly kind: "message";
+			readonly seq: number;
+			readonly at: number;
+			readonly from: string;
+			/** Members, `all` or `user`. */
+			readonly to: readonly string[];
+			readonly intent: "question" | "inform" | "reply";
+			readonly text: string;
+	  }
+	| {
+			readonly kind: "event";
+			readonly seq: number;
+			readonly at: number;
+			/** `directive`: the user messaged the worker directly; only its start is on the board. */
+			readonly event: "landed" | "discarded" | "retired" | "conflict" | "directive";
+			readonly worker: string;
+			readonly files?: number;
+			readonly verdict?: RemoteSwarmVerdict;
+			readonly excerpt?: string;
+	  };
+
+/** `swarm.board`: the newest posts, those before `beforeSeq`, or those after `afterSeq`. */
+export interface RemoteSwarmBoardRequest {
+	/** An earlier swarm of the session; the latest one when absent. */
+	readonly swarmId?: string;
+	readonly afterSeq?: number;
+	readonly beforeSeq?: number;
+	readonly limit?: number;
+}
+
+export interface RemoteSwarmBoardPage {
+	/** In seq order. */
+	readonly posts: readonly RemoteSwarmPost[];
+	/**
+	 * The run of the board this page covers, null when it is empty. Posts meant only for the queen are
+	 * inside the run but not in `posts`, so a phone pages by these and never by the posts it got.
+	 */
+	readonly range: { readonly first: number; readonly last: number } | null;
+	/** More posts lie beyond this page in the direction it was read. */
+	readonly hasMore: boolean;
+}
+
+/** `swarm.record`: a worker's own session, named by worker so no path leaves the desktop. */
+export interface RemoteSwarmRecordRequest {
+	readonly swarmId?: string;
+	readonly worker: string;
+	/** Pages like `session.history`. */
+	readonly limit?: number;
+	readonly before?: string;
+}
+
+export interface RemoteSwarmRecord {
+	/** The queen's first message to it; null when there is none. */
+	readonly brief: string | null;
+	readonly entries: readonly RemoteTranscriptEntry[];
+	readonly hasMore: boolean;
+}
+
+/** What the user can do to the session's current swarm from the phone. Pausing it is `session.abort`. */
+export type RemoteSwarmAction =
+	/** Lifts a pause; workers cut short carry on. */
+	| { readonly kind: "continue" }
+	/** Without `unlanded`, answers `needs_choice` when changes have not landed. */
+	| { readonly kind: "end"; readonly unlanded?: "land" | "discard" }
+	| { readonly kind: "undo_landing"; readonly landingId: string }
+	| { readonly kind: "restore_discard"; readonly landingId: string };
+
+export interface RemoteSwarmActionResult {
+	/** `refused`: the swarm is no longer in a state that allows it. */
+	readonly outcome: "done" | "needs_choice" | "refused";
+}
+
+/**
  * `plugin.asset`: without `pluginId` it reads a host page file and `revision` is the `hostVersion`;
  * with `pluginId` it reads a file of that plugin and `revision` is the bundle's `revision`.
  * A stale `revision` answers `file_changed` and the phone asks `plugin.views` again.
@@ -271,7 +461,7 @@ export const REMOTE_MAX_UPLOAD_BYTES = 700 * 1024;
  * `file.stat`, `file.read` and `file.list`: relative to the session's working
  * directory inside it (the directory itself is ""), `~/…` under the home
  * directory, absolute anywhere else. The phone never builds paths itself
- *
+ * (ADR-0139).
  */
 export interface RemoteFileEntry {
 	readonly name: string;
@@ -307,7 +497,7 @@ export const REMOTE_FILE_CHUNK_BYTES = 700 * 1024;
 export const REMOTE_MAX_FILE_BYTES = 10 * 1024 * 1024;
 
 /**
- * The desktop's screen as the phone may see it. `stopped` while no phone
+ * The desktop's screen as the phone may see it (ADR-0140). `stopped` while no phone
  * subscribes; `permission_denied` when macOS withholds Screen Recording, so the phone
  * explains it instead of showing black; `unavailable` when capture failed otherwise.
  */
@@ -357,7 +547,7 @@ export interface RemoteDeviceStatus {
 	 */
 	readonly relayBaseUrl?: string;
 	/**
-	 * Whether the desktop answers `file.list`, `file.stat` and `file.read`.
+	 * Whether the desktop answers `file.list`, `file.stat` and `file.read` (ADR-0139).
 	 * The phone learns it here rather than from the handshake, whose `hello_ack` does not
 	 * carry the desktop's capabilities. Older desktops leave it out and drop the link on
 	 * those methods, so the phone must not send them.
@@ -365,7 +555,7 @@ export interface RemoteDeviceStatus {
 	readonly fileRead?: boolean;
 	/**
 	 * Whether the desktop answers `screen.subscribe` and captures only while a phone
-	 * subscribes. Older desktops leave it out and stream whenever a P2P link
+	 * subscribes (ADR-0140). Older desktops leave it out and stream whenever a P2P link
 	 * is up; the iPhone does not open one to them.
 	 */
 	readonly screen?: boolean;
@@ -387,6 +577,17 @@ export interface RemoteDeviceStatus {
 	 * it out and drop the link on those methods.
 	 */
 	readonly pluginViews?: boolean;
+	/**
+	 * Whether the desktop answers `session.swarm` and then pushes that phone `session.swarm`
+	 * events. Older desktops leave it out and drop the link on that method.
+	 */
+	readonly swarm?: boolean;
+	/**
+	 * Whether `session.swarm` honours `detail`, and the desktop answers `swarm.board`, `swarm.earlier`,
+	 * `swarm.record` and `swarm.action` (ADR-0191). Older desktops leave it out and drop the link on
+	 * those methods.
+	 */
+	readonly swarmDetail?: boolean;
 	/**
 	 * Whether the desktop answers `project.create` (ADR-0227). Older desktops leave it out and
 	 * drop the link on that method.
@@ -490,6 +691,13 @@ export interface RemoteRequestPayloads {
 	/** One tool call of the session, with its full arguments and result. */
 	readonly "tool.call": { readonly toolCallId: string };
 	readonly "plugin.call": RemotePluginCallRequest;
+	/** The session's swarm now; the phone gets `session.swarm` events from then on. */
+	readonly "session.swarm": { readonly detail?: boolean } | undefined;
+	readonly "swarm.board": RemoteSwarmBoardRequest | undefined;
+	/** A swarm the session ran before the current one, in its final state. */
+	readonly "swarm.earlier": { readonly swarmId: string };
+	readonly "swarm.record": RemoteSwarmRecordRequest;
+	readonly "swarm.action": RemoteSwarmAction;
 }
 
 export interface RemoteResponsePayloads {
@@ -530,6 +738,11 @@ export interface RemoteResponsePayloads {
 	readonly "plugin.asset": RemotePluginAssetChunk;
 	readonly "tool.call": RemoteToolCall;
 	readonly "plugin.call": { readonly result: unknown };
+	readonly "session.swarm": RemoteSwarmUpdate;
+	readonly "swarm.board": RemoteSwarmBoardPage;
+	readonly "swarm.earlier": RemoteSwarmUpdate;
+	readonly "swarm.record": RemoteSwarmRecord;
+	readonly "swarm.action": RemoteSwarmActionResult;
 }
 
 export interface RemoteEventPayloads {
@@ -552,6 +765,8 @@ export interface RemoteEventPayloads {
 	readonly "screen.cursor": RemoteScreenCursor;
 	/** The desktop's plugin view list changed (a plugin enabled, disabled or upgraded). */
 	readonly "plugin.views": RemotePluginViews;
+	/** The session's swarm changed. */
+	readonly "session.swarm": RemoteSwarmUpdate;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -745,6 +960,8 @@ export function readDeviceStatus(value: unknown): RemoteDeviceStatus | undefined
 		toolResult: value.toolResult === true,
 		actions: value.actions === true,
 		pluginViews: value.pluginViews === true,
+		swarm: value.swarm === true,
+		swarmDetail: value.swarmDetail === true,
 		projectCreate: value.projectCreate === true,
 	};
 }

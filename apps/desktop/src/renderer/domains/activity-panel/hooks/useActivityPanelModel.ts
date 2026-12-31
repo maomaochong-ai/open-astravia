@@ -7,7 +7,6 @@ import { enterStandaloneModeAtom } from "@shared/store/activity-standalone-actio
 import {
 	ACTIVITY_PANEL_MIN_CHAT_AREA,
 	ACTIVITY_PANEL_MIN_WIDTH,
-	activityPanelFocusAtom,
 	activityPanelMaxWidth,
 	activityPanelOpenAtom,
 	activityPanelResizingAtom,
@@ -20,16 +19,17 @@ import {
 	filePreviewTabPath,
 	filePreviewTabsByWorkspaceAtom,
 	hiddenActivityTabsAtom,
+	openOrRestoreActivityTabAtom,
 	resetActivityPanelWidthAtom,
 	setActivityPanelSidebarReserveAtom,
 	setActivityPanelWidthTabAtom,
 	syncActivityPanelPreviewAvailabilityAtom,
 	syncActivityPanelWidthToWindowAtom,
 } from "@shared/store/atoms";
-import { useAtom, useAtomValue, useSetAtom } from "jotai";
+import { useAtom, useSetAtom } from "jotai";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ActivityPanelActions, ActivityPanelModel } from "../components/activity-panel/types";
-import { resolveActivityTabs, tabAttachKey } from "../registry/resolve-activity-tabs";
+import { resolveActivityTabs } from "../registry/resolve-activity-tabs";
 import type { ActivityTabDefinition, ActivityTabId, ActivityTabMeta, ResolvedActivityTab } from "../registry/types";
 import { mergeDockedTabOrder } from "../services/floating-activity-tab";
 import { useActivityTabResidency } from "./useActivityTabResidency";
@@ -80,17 +80,14 @@ export function useActivityPanelModel({
 	const [tabByProject, setTabByProject] = useAtom(activityPanelTabByProjectAtom);
 	const windowWidth = useWindowWidth();
 	const sidebar = useSidebarState();
-	// 铺满时侧栏与全局页头整块让位，占位必须归 0：否则面板上限会被一条并不存在的左栏扣掉。
-	const activityFocus = useAtomValue(activityPanelFocusAtom);
-	const sidebarReserve = activityFocus ? 0 : sidebar.width;
+	const sidebarReserve = sidebar.width;
 	const maxWidth = activityPanelMaxWidth(windowWidth, sidebarReserve);
 	/**
 	 * 面板何时不再占内容行、改为从底部抽屉滑出。
 	 *
 	 * 侧栏常驻后，一列面板必须同时容下侧栏占位、面板最小宽与聊天区最小宽；窗口放不下时
 	 * 继续占列会把聊天区压成一条窄条，输入栏直接挤变形。改走抽屉后聊天区宽度不变，
-	 * 侧栏也不用因此让位。用户手动收起侧栏时占位变 0，阈值随之回落；铺满时面板本来就
-	 * 占满整行，不能又把它降级成抽屉（否则铺满按钮只会剩下图标变化）。
+	 * 侧栏也不用因此让位。用户手动收起侧栏时占位变 0，阈值随之回落。
 	 */
 	const panelSheetThreshold = sidebarReserve + ACTIVITY_PANEL_MIN_WIDTH + ACTIVITY_PANEL_MIN_CHAT_AREA;
 	const liveWidthRef = useRef(width);
@@ -150,7 +147,7 @@ export function useActivityPanelModel({
 	});
 	// 独立模式没有右侧面板：宽度、侧边栏让位、停靠内容都按「面板关着」处理。
 	const isOpen = dockOpen && !standalone.enabled;
-	const panelAsSheet = !activityFocus && !standalone.enabled && (narrow || windowWidth < panelSheetThreshold);
+	const panelAsSheet = !standalone.enabled && (narrow || windowWidth < panelSheetThreshold);
 
 	const definitionById = useMemo(() => {
 		const map = new Map<string, ActivityTabDefinition>();
@@ -240,7 +237,7 @@ export function useActivityPanelModel({
 	const onClose = useCallback(() => setOpen(false), [setOpen]);
 	useEffect(() => () => setIsResizing(false), [setIsResizing]);
 
-	// 侧栏可见性（或铺满状态）变化时把占位宽度写进宽度原子：面板上限要扣除它，侧栏本身不动。
+	// 侧栏可见性变化时把占位宽度写进宽度原子：面板上限要扣除它，侧栏本身不动。
 	useEffect(() => {
 		setSidebarReserve(sidebarReserve);
 	}, [setSidebarReserve, sidebarReserve]);
@@ -399,32 +396,23 @@ export function useActivityPanelModel({
 	);
 	const onRemoveTab = useCallback((key: ActivityTabKey) => closeTabs([key]), [closeTabs]);
 	const onCloseTabs = closeTabs;
+	const openOrRestoreTab = useSetAtom(openOrRestoreActivityTabAtom);
+	/**
+	 * 从「+」菜单恢复/添加标签卡：与独立模式顶栏的「+」共用同一条路径，内置与插件都写显式上栏记录
+	 * 并清掉隐藏记录，分栏下展开面板、独立模式下加入顶栏。
+	 */
 	const onRestoreTab = useCallback(
 		(key: string) => {
-			const next = new Map(hiddenTabsMap);
-			next.set(
-				workspaceId,
-				(next.get(workspaceId) ?? []).filter((hiddenKey) => hiddenKey !== key),
-			);
-			setHiddenTabsMap(next);
-			onTabChange(key as ActivityTabKey);
+			openOrRestoreTab({ workspaceId, key: key as ActivityTabKey });
 		},
-		[workspaceId, hiddenTabsMap, setHiddenTabsMap, onTabChange],
+		[workspaceId, openOrRestoreTab],
 	);
-	/**
-	 * 从可添加池把 tab 挂上栏并切过去（与 openActivityTab 同语义，不强制改宽度）。
-	 * 内置（如浏览器）与插件共用同一套显式可见性记录，只是 attach key 不同。
-	 */
 	const onAttachTab = useCallback(
 		(key: string) => {
-			const def = definitionById.get(key);
-			if (!def) return;
-			const nextAttached = withTabVisibility(attachedPluginTabsMap, workspaceId, tabAttachKey(def), true);
-			if (nextAttached) setAttachedPluginTabsMap(nextAttached);
-			onTabChange(key as ActivityTabKey);
-			setOpen(true);
+			if (!definitionById.has(key)) return;
+			openOrRestoreTab({ workspaceId, key: key as ActivityTabKey });
 		},
-		[workspaceId, definitionById, attachedPluginTabsMap, setAttachedPluginTabsMap, onTabChange, setOpen],
+		[workspaceId, definitionById, openOrRestoreTab],
 	);
 	const onReorderTabs = useCallback(
 		(keys: ActivityTabKey[]) => {

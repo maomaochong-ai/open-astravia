@@ -144,6 +144,19 @@ describe("MarketplaceSourceStore", () => {
 		]);
 	});
 
+	it("registers the community source when the official repository is configured explicitly", async () => {
+		vi.stubEnv("ASTRAVIA_OPEN_MARKETPLACE_REPOSITORY", OFFICIAL_MARKETPLACE_REPOSITORY);
+		vi.stubEnv("ASTRAVIA_OPEN_MARKETPLACE_REF", undefined);
+		expect(new MarketplaceSourceStore({ filePath: await temporaryFile() }).list()).toMatchObject([
+			{
+				id: "astravia-official",
+				repository: OFFICIAL_MARKETPLACE_REPOSITORY,
+				ref: OFFICIAL_MARKETPLACE_REF,
+			},
+			{ id: COMMUNITY_MARKETPLACE_SOURCE_ID, ref: "plugins-index", builtin: true, enabled: true },
+		]);
+	});
+
 	it("migrates the persisted built-in source from main to the official gh-pages distribution", async () => {
 		vi.stubEnv("ASTRAVIA_OPEN_MARKETPLACE_REPOSITORY", undefined);
 		vi.stubEnv("ASTRAVIA_OPEN_MARKETPLACE_REF", undefined);

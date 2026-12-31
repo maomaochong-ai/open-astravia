@@ -1996,10 +1996,12 @@ export function registerSessionIpc(webContents: WebContents): {
 		// 回放待办快照：待办只在变化时推送，renderer 重载、或从别的会话切回来时
 		// atom 已经清空，而 runtime 里的清单还完整。缺这一次回放，用户看到的是
 		// 「清单凭空消失，要等下一次 todo 工具调用才重新出现」。
+		// 空数组也必须回放：runtime 的清单已被清空时，若跳过空快照，renderer 上次
+		// 残留的旧待办会一直显示在输入框下方。
 		// 回放是锦上添花：取不到就跳过，不能让整次订阅跟着失败。
 		try {
 			const todoItems = await getRuntime().invokeSessionExtension(sessionId, CODING_AGENT_TODO_READ, undefined);
-			if (todoItems.length > 0 && !webContents.isDestroyed()) {
+			if (!webContents.isDestroyed()) {
 				webContents.send(CHANNELS.EVENT, subscriptionId, {
 					schemaVersion: 1,
 					channel: "runtime",
@@ -2136,8 +2138,8 @@ export function registerSessionIpc(webContents: WebContents): {
 	 * 首屏快速预览：只读文件尾部若干字节，逐行解析成历史条目。
 	 *
 	 * 打开一个已有会话时，首屏完全取决于「读全文 + 解析 + 投影」；实测 4.7 MB 会话要
-	 * 1140 ms，而只读尾部 256 KB 是 11 ms（同一份文件，105×）。渲染层拿到这份片段先
-	 * 出画面，随后照常走 VIEWER_OPEN 换成完整历史。
+	 * 1140 ms，而只读尾部是毫秒级。尾部预算覆盖 2 MB 以内的小/中会话：这些会话直接一次
+	 * 严格投影即完整历史，不再读第二遍；更大的会话先出尾部片段，随后走 VIEWER_OPEN。
 	 */
 	ipcMain.handle(CHANNELS.VIEWER_OPEN_TAIL, async (_event, path: unknown, tailBytes: unknown) => {
 		assertNonEmptyString(path, "path");
@@ -2145,6 +2147,24 @@ export function registerSessionIpc(webContents: WebContents): {
 		const budget = typeof tailBytes === "number" && tailBytes > 0 ? tailBytes : SESSION_PREVIEW_TAIL_BYTES;
 		// 首屏快速预览的同步读盘：打开会话时这一步决定首屏，读大文件会占主线程。
 		loopLagProbe.tag("viewer-open-tail-read");
+		// 文件装得进预算时就是完整历史：走与 VIEWER_OPEN 相同的历史缓存/异步读取，
+		// 这样侧栏悬停预取的热缓存能直接复用，不会在点击时再从头解析一次同一份文件。
+		try {
+			const info = await stat(abs);
+			if (info.isFile() && info.size <= budget) {
+				const readAsync = getRuntime().readSessionHistoryFromFileAsync;
+				try {
+					const snapshot = await (readAsync
+						? readAsync.call(getRuntime(), abs)
+						: Promise.resolve(getRuntime().readSessionHistoryFromFile(abs)));
+					return { history: snapshot.history, truncated: false };
+				} catch {
+					// 损坏/半写入文件仍退回尾部片段语义，由渲染层走完整读取错误路径。
+				}
+			}
+		} catch {
+			// 文件不存在时交给 readSessionHistoryTail 报同样的错误。
+		}
 		return readSessionHistoryTail(abs, budget);
 	});
 

@@ -10,6 +10,7 @@ import type { ConversationParticipantViewModel } from "@shared/conversation";
 import type { ActivityTabId } from "@domains/activity-panel/registry/types";
 import type { ConversationScenario } from "@astravia-org/plugin-sdk";
 import { chatMessagesAtom } from "@shared/store/atoms";
+import { chatDockModeAtom } from "@shared/store/chat-dock-atoms";
 import { standaloneActivityActiveAtom } from "@shared/store/standalone-activity-atoms";
 import { useAtomValue } from "jotai";
 import { memo, type ReactNode } from "react";
@@ -109,6 +110,7 @@ export function DefaultChatView({
 }: DefaultChatViewProps): JSX.Element {
 	const { background } = useChatBackground();
 	const covered = useAtomValue(standaloneActivityActiveAtom) !== null;
+	const docked = useAtomValue(chatDockModeAtom) !== null;
 	const Backdrop = background.kind === "builtin" ? CHAT_BACKGROUND_COMPONENTS[background.id] : null;
 	return (
 		<PerfSendProfiler id="ChatView(total)">
@@ -142,11 +144,17 @@ export function DefaultChatView({
 					 * 窗口边缘，右边得越过这一行的 gap-2 再加 AppFrame 的 p-2（共 16px），
 					 * 而消息流本身仍然需要被裁住。
 					 */}
+					{/*
+					 * 独立模式切到别的标签时，会话只是看不见：保持尺寸与挂载，流式输出、滚动位置和草稿都不受影响。
+					 * 标签要了对话（docked）时，这一列浮到标签内容（z-10）上面、自己不接鼠标，只有 ChatDock
+					 * 露出的输入框和消息卡片接。
+					 */}
 					<div
-						inert={covered}
+						data-chat-column=""
+						inert={covered && !docked}
 						className={cn(
 							"relative isolate flex min-h-0 min-w-0 flex-1 flex-col overflow-clip [overflow-clip-margin:16px] [[data-header-overlay=true]_&]:-mt-11",
-							covered && "invisible",
+							covered && (docked ? "pointer-events-none z-20" : "invisible"),
 						)}
 					>
 						{/*
@@ -158,6 +166,7 @@ export function DefaultChatView({
 						<div
 							aria-hidden
 							data-feed-fade
+							hidden={covered}
 							className="pointer-events-none absolute inset-0 -z-10 bg-background/60"
 							style={{
 								maskImage:

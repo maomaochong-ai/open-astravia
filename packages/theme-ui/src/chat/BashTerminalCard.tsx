@@ -9,13 +9,12 @@ import {
 	useEffect,
 	useRef,
 } from "react";
+import { TOOL_PANEL_DIVIDER, TOOL_PANEL_FRAME, TOOL_PANEL_HEADER, ToolPanelIcon } from "./ToolPanel";
 
 export type BashTerminalStatus = "pending" | "success" | "error" | "cancelled";
 
 export interface BashTerminalLabels {
 	readonly metaDescription: string;
-	readonly executing: string;
-	readonly meta: string;
 }
 
 interface BashTerminalContextValue {
@@ -24,7 +23,6 @@ interface BashTerminalContextValue {
 	readonly status: BashTerminalStatus;
 	readonly isError?: boolean;
 	readonly startedAt?: number;
-	readonly durationMs?: number;
 	readonly startedAtLabel?: string;
 	readonly durationLabel?: string;
 	readonly phasesLabel?: string;
@@ -72,52 +70,49 @@ function createPrimitive(displayName: string, baseClassName: string) {
 
 export const BashTerminalCard = createPrimitive(
 	"BashTerminal.Card",
-	"group/term min-w-0 max-w-full overflow-hidden rounded-lg border border-muted-foreground/15 bg-muted/30",
+	TOOL_PANEL_FRAME,
 );
 export const BashTerminalHeader = createPrimitive(
 	"BashTerminal.Header",
-	"flex items-center gap-2 border-b border-muted-foreground/10 bg-muted/20 px-3 py-1.5",
+	TOOL_PANEL_HEADER,
 );
 export const BashTerminalCopyAction = createPrimitive(
 	"BashTerminal.CopyAction",
-	"opacity-0 transition-opacity group-hover/term:opacity-100",
+	"flex shrink-0 items-center",
 );
 
-export function BashTerminalStatusDot(): JSX.Element {
-	const { isError, status } = useBashTerminalContext("BashTerminal.StatusDot");
-	const pending = status === "pending";
-	const failed = status === "error" || isError === true;
-	return (
-		<span
-			className={`h-1.5 w-1.5 shrink-0 rounded-full ${
-				failed ? "bg-destructive/70" : pending ? "astravia-live-dot bg-primary/60" : "bg-muted-foreground/40"
-			}`}
-		/>
-	);
+export function BashTerminalStatusIcon(): JSX.Element {
+	const { isError, status } = useBashTerminalContext("BashTerminal.StatusIcon");
+	return <ToolPanelIcon icon="icon-[mdi--console-line]" failed={status === "error" || isError === true} />;
 }
 
 export function BashTerminalHeaderLabel(): JSX.Element {
-	const { headerLabel } = useBashTerminalContext("BashTerminal.HeaderLabel");
-	return <span className="min-w-0 flex-1 truncate text-[11px] text-muted-foreground/70">{headerLabel}</span>;
+	const { headerLabel, status } = useBashTerminalContext("BashTerminal.HeaderLabel");
+	return (
+		<span
+			className={`min-w-0 flex-1 truncate text-[12px] text-muted-foreground ${
+				status === "pending" ? "tool-call-shimmer-text" : ""
+			}`}
+		>
+			{headerLabel}
+		</span>
+	);
 }
 
 export function BashTerminalCommand(): JSX.Element {
 	const { command, status } = useBashTerminalContext("BashTerminal.Command");
 	const pending = status === "pending";
 	return (
-		<div className="max-h-[180px] overflow-auto px-3 py-2 font-mono text-[12px] leading-[1.55]">
-			<div className="flex min-w-0">
-				<span className="shrink-0 select-none pr-2 text-amber-500 dark:text-amber-400">$</span>
-				<pre className="m-0 min-w-0 flex-1 whitespace-pre-wrap break-words text-foreground/85">
-					{command}
-					{pending ? (
-						<span
-							className="ml-0.5 inline-block h-[1em] w-[0.5em] translate-y-[2px] bg-foreground/70 align-baseline"
-							style={{ animation: "bash-cursor-blink 1s steps(1) infinite" }}
-						/>
-					) : null}
-				</pre>
-			</div>
+		<div className="max-h-[180px] overflow-auto px-4 py-3.5 font-mono text-[12.5px] leading-[1.6]">
+			<pre className="m-0 min-w-0 whitespace-pre-wrap break-words text-foreground">
+				{command}
+				{pending ? (
+					<span
+						className="ml-0.5 inline-block h-[1em] w-[0.5em] translate-y-[2px] bg-foreground/70 align-baseline"
+						style={{ animation: "bash-cursor-blink 1s steps(1) infinite" }}
+					/>
+				) : null}
+			</pre>
 		</div>
 	);
 }
@@ -126,29 +121,18 @@ export function BashTerminalResult(): JSX.Element | null {
 	const { result, status } = useBashTerminalContext("BashTerminal.Result");
 	if (status === "pending" || !result) return null;
 	return (
-		<div className="max-h-[300px] overflow-auto border-t border-muted-foreground/10 px-3 py-2 font-mono text-[12px] leading-[1.55]">
-			<pre className="m-0 min-w-0 whitespace-pre-wrap break-words text-foreground/75">
+		<div className={`max-h-[300px] overflow-auto ${TOOL_PANEL_DIVIDER} px-4 py-3 font-mono text-[12px] leading-[1.6]`}>
+			<pre className="m-0 min-w-0 whitespace-pre-wrap break-words text-muted-foreground">
 				<AnsiText text={result} />
 			</pre>
 		</div>
 	);
 }
 
-export function BashTerminalPendingStatus(): JSX.Element | null {
-	const { labels, status } = useBashTerminalContext("BashTerminal.PendingStatus");
-	if (status !== "pending") return null;
-	return (
-		<div className="flex items-center gap-1.5 border-t border-muted-foreground/10 px-3 py-1.5 text-[10px] italic text-muted-foreground/55">
-			<span className="icon-[solar--refresh-linear] h-3 w-3 animate-spin" />
-			<span className="tool-call-shimmer-text">{labels.executing}</span>
-		</div>
-	);
-}
-
+/** 头部只显示用时；开始时间与各阶段用时放在悬停提示里。 */
 export function BashTerminalMeta(): JSX.Element | null {
 	const {
 		durationLabel,
-		durationMs,
 		labels,
 		phasesLabel,
 		startedAt,
@@ -156,26 +140,14 @@ export function BashTerminalMeta(): JSX.Element | null {
 		status,
 	} = useBashTerminalContext("BashTerminal.Meta");
 	if (status === "pending" || startedAt === undefined) return null;
+	const details = [startedAtLabel, durationLabel, phasesLabel].filter(Boolean).join(" · ");
 	return (
-		<div
-			className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5 border-t border-muted-foreground/10 px-3 py-1.5 text-[10px] text-muted-foreground/50"
-			title={labels.metaDescription}
+		<span
+			className="shrink-0 text-[11px] tabular-nums text-muted-foreground/60"
+			title={`${details}\n${labels.metaDescription}`}
 		>
-			<span className="font-medium text-muted-foreground/60">{labels.meta}</span>
-			<span className="tabular-nums">{startedAtLabel}</span>
-			{durationMs !== undefined && durationLabel ? (
-				<>
-					<span className="text-muted-foreground/30">·</span>
-					<span className="tabular-nums">{durationLabel}</span>
-				</>
-			) : null}
-			{phasesLabel ? (
-				<>
-					<span className="text-muted-foreground/30">·</span>
-					<span className="break-all">{phasesLabel}</span>
-				</>
-			) : null}
-		</div>
+			{durationLabel ?? startedAtLabel}
+		</span>
 	);
 }
 
@@ -200,14 +172,14 @@ export function BashTerminalBackgroundTaskTail({
 			{tail ? (
 				<div
 					ref={tailRef}
-					className="max-h-[180px] overflow-auto border-t border-muted-foreground/10 px-3 py-2 font-mono text-[12px] leading-[1.55]"
+					className={`max-h-[180px] overflow-auto ${TOOL_PANEL_DIVIDER} px-4 py-3 font-mono text-[12px] leading-[1.6]`}
 				>
-					<pre className="m-0 min-w-0 whitespace-pre-wrap break-words text-foreground/75">
+					<pre className="m-0 min-w-0 whitespace-pre-wrap break-words text-muted-foreground">
 						<AnsiText text={tail} />
 					</pre>
 				</div>
 			) : null}
-			<div className="flex items-center gap-1.5 border-t border-muted-foreground/10 px-3 py-1.5 text-[10px] italic text-muted-foreground/55">
+			<div className={`flex items-center gap-1.5 ${TOOL_PANEL_DIVIDER} px-4 py-2 text-[11px] text-muted-foreground/70`}>
 				{children}
 			</div>
 		</>
@@ -218,12 +190,11 @@ export const BashTerminal = {
 	Root: BashTerminalRoot,
 	Card: BashTerminalCard,
 	Header: BashTerminalHeader,
-	StatusDot: BashTerminalStatusDot,
+	StatusIcon: BashTerminalStatusIcon,
 	HeaderLabel: BashTerminalHeaderLabel,
 	CopyAction: BashTerminalCopyAction,
 	Command: BashTerminalCommand,
 	Result: BashTerminalResult,
-	PendingStatus: BashTerminalPendingStatus,
 	Meta: BashTerminalMeta,
 	BackgroundTaskTail: BashTerminalBackgroundTaskTail,
 } as const;

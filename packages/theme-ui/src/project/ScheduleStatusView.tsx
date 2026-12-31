@@ -52,7 +52,7 @@ export function ScheduleStatusView({
 							<div className="relative flex h-2 w-2 shrink-0">
 								<span
 									className={`absolute inline-flex h-full w-full rounded-full ${
-										task.enabled ? "animate-ping bg-emerald-400 opacity-50" : ""
+										task.enabled ? "astravia-live-ping bg-emerald-400 opacity-0" : ""
 									}`}
 								/>
 								<span

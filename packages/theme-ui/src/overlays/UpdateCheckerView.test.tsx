@@ -1,6 +1,6 @@
-import { renderToStaticMarkup } from "react-dom/server";
+﻿import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { shouldShowUpdateDetail, UpdateCheckerDetail, type UpdateCheckerViewLabels } from "./UpdateCheckerView";
+import { shouldShowUpdateDetail, UpdateCheckerDetail, UpdateCheckerView, type UpdateCheckerViewLabels } from "./UpdateCheckerView";
 // 从 barrel 取归一化函数：desktop 侧读的是同一入口，这条引用保证导出没被删改。
 import { normalizeReleaseNote } from "./index";
 
@@ -102,5 +102,41 @@ describe("UpdateCheckerDetail", () => {
 	it("hides the detail card once the update is ready", () => {
 		expect(shouldShowUpdateDetail("available")).toBe(true);
 		expect(shouldShowUpdateDetail("ready")).toBe(false);
+	});
+});
+
+describe("UpdateCheckerView standalone composition", () => {
+	it("forwards download progress to the action button", () => {
+		const html = renderToStaticMarkup(
+			<UpdateCheckerView
+				checking={false}
+				currentVersion="0.6.77"
+				labels={labels}
+				onCheck={() => {}}
+				onPrimary={() => {}}
+				phase="downloading"
+				progress={0.42}
+				statusText=""
+			/>,
+		);
+
+		expect(html).toContain("Downloading 42%");
+		expect(html).not.toContain("Downloading 0%");
+	});
+
+	it("keeps a usable action when ready without onRestart", () => {
+		const html = renderToStaticMarkup(
+			<UpdateCheckerView
+				checking={false}
+				currentVersion="0.6.77"
+				labels={labels}
+				onPrimary={() => {}}
+				phase="ready"
+				statusText=""
+			/>,
+		);
+
+		expect(html).toContain('data-testid="updater-check"');
+		expect(html).toContain("Restart");
 	});
 });

@@ -25,11 +25,6 @@ export function formatDimensions(width: number | undefined, height: number | und
 	return `${width} x ${height}`;
 }
 
-export function formatSignedCount(value: number): string {
-	if (value > 0) return `+${value}`;
-	return String(value);
-}
-
 export function lineCount(text: string): number {
 	if (text.length === 0) return 0;
 	return text.split("\n").length;

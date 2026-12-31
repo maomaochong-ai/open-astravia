@@ -75,6 +75,7 @@ export function DrawerCard({
 
 	return (
 		<div
+			data-drawer-card=""
 			className={[
 				"absolute bottom-full left-1/2 z-10 w-[92%] -translate-x-1/2 overflow-visible",
 				className,

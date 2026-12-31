@@ -23,7 +23,7 @@ export function useTitlebarAnchor(layoutKey: string, fallbackCenter?: number): v
 		let last: number | undefined;
 		const report = (): void => {
 			frame = null;
-			// 铺满态没有页头锚点可量，用调用方给的兜底中线，让红绿灯回到默认位置而不是停在旧值。
+			// 没有可量的页头锚点时用调用方给的兜底中线，让红绿灯回到默认位置而不是停在旧值。
 			const center = measureTitlebarCenter(document) ?? fallbackCenter;
 			if (center === undefined || center === last) return;
 			last = center;

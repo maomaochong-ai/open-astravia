@@ -11,6 +11,7 @@ import type {
 	AbilityLedgerType,
 } from "../../preload/api-types/abilities.js";
 import { ABILITY_LEDGER_SCHEMA_VERSION, migrateAbilityLedgerConfig } from "./ability-ledger-migrations.js";
+import { COMMUNITY_MARKETPLACE_SOURCE_ID } from "./open-marketplace/official-marketplace-source.js";
 
 /**
  * 能力安装台账（ADR-0049）。
@@ -257,7 +258,13 @@ function keepsOrigin(previous: AbilityLedgerEntry["origin"], next: AbilityLedger
 			: origin?.kind === "github-repository"
 				? `repository:${origin.repository.toLowerCase()}`
 				: undefined;
-	return sourceOf(previous) === sourceOf(next);
+	if (sourceOf(previous) === sourceOf(next)) return true;
+	// 社区索引也覆盖直接从仓库安装的插件（与 marketplace-blocklist 的 isCoveredBy 一致）；
+	// 同一社区来源下换一种安装入口不应清掉封禁。
+	const isCommunity = (origin: AbilityLedgerEntry["origin"]) =>
+		origin?.kind === "github-marketplace" && origin.sourceId === COMMUNITY_MARKETPLACE_SOURCE_ID;
+	const isRepository = (origin: AbilityLedgerEntry["origin"]) => origin?.kind === "github-repository";
+	return (isCommunity(previous) && isRepository(next)) || (isRepository(previous) && isCommunity(next));
 }
 
 /** 记录或解除（`undefined`）市场对已装插件的封禁；不在台账里的插件忽略。 */

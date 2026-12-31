@@ -32,6 +32,11 @@ export interface RuntimeSessionCatalog {
 	ownsSession(sessionPath: string): Promise<boolean>;
 	listProjects(): Promise<readonly ProjectInfo[]>;
 	listSessions(cwd: string, sessionDir?: string): Promise<readonly SessionHistoryInfo[]>;
+	/**
+	 * 只读一个会话的摘要，结果与它在 `listSessions` 里的那一条相同；不属于本目录的格式或读不出来时返回 undefined。
+	 * 可选：只想知道几个已知路径的标题时用它，列目录要完整读取其中每个会话文件。
+	 */
+	describeSession?(sessionPath: string, fallbackCwd: string): Promise<SessionHistoryInfo | undefined>;
 	renameSession(sessionPath: string, name: string): Promise<void>;
 	deleteSessionArtifacts(sessionPath: string): Promise<void>;
 	/** 把会话的运行目录改成 `cwd`；会话文件与路径不变。可选：不支持的存储格式不实现。 */
@@ -122,6 +127,14 @@ export class CompositeRuntimeSessionCatalog implements RuntimeSessionCatalog {
 			}
 		}
 		return Array.from(sessions.values()).sort((left, right) => right.modifiedAt - left.modifiedAt);
+	}
+
+	async describeSession(sessionPath: string, fallbackCwd: string): Promise<SessionHistoryInfo | undefined> {
+		for (const catalog of this.catalogs) {
+			const session = await catalog.describeSession?.(sessionPath, fallbackCwd);
+			if (session) return session;
+		}
+		return undefined;
 	}
 
 	async renameSession(sessionPath: string, name: string): Promise<void> {

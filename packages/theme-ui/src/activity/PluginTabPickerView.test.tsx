@@ -11,7 +11,7 @@ const labels = {
 	menu: "Open tab menu",
 	moreTabs: "More tabs",
 	hiddenPanels: "Hidden panels",
-	availablePanels: "Available panels",
+	availablePlugins: "Available plugins",
 };
 
 let root: Root | null = null;
@@ -34,14 +34,24 @@ async function openMenu(container: HTMLElement): Promise<void> {
 	const trigger = container.querySelector("button");
 	expect(trigger).not.toBeNull();
 	await act(async () => {
-		trigger?.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+		trigger?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
 	});
 }
 
-function findButtonByText(text: string): HTMLButtonElement | undefined {
-	return Array.from(document.querySelectorAll("button")).find((candidate) =>
-		candidate.textContent?.includes(text),
-	);
+function menuItems(): HTMLElement[] {
+	return Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]'));
+}
+
+function findMenuItem(text: string): HTMLElement | undefined {
+	return menuItems().find((candidate) => candidate.textContent?.includes(text));
+}
+
+async function clickMenuItem(text: string): Promise<void> {
+	const item = findMenuItem(text);
+	expect(item).toBeDefined();
+	await act(async () => {
+		item?.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+	});
 }
 
 describe("PluginTabPickerView", () => {
@@ -72,18 +82,14 @@ describe("PluginTabPickerView", () => {
 
 		await openMenu(container);
 
-		const sectionTitle = Array.from(document.querySelectorAll("div")).find(
-			(node) => node.textContent === labels.availablePanels,
-		);
-		expect(sectionTitle).toBeDefined();
+		const sectionTitle = document.querySelector<HTMLElement>('[data-slot="dropdown-menu-label"]');
+		expect(sectionTitle?.textContent).toBe(labels.availablePlugins);
 
-		const scroller = sectionTitle?.closest("[data-radix-popper-content-wrapper]")
-			? sectionTitle.parentElement
-			: sectionTitle?.parentElement;
-		// 面板列表容器必须限定高度并允许纵向滚动，否则插件多到超出视口就切换不动了。
-		expect(scroller?.className).toContain("overflow-y-auto");
-		expect(scroller?.className).toContain("max-h-");
-		expect(scroller?.querySelectorAll("button").length).toBe(availableTabs.length);
+		const content = sectionTitle?.closest<HTMLElement>('[data-slot="dropdown-menu-content"]');
+		// 菜单内容必须限定高度并允许纵向滚动，否则插件多到超出视口就切换不动了。
+		expect(content?.className).toContain("overflow-y-auto");
+		expect(content?.className).toContain("max-h-");
+		expect(menuItems()).toHaveLength(availableTabs.length);
 	});
 
 	it("从菜单里添加面板、切到收纳页签或恢复隐藏页签都会回传对应的 key", async () => {
@@ -104,29 +110,19 @@ describe("PluginTabPickerView", () => {
 		);
 
 		await openMenu(container);
-
-		await act(async () => {
-			findButtonByText("Browser")?.dispatchEvent(
-				new MouseEvent("click", { bubbles: true, cancelable: true }),
-			);
-		});
+		await clickMenuItem("Browser");
 		expect(onAttachTab).toHaveBeenCalledWith("browser");
+		expect(menuItems()).toHaveLength(0);
 
 		await openMenu(container);
-		await act(async () => {
-			findButtonByText("Ports")?.dispatchEvent(
-				new MouseEvent("click", { bubbles: true, cancelable: true }),
-			);
-		});
+		await clickMenuItem("Ports");
 		expect(onSelectOverflow).toHaveBeenCalledWith("ports");
 
 		await openMenu(container);
-		await act(async () => {
-			findButtonByText("Debug")?.dispatchEvent(
-				new MouseEvent("click", { bubbles: true, cancelable: true }),
-			);
-		});
+		await clickMenuItem("Debug");
 		expect(onRestore).toHaveBeenCalledWith("debug");
+		// 恢复隐藏页签时不收起菜单，方便连续操作。
+		expect(menuItems().length).toBeGreaterThan(0);
 	});
 
 	it("有收纳页签时按钮显示数量，只有可添加面板时显示加号图标", () => {

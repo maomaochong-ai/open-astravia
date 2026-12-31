@@ -184,6 +184,80 @@ describe("SwarmSessionService app-restart pause", () => {
 		expect(prompts).toEqual([]);
 	});
 
+	it("rebinds a swarm record to the session that reopened it and does not re-pause on polling", async () => {
+		const entries: Array<{ type: string; customType?: string; data?: unknown }> = [];
+		const appended: Array<{ sessionId: string; data: unknown }> = [];
+		const stored = swarmDocument(
+			[{ id: "worker-1", handle: "api", sessionId: "w1", state: "running", unfinishedTurn: true }],
+			{
+				status: "running",
+				updatedAt: 3,
+				coordinator: { id: "coordinator:swarm-1", sessionId: "previous-runtime-session" },
+			},
+		);
+		entries.push({
+			type: "custom",
+			customType: SWARM_SESSION_STATE_CUSTOM_TYPE,
+			data: { customType: SWARM_SESSION_STATE_CUSTOM_TYPE, session: stored },
+		});
+		const runtime = {
+			readSessionDocument: vi.fn((sessionId: string) => {
+				if (sessionId !== "current-runtime-session") throw new Error(`Unknown session: ${sessionId}`);
+				return { entries: [...entries] };
+			}),
+			appendSessionMetadataEntry: vi.fn(async (sessionId: string, customType: string, data?: unknown) => {
+				entries.push({ type: "custom", customType, data });
+				appended.push({ sessionId, data });
+			}),
+			getSessionPath: vi.fn(() => "/sessions/s.jsonl"),
+			invokeSessionExtensionSync: vi.fn(),
+			promptWhenAvailable: vi.fn(async () => ({ status: "completed" as const })),
+			deliverSessionContext: vi.fn(async () => undefined),
+			getState: () => ({ isStreaming: false }),
+			getMessages: () => [],
+			subscribe: () => () => undefined,
+			abort: vi.fn(async () => undefined),
+			createSession: vi.fn(async () => ({ sessionId: "worker-session" })),
+			disposeSession: vi.fn(async () => undefined),
+			readSessionWorkingDirectory: vi.fn(() => "/work"),
+			readSessionAvailableModels: vi.fn(() => []),
+			readSessionCurrentModel: vi.fn(() => undefined),
+			updateSettings: vi.fn(async () => undefined),
+		} as unknown as RuntimeHost;
+		const service = new SwarmSessionService({ runtime: () => runtime });
+		const first = service.findByCoordinator("current-runtime-session");
+		expect(first?.status).toBe("paused");
+		expect(first?.pauseReason).toBe("app-restart");
+		expect(first?.coordinator.sessionId).toBe("current-runtime-session");
+		await vi.waitFor(() => expect(appended).toHaveLength(1));
+		expect(appended[0]?.sessionId).toBe("current-runtime-session");
+		const pausedAt = first?.pausedAt;
+		for (let index = 0; index < 3; index += 1) {
+			const polled = service.findByCoordinator("current-runtime-session");
+			expect(polled?.pausedAt).toBe(pausedAt);
+			expect(polled?.coordinator.sessionId).toBe("current-runtime-session");
+		}
+		expect(appended).toHaveLength(1);
+		const resumed = await service.resumeAfterRestart("swarm-1", "continue");
+		expect(resumed.status).toBe("running");
+		expect(resumed.pauseReason).toBeUndefined();
+	});
+
+	it("clears the app-restart pause when keeping a swarm running from the end stage", async () => {
+		const { service } = restartService(
+			swarmDocument([{ id: "worker-1", handle: "api", sessionId: "w1", state: "paused", unfinishedTurn: true }], {
+				status: "paused",
+				pauseReason: "app-restart",
+				pausedAt: 7,
+			}),
+		);
+		service.findByCoordinator("coordinator-session");
+		const resumed = await service.endSwarm("swarm-1", undefined, { kind: "continue" });
+		expect(resumed.status).toBe("running");
+		expect(resumed.pauseReason).toBeUndefined();
+		expect(resumed.pausedAt).toBeUndefined();
+	});
+
 	it("returns from resume immediately instead of waiting for the coordinator merge turn", async () => {
 		const session = swarmDocument([{ id: "worker-1", handle: "api", sessionId: "w1", state: "completed" }], {
 			status: "paused",
