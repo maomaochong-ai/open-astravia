@@ -99,7 +99,10 @@ afterEach(cleanup);
 describe("ChatView header in standalone mode", () => {
 	it("renders the session as the first tab and hides the plain title", () => {
 		const { store } = setup();
-		expect(screen.getByRole("tab", { name: "standalone.session" }).title).toBe("My session");
+		const sessionTab = screen.getByRole("tab", { name: "standalone.session" });
+		expect(sessionTab.title).toBe("My session");
+		// 会话标签里的面包屑用 inTab，不再可点击跳去项目页。
+		expect(sessionTab.parentElement?.textContent).toContain("crumb in tab");
 		expect(screen.getAllByRole("tab")).toHaveLength(2);
 		expect(store.get(pageHeaderTitleHiddenAtom)).toBe(true);
 	});

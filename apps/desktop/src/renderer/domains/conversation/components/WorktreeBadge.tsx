@@ -69,6 +69,7 @@ export function WorktreeBadge({
 	session,
 	onOpen,
 	compact = false,
+	className,
 }: {
 	readonly worktree: SessionWorktree;
 	/** 顶栏里正看着的会话：菜单里可以把它搬回项目目录。 */
@@ -77,6 +78,7 @@ export function WorktreeBadge({
 	readonly onOpen?: () => void;
 	/** 窄屏：只留分支图标，分支名进悬停提示和菜单。 */
 	readonly compact?: boolean;
+	readonly className?: string;
 }): JSX.Element {
 	const { t } = useTranslation("chat");
 	const setConfirm = useSetAtom(confirmDialogAtom);
@@ -113,7 +115,10 @@ export function WorktreeBadge({
 					title={removing ? t("worktreeCleanup.removing") : t("worktreeBadge.title", { branch })}
 					aria-label={t("worktreeBadge.title", { branch })}
 					aria-busy={removing || undefined}
-					className="no-drag flex min-w-0 max-w-[11rem] shrink items-center gap-1 text-[13px] text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:text-foreground data-[state=open]:text-foreground"
+					className={cn(
+						"no-drag flex min-w-0 max-w-[11rem] shrink items-center gap-1 text-[13px] text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:text-foreground data-[state=open]:text-foreground",
+						className,
+					)}
 				>
 					<span
 						className={cn(

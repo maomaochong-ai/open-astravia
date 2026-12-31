@@ -1551,7 +1551,7 @@ a {
 
 @source inline("icon-[solar--palette-2-linear]");
 /* 常规页头下，仅展开的新会话停靠栏抵消 AppFrame 右侧和底部的 p-2。 */
-.app-main-frame:not([data-header-overlay]) .new-session-layout > [data-activity-panel-dock="open"] {
+.app-main-frame:not([data-header-overlay]) .new-session-layout [data-activity-panel-dock="open"] {
 	height: auto;
 	margin-right: -0.5rem;
 	margin-bottom: -0.5rem;

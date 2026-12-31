@@ -67,7 +67,7 @@ function NewSessionPageContent(): JSX.Element {
 		setHeaderLeftSlot(
 			<StandaloneTabs
 				sessionTitle={model.contextLabel}
-				sessionCrumb={<SessionHeaderCrumb cwd={crumbCwd} />}
+				sessionCrumb={<SessionHeaderCrumb cwd={crumbCwd} inTab />}
 				sessionLabel={t("standalone.newSession")}
 			/>,
 		);

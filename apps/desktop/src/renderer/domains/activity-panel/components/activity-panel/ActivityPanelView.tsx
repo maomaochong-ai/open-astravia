@@ -194,11 +194,17 @@ export function ActivityPanelView({
 				// 盖住会话列，由外层内容行定位；会话在前台时藏起但不卸载。
 				<div
 					data-activity-standalone-stage=""
-					className={model.standalone.active !== null ? "absolute inset-0 z-10 flex min-w-0 flex-col" : "hidden"}
-				>
-					<Frame className="rounded-xl border-border/60 bg-background [--activity-surface:var(--background)]">
-						<div ref={registerStandaloneOutlet} className="flex min-h-0 flex-1 flex-col" />
-					</Frame>
+				// 顶栏浮在内容上方时独立舞台从顶栏下缘开始（44px 顶栏 + 8px 间隙），否则内容会被页头压住。
+				className={
+					model.standalone.active !== null
+						? "absolute inset-0 z-10 flex min-w-0 flex-col [[data-header-overlay=true]_&]:top-13"
+						: "hidden"
+				}
+			>
+				{/* 与顶栏标签连成一整块：不画边线与圆角，底色取页面底色。 */}
+				<Frame className="rounded-none border-0 bg-background [--activity-surface:var(--background)]">
+					<div ref={registerStandaloneOutlet} className="flex min-h-0 flex-1 flex-col" />
+				</Frame>
 				</div>
 			)}
 			{model.dockPreviewBounds && (

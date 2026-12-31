@@ -8,9 +8,18 @@ import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@astravia-org/theme-ui/chat/NewSessionPageLayoutView", () => ({
-	// 只关心背景槽：其余槽位在这里无关，不渲染也就不会拉起整棵输入栏。
-	NewSessionPageLayoutView: ({ background }: { background?: ReactNode }) => (
-		<div data-testid="background-slot">{background}</div>
+	// 这里只验证外层布局：背景槽用于纹理用例，dropZone 用于独立模式顶栏让位。
+	NewSessionPageLayoutView: ({
+		background,
+		dropZone,
+	}: {
+		background?: ReactNode;
+		dropZone?: (children: ReactNode) => ReactNode;
+	}) => (
+		<>
+			<div data-testid="background-slot">{background}</div>
+			{dropZone?.(<div data-testid="layout-children" />)}
+		</>
 	),
 }));
 
@@ -117,6 +126,19 @@ async function renderPage() {
 
 beforeEach(() => {
 	window.localStorage.clear();
+});
+
+describe("新会话页独立模式布局", () => {
+	it("沉浸式顶栏下为独立模式舞台留出层级，主列内容不被页头遮挡", async () => {
+		await renderPage();
+		const column = document.querySelector<HTMLElement>("[data-new-session-column]");
+		expect(column).not.toBeNull();
+		expect(column?.className).toContain("[[data-header-overlay=true]_&]:-mt-11");
+		expect(column?.className).toContain("[[data-header-overlay=true]_&]:pt-11");
+		const row = column?.parentElement;
+		expect(row?.className).toContain("[[data-header-overlay=true]_&]:pt-11");
+		expect(column?.querySelector('[data-testid="layout-children"]')).not.toBeNull();
+	}, 20_000);
 });
 
 afterEach(() => {

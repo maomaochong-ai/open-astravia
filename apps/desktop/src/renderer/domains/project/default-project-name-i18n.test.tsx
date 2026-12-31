@@ -82,6 +82,20 @@ describe("the default conversation project follows the app language", () => {
 		expect(await crumbText()).toBe("对话/");
 	});
 
+	it("hides the default project name inside a standalone session tab", async () => {
+		await i18n.changeLanguage("en");
+		const store = createStore();
+		store.set(projectsAtom, [defaultProject, userProject]);
+		store.set(defaultConversationCwdAtom, DEFAULT_CWD);
+		const { container } = render(
+			<Provider store={store}>
+				<SessionHeaderCrumb cwd={DEFAULT_CWD} inTab />
+			</Provider>,
+		);
+		await act(async () => {});
+		expect(container.textContent).toBe("");
+	});
+
 	it("switches the breadcrumb when the language changes, without reloading the project list", async () => {
 		await i18n.changeLanguage("zh");
 		const store = createStore();

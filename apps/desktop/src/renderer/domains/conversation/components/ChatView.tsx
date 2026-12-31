@@ -216,7 +216,7 @@ export function ChatView(props: ChatViewProps): JSX.Element {
 		setHeaderLeftSlot(
 			<>
 				{standaloneMode ? null : <SessionHeaderCrumb cwd={crumbCwd} />}
-				<StandaloneTabs sessionTitle={sessionTitle} sessionCrumb={<SessionHeaderCrumb cwd={crumbCwd} />} />
+				<StandaloneTabs sessionTitle={sessionTitle} sessionCrumb={<SessionHeaderCrumb cwd={crumbCwd} inTab />} />
 			</>,
 		);
 		return () => setHeaderLeftSlot(null);

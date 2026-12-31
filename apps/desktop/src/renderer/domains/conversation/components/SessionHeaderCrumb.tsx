@@ -16,8 +16,17 @@ import { useSessionWorktree, WorktreeBadge } from "./WorktreeBadge";
 /**
  * 会话页顶栏标题前的面包屑：「项目 / 标题」，会话在 worktree 里时是「项目 / 分支 / 标题」。
  * 标题由顶栏自己画，这里画到最后一道斜杠为止。窄屏时项目名收起，分支只留图标。
+ *
+ * `inTab`：放在独立模式的会话标签里。项目名是标签的一部分，点击切回对话而不是离开会话页；
+ * 「对话」项目不写项目名，免得读成「对话 / 对话」。窄屏时整段不显示。分支菜单照常可用。
  */
-export function SessionHeaderCrumb({ cwd }: { readonly cwd: string | null }): JSX.Element | null {
+export function SessionHeaderCrumb({
+	cwd,
+	inTab = false,
+}: {
+	readonly cwd: string | null;
+	readonly inTab?: boolean;
+}): JSX.Element | null {
 	const { t } = useTranslation("chat");
 	const { worktree, refresh } = useSessionWorktree(cwd);
 	const projects = useAtomValue(projectsAtom);
@@ -33,9 +42,9 @@ export function SessionHeaderCrumb({ cwd }: { readonly cwd: string | null }): JS
 	const project = projects.find((item) => item.cwd === projectCwd);
 	const projectName = project ? projectDisplayName(project) : pathBasename(projectCwd);
 	// 「对话」项目没有详情页。
-	const linked = project !== undefined && !project.isDefault;
-	const showProject = !narrow;
-	if (!showProject && !worktree) return null;
+	const linked = !inTab && project !== undefined && !project.isDefault;
+	const showProject = !narrow && !(inTab && project?.isDefault);
+	if (!showProject && (!worktree || (inTab && narrow))) return null;
 
 	const openProject = (): void => {
 		void (async () => {
@@ -77,6 +86,8 @@ export function SessionHeaderCrumb({ cwd }: { readonly cwd: string | null }): JS
 						session={activeSession ? { path: activeSession.sessionPath, cwd: activeSession.cwd } : undefined}
 						onOpen={refresh}
 						compact={narrow}
+						// 标签的点击范围盖住整格（见 StandaloneTabsView），徽标要浮在它上面才点得到。
+						className={inTab ? "pointer-events-auto relative z-10" : undefined}
 					/>
 					<Slash />
 				</>

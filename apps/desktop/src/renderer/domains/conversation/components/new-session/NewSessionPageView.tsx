@@ -135,24 +135,29 @@ export function NewSessionPageView({
 		: { duration: PANEL_REVEAL_DURATION * 0.6, ease: PANEL_REVEAL_EASE };
 
 	return (
-		<div className="new-session-layout relative flex h-full min-w-0 flex-1">
+		<div className="new-session-layout relative flex h-full min-w-0 flex-1 flex-col bg-background">
 			<NewSessionBackground layer="page" />
+			{/* 沉浸式顶栏（main[data-header-overlay]）浮在内容上：整行先让出顶栏高度，活动面板从顶栏下方开始；
+			    主列再用负 margin 抵回去，让背景铺到顶栏下面，内容用同样高的 padding 避开顶栏。 */}
+			<div className="relative flex min-h-0 flex-1 [[data-header-overlay=true]_&]:pt-11">
 			<NewSessionPageLayoutView
 				isShort={isShort}
 				background={<NewSessionBackground layer="column" />}
 				themedBackground={<ThemedNewSessionBackground />}
 				dropZone={(children) => (
+					// 独立模式切到别的标签时本页只是看不见，仍保持挂载：草稿、附件和已选的项目、分支都不受影响。
 					<div
+						data-new-session-column=""
 						inert={covered}
 						className={cn(
-							"relative flex h-full min-w-0 flex-1 flex-col overflow-hidden bg-background",
+							"relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-background [[data-header-overlay=true]_&]:-mt-11 [[data-header-overlay=true]_&]:pt-11",
 							covered && "invisible",
 							className,
 						)}
-						>
-							{children}
-							{/* 走全局提示，不占页面版面；放在这里是为了只在新会话页出现。 */}
-							<SponsorWelcomeToast />
+					>
+						{children}
+						{/* 走全局提示，不占页面版面；放在这里是为了只在新会话页出现。 */}
+						<SponsorWelcomeToast />
 						</div>
 					)}
 					hero={
@@ -279,6 +284,7 @@ export function NewSessionPageView({
 					activeRuntimeIds,
 				)}
 			/>
+			</div>
 		</div>
 	);
 }
