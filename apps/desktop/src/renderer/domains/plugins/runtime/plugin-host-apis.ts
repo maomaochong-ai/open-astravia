@@ -27,8 +27,8 @@ import { activeSessionAtom, languageAtom, openUrlInBrowserAtom } from "@shared/s
 import { projectsAtom } from "@shared/store/project-atoms";
 import { showToast } from "@shared/store/toast-atoms";
 import { getDefaultStore } from "jotai";
-import { prepareSubagentRecord } from "../../conversation/services/open-subagent-record";
 import { router } from "../../../router";
+import { prepareSubagentRecord } from "../../conversation/services/open-subagent-record";
 import { normalizeBrowserOpenUrl } from "./browser-open-policy";
 import { trackActivationDisposable } from "./plugin-activation-disposables";
 import {
