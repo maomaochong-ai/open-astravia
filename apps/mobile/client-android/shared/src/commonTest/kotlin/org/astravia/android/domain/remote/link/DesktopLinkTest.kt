@@ -237,13 +237,12 @@ class DesktopLinkTest {
             assertTrue(eventually { link.snapshot.value.isUsable })
             announceScreen(desktop)
             assertTrue(eventually(timeoutMs = 15_000) { attempts == 1 })
-            // The attempt times out at 12 s, then waits p2pProbeIntervalMs (20 s) before a second.
-            advanceTimeBy(31_000)
+            // After the first failure (immediate close or the 12 s connect timeout), the probe
+            // waits out p2pProbeIntervalMs (20 s) before a second attempt.
+            advanceTimeBy(15_000)
             runCurrent()
             assertEquals(1, attempts)
-            advanceTimeBy(2_000)
-            runCurrent()
-            assertTrue(eventually(timeoutMs = 5_000) { attempts == 2 })
+            assertTrue(eventually(timeoutMs = 25_000) { attempts == 2 })
         }
 
     @Test

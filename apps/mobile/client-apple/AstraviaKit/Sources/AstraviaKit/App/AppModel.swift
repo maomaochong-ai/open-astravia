@@ -1155,13 +1155,13 @@ public final class AppModel {
 		guard !trimmed.isEmpty else { return nil }
 		let localId = "local-session-\(UUID().uuidString)"
 		// Assigned rather than dispatched: a local id has nothing to cache.
-		var transcript = TranscriptReducer.reduce(.empty, .history(entries: [], state: RemoteSessionState(status: .running)))
-		transcript = TranscriptReducer.reduce(transcript, .localUser(
+		var initialTranscript = TranscriptReducer.reduce(.empty, .history(entries: [], state: RemoteSessionState(status: .running)))
+		initialTranscript = TranscriptReducer.reduce(initialTranscript, .localUser(
 			text: trimmed,
 			at: WallClock.nowMs(),
 			attachments: attachments.map { TranscriptAttachment(kind: $0.kind, name: $0.name) }
 		))
-		setTranscript(localId, transcript, historyLoaded: true)
+		setTranscript(localId, initialTranscript, historyLoaded: true)
 		startingSessions.insert(localId)
 		rememberModel(ModelChoice(modelKey: modelKey, thinkingLevel: thinkingLevel))
 		Task {

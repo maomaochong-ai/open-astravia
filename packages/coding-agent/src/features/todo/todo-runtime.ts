@@ -41,6 +41,7 @@ export class CodingAgentTodoRuntime implements CodingAgentTodoRuntimePort {
 	private activeTurn = false;
 	private restoring = false;
 	private disposed = false;
+	private initialPlanPending = false;
 
 	constructor(options: CodingAgentTodoRuntimeOptions = {}) {
 		this.state = options.state ?? new TodoState();
@@ -75,6 +76,13 @@ export class CodingAgentTodoRuntime implements CodingAgentTodoRuntimePort {
 	initializeTodoItems(contents: readonly string[], lockSource?: TodoLockSource): void {
 		this.state.createMany([...contents]);
 		if (lockSource) this.state.lock(lockSource);
+		this.initialPlanPending = contents.length > 0;
+	}
+
+	consumeInitialPlan(): boolean {
+		if (!this.initialPlanPending) return false;
+		this.initialPlanPending = false;
+		return true;
 	}
 
 	readItems(): readonly TodoItem[] {

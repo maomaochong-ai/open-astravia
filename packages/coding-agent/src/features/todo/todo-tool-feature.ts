@@ -88,5 +88,7 @@ export function createCodingAgentTodoRuntimeFeature(
  */
 function clearStalePlan(runtime: CodingAgentTodoRuntime): void {
 	if (runtime.readItems().length === 0) return;
+	// 子代理/工作流首轮带有外部预置的初始待办时，应保留到第一轮执行完再清。
+	if (runtime.consumeInitialPlan?.()) return;
 	runtime.clear();
 }
