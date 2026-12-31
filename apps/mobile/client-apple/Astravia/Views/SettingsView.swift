@@ -1,7 +1,7 @@
 import SwiftUI
 import AstraviaKit
 
-/// Settings as a sheet on wide iPad windows, matching `TaskBoardSheet`.
+/// Settings as a sheet on wide iPad windows.
 struct SettingsSheet: View {
 	@Environment(Router.self) private var router
 
@@ -50,6 +50,11 @@ struct SettingsView: View {
 					Text(L10n.Settings.unpairHint)
 				}
 			}
+
+			Section {
+				LabeledContent(L10n.Settings.version, value: AppVersion.label(info: Bundle.main.infoDictionary))
+					.accessibilityIdentifier("settings.version")
+			}
 		}
 		.navigationTitle(L10n.Settings.title)
 		.navigationBarTitleDisplayMode(.large)
@@ -87,11 +92,13 @@ struct SettingsView: View {
 					LabeledContent(L10n.Settings.latency, value: latency)
 					LabeledContent(L10n.Settings.load, value: load)
 				}
-				Button { router.openRemote() } label: {
-					Label(L10n.Remote.title, systemImage: "display")
+				if RemoteControlEntry.isOffered {
+					Button { router.openRemote() } label: {
+						Label(L10n.Remote.title, systemImage: "display")
+					}
+					.foregroundStyle(Theme.ink)
+					.accessibilityIdentifier("settings.remote")
 				}
-				.foregroundStyle(Theme.ink)
-				.accessibilityIdentifier("settings.remote")
 				Button(L10n.Settings.rescan) { router.openPairing() }
 					.foregroundStyle(Theme.ink)
 					.accessibilityIdentifier("settings.rescan")

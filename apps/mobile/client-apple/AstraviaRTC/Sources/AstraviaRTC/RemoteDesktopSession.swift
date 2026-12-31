@@ -12,7 +12,7 @@ private let log = Logger(subsystem: "com.astravia.mobile", category: "remote-des
 /// remote desktop page (port of Android's `NativeRemoteDesktopSession`).
 ///
 /// The screen's video slot exists from the start but stays empty until the page
-/// subscribes (`screen.subscribe`), so a session that only carries the
+/// subscribes (`screen.subscribe`, ADR-0140), so a session that only carries the
 /// control channel costs neither side a capture.
 ///
 /// Once connected directly, the session no longer needs the relay: if signaling drops
@@ -90,7 +90,7 @@ public final class RemoteDesktopSession {
 		let delegate = PeerDelegate(owner: self)
 		self.delegate = delegate
 		let configuration = RTCConfiguration()
-		// STUN only, kept in step with Android and REMOTE_DESKTOP_ICE_SERVERS: only
+		// STUN only (ADR-0135), kept in step with Android and REMOTE_DESKTOP_ICE_SERVERS: only
 		// servers reachable in mainland China without a proxy. One a proxy carries (Google,
 		// Cloudflare) can answer first with the proxy's exit, and the link then goes through it.
 		configuration.iceServers = [
@@ -124,8 +124,32 @@ public final class RemoteDesktopSession {
 		guard phase != .stopped else { return }
 		note("stopped: \(reason)")
 		phase = .stopped
-		if socket != nil, !sessionId.isEmpty {
-			sendSignal(.end(sessionId: sessionId, reason: .peerClosed))
+		// Let the end frame leave before the socket goes: the desktop then stops capturing
+		// at once instead of waiting for ICE to time out.
+		let endingSocket = socket
+		let endingSession = urlSession
+		socket = nil
+		urlSession = nil
+		if let endingSocket, !sessionId.isEmpty {
+			let line = RemoteDesktopProtocol.encode(.end(sessionId: sessionId, reason: .peerClosed)) + "\n"
+			let closeOnce = CloseOnce()
+			endingSocket.send(.string(line)) { _ in
+				Task { @MainActor in
+					guard closeOnce.take() else { return }
+					endingSocket.cancel(with: .normalClosure, reason: nil)
+					endingSession?.finishTasksAndInvalidate()
+				}
+			}
+			// A send that never reports back must not hold the session open either.
+			Task { @MainActor in
+				try? await Task.sleep(for: .milliseconds(500))
+				guard closeOnce.take() else { return }
+				endingSocket.cancel(with: .normalClosure, reason: nil)
+				endingSession?.finishTasksAndInvalidate()
+			}
+		} else if let endingSocket {
+			endingSocket.cancel(with: .normalClosure, reason: nil)
+			endingSession?.finishTasksAndInvalidate()
 		}
 		inputChannel?.close()
 		controlChannel?.close()
@@ -140,10 +164,6 @@ public final class RemoteDesktopSession {
 		disconnectTask?.cancel()
 		disconnectTask = nil
 		stats = nil
-		socket?.cancel(with: .normalClosure, reason: nil)
-		socket = nil
-		urlSession?.finishTasksAndInvalidate()
-		urlSession = nil
 		controlTransport?.channelClosed(reason)
 		delegate = nil
 		log.info("remote desktop session stopped: \(reason, privacy: .public)")
@@ -418,6 +438,20 @@ public final class RemoteDesktopSession {
 	private static func sessionId(in target: String) -> String {
 		guard let range = target.range(of: #"/v2/desktop/([A-Za-z0-9_-]{16,128})/"#, options: .regularExpression) else { return "" }
 		return target[range].split(separator: "/").dropFirst(2).first.map(String.init) ?? ""
+	}
+}
+
+/// Lets whichever closes first — the end frame's send callback or the short fallback — shut the socket.
+private final class CloseOnce: @unchecked Sendable {
+	private let lock = NSLock()
+	private var closed = false
+
+	func take() -> Bool {
+		lock.lock()
+		defer { lock.unlock() }
+		guard !closed else { return false }
+		closed = true
+		return true
 	}
 }
 

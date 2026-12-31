@@ -65,7 +65,6 @@ public enum L10n {
 		public static var unpairedDescription: String { tr("home.unpairedDescription") }
 		public static var unpairedScan: String { tr("home.unpairedScan") }
 		public static var search: String { tr("home.search") }
-		public static var taskBoard: String { tr("home.taskBoard") }
 		public static var connectComputer: String { tr("home.connectComputer") }
 		public static var tasks: String { tr("home.tasks") }
 		public static var pickProject: String { tr("home.pickProject") }
@@ -110,15 +109,6 @@ public enum L10n {
 
 		/// "Work · Conversation": a workspace's conversations, named once there is more than one workspace.
 		public static func conversations(in workspace: Workspace) -> String { "\(name(workspace)) · \(Home.conversation)" }
-	}
-
-	/// The task board and its summary on New Session.
-	public enum Board {
-		public static var empty: String { tr("board.empty") }
-		public static var emptyDescription: String { tr("board.emptyDescription") }
-		public static var stale: String { tr("board.stale") }
-		public static func more(_ n: Int) -> String { tr("board.more \(n)") }
-		public static var viewAll: String { tr("board.viewAll") }
 	}
 
 	public enum Link {
@@ -294,6 +284,104 @@ public enum L10n {
 		public static var compacted: String { tr("chat.compacted") }
 	}
 
+	/// The swarm card and its member list (docs/swarm/ui.md「文案」).
+	public enum Swarm {
+		public static var title: String { tr("swarm.title") }
+		public static var working: String { tr("swarm.working") }
+		public static var waiting: String { tr("swarm.waiting") }
+		public static var idle: String { tr("swarm.idle") }
+		public static var queued: String { tr("swarm.queued") }
+		public static var blockedState: String { tr("swarm.blockedState") }
+		public static var retired: String { tr("swarm.retired") }
+		public static var paused: String { tr("swarm.paused") }
+		public static func busy(_ n: Int) -> String { tr("swarm.busy \(n)") }
+		public static func blocked(_ n: Int) -> String { tr("swarm.blocked \(n)") }
+		public static func workers(_ n: Int) -> String { tr("swarm.workers \(n)") }
+		public static func pausedSummary(_ n: Int) -> String { tr("swarm.pausedSummary \(n)") }
+		public static func more(_ n: Int) -> String { tr("swarm.more \(n)") }
+		public static func retiredGroup(_ n: Int) -> String { tr("swarm.retiredGroup \(n)") }
+		public static func retry(_ used: Int, _ max: Int) -> String { tr("swarm.retry \(used) \(max)") }
+		public static func waitingDetail(_ what: String, _ minutes: Int) -> String { tr("swarm.waitingDetail \(what) \(minutes)") }
+		public static var browser: String { tr("swarm.browser") }
+		public static func syncConflict(_ files: Int) -> String { tr("swarm.syncConflict \(files)") }
+		public static var requestFailed: String { tr("swarm.requestFailed") }
+		public static var noticeEnding: String { tr("swarm.noticeEnding") }
+		public static var noticeRestart: String { tr("swarm.noticeRestart") }
+		public static var showMembers: String { tr("swarm.showMembers") }
+		public static var overview: String { tr("swarm.overview") }
+		public static var board: String { tr("swarm.board") }
+		public static var hive: String { tr("swarm.hive") }
+		public static var landings: String { tr("swarm.landings") }
+		public static var queen: String { tr("swarm.queen") }
+		public static var queenThinking: String { tr("swarm.queenThinking") }
+		public static var queenStandby: String { tr("swarm.queenStandby") }
+		public static var everyone: String { tr("swarm.everyone") }
+		public static var you: String { tr("swarm.you") }
+		public static var goal: String { tr("swarm.goal") }
+		public static var noGoal: String { tr("swarm.noGoal") }
+		public static var tasks: String { tr("swarm.tasks") }
+		public static var noTasks: String { tr("swarm.noTasks") }
+		public static func progress(_ done: Int, _ total: Int) -> String { tr("swarm.progress \(done) \(total)") }
+		public static var taskPending: String { tr("swarm.taskPending") }
+		public static var taskInProgress: String { tr("swarm.taskInProgress") }
+		public static var taskDone: String { tr("swarm.taskDone") }
+		public static var taskCancelled: String { tr("swarm.taskCancelled") }
+		public static var todos: String { tr("swarm.todos") }
+		public static var brief: String { tr("swarm.brief") }
+		public static var openRecord: String { tr("swarm.openRecord") }
+		public static var notStarted: String { tr("swarm.notStarted") }
+		public static var sharedFolder: String { tr("swarm.sharedFolder") }
+		public static var sharedFolderHint: String { tr("swarm.sharedFolderHint") }
+		public static var ownedPaths: String { tr("swarm.ownedPaths") }
+		public static var kindReadonly: String { tr("swarm.kindReadonly") }
+		public static var kindVerifier: String { tr("swarm.kindVerifier") }
+		public static func unlanded(_ files: Int) -> String { tr("swarm.unlanded \(files)") }
+		public static var intentQuestion: String { tr("swarm.intentQuestion") }
+		public static var intentInform: String { tr("swarm.intentInform") }
+		public static var intentReply: String { tr("swarm.intentReply") }
+		public static func eventLanded(_ worker: String, _ files: Int) -> String { tr("swarm.eventLanded \(worker) \(files)") }
+		public static func eventDiscarded(_ worker: String) -> String { tr("swarm.eventDiscarded \(worker)") }
+		public static func eventRetired(_ worker: String) -> String { tr("swarm.eventRetired \(worker)") }
+		public static func eventConflict(_ worker: String, _ files: Int) -> String { tr("swarm.eventConflict \(worker) \(files)") }
+		public static func eventDirective(_ worker: String, _ excerpt: String) -> String { tr("swarm.eventDirective \(worker) \(excerpt)") }
+		public static var noPosts: String { tr("swarm.noPosts") }
+		public static var newPosts: String { tr("swarm.newPosts") }
+		public static var loadOlder: String { tr("swarm.loadOlder") }
+		public static var showMore: String { tr("swarm.showMore") }
+		public static var showLess: String { tr("swarm.showLess") }
+		public static func files(_ n: Int) -> String { tr("swarm.files \(n)") }
+		public static func moreFiles(_ n: Int) -> String { tr("swarm.moreFiles \(n)") }
+		public static var verified: String { tr("swarm.verified") }
+		public static var outdated: String { tr("swarm.outdated") }
+		public static var discarded: String { tr("swarm.discarded") }
+		public static var undo: String { tr("swarm.undo") }
+		public static var restore: String { tr("swarm.restore") }
+		public static var undone: String { tr("swarm.undone") }
+		public static var restored: String { tr("swarm.restored") }
+		public static var undoTitle: String { tr("swarm.undoTitle") }
+		public static var undoMessage: String { tr("swarm.undoMessage") }
+		public static var pause: String { tr("swarm.pause") }
+		public static var resume: String { tr("swarm.resume") }
+		public static var end: String { tr("swarm.end") }
+		public static var endTitle: String { tr("swarm.endTitle") }
+		public static var endMessage: String { tr("swarm.endMessage") }
+		public static var unlandedTitle: String { tr("swarm.unlandedTitle") }
+		public static var unlandedMessage: String { tr("swarm.unlandedMessage") }
+		public static var landAll: String { tr("swarm.landAll") }
+		public static var discardAll: String { tr("swarm.discardAll") }
+		public static var decide: String { tr("swarm.decide") }
+		public static var decideUnlanded: String { tr("swarm.decideUnlanded") }
+		public static var decideRestart: String { tr("swarm.decideRestart") }
+		public static func endedSummary(_ n: Int) -> String { tr("swarm.endedSummary \(n)") }
+		public static var pickSwarm: String { tr("swarm.pickSwarm") }
+		public static func latestSwarm(_ time: String) -> String { tr("swarm.latestSwarm \(time)") }
+		public static func earlierSwarm(_ time: String) -> String { tr("swarm.earlierSwarm \(time)") }
+		public static var actionFailed: String { tr("swarm.actionFailed") }
+		public static var loadFailed: String { tr("swarm.loadFailed") }
+		public static var recordEmpty: String { tr("swarm.recordEmpty") }
+		public static var openPanel: String { tr("swarm.openPanel") }
+	}
+
 	public enum Notify {
 		public static var needsInput: String { tr("notify.needsInput") }
 		public static func needsInputDetail(_ question: String) -> String { tr("notify.needsInputDetail \(question)") }
@@ -306,6 +394,9 @@ public enum L10n {
 		public static var running: String { tr("activity.running") }
 		public static func others(_ n: Int) -> String { tr("activity.others \(n)") }
 		public static var allDone: String { tr("activity.allDone") }
+		public static var finished: String { tr("activity.finished") }
+		public static var failed: String { tr("activity.failed") }
+		public static var stopped: String { tr("activity.stopped") }
 		public static var stale: String { tr("activity.stale") }
 		public static var openToAnswer: String { tr("activity.openToAnswer") }
 		public static func answering(_ choice: String) -> String { tr("activity.answering \(choice)") }
@@ -357,6 +448,7 @@ public enum L10n {
 		public static var unpair: String { tr("settings.unpair") }
 		public static var unpairHint: String { tr("settings.unpairHint") }
 		public static var unpairConfirm: String { tr("settings.unpairConfirm") }
+		public static var version: String { tr("settings.version") }
 	}
 
 	public enum Pair {

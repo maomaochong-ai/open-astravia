@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import AstraviaKit
 
-/// The upgrade from the LAN or relay to the WebRTC control channel.
+/// The upgrade from the LAN or relay to the WebRTC control channel (ADR-0135, ADR-0140).
 @Suite(.serialized) struct ChannelManagerP2PTests {
 	private let viewer = "wss://relay.example/v2/desktop/pair-1234567890abcdef/viewer#pairing=secret"
 
@@ -342,6 +342,34 @@ import Testing
 		let before = attempts.count
 		manager.networkChanged()
 		#expect(await eventually(timeoutMs: 300) { attempts.count > before })
+		manager.stop()
+	}
+
+	@Test func triesP2pAtOnceWhenAskedInsteadOfWaitingOutTheBackoff() async throws {
+		let link = makeLink()
+		let desktop = FakeDesktop()
+		desktop.mobileIdentityKey = link.identity.publicKey
+		var options = ChannelManagerOptions(desktop: desktopRecord(desktop), link: link, createTransport: desktop.createTransport)
+		options.p2pTarget = viewer
+		options.p2pTimeoutMs = 300
+		options.p2pProbeIntervalMs = 60_000
+		var attempts = 0
+		options.createP2pTransport = { _ in
+			attempts += 1
+			return DeadTransport()
+		}
+		let manager = ChannelManager(options: options)
+		manager.start()
+		#expect(await eventually { manager.snapshot.channel == .lan })
+		try #require(desktop.onlineAcceptor()).emitEvent(.deviceStatus, payload: deviceStatus(screen: true))
+		#expect(await eventually { attempts == 1 })
+		manager.tryP2pNow()
+		#expect(attempts == 1, "the attempt under way is not cut short")
+
+		#expect(await eventually {
+			manager.tryP2pNow()
+			return attempts == 2
+		}, "the next attempt does not wait a minute")
 		manager.stop()
 	}
 

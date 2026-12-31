@@ -338,6 +338,68 @@ public enum ChatScroll {
 	public nonisolated static func offersJump(below: Double, viewport: Double) -> Bool {
 		viewport > 0 && below > viewport * 1.5
 	}
+
+	/// The least height the chat's rows take up. A short chat fills the viewport; after a send
+	/// there is a whole viewport from the sent message down, so it can sit at the top.
+	public nonisolated static func minHeight(viewport: Double, sentTop: Double?) -> Double {
+		max(0, viewport) + max(0, sentTop ?? 0)
+	}
+
+	/// The point of a sent message that goes to the top of the viewport: its start, or for one
+	/// taller than half the viewport a later point, which leaves the other half to the reply.
+	public nonisolated static func sentTop(minY: Double, maxY: Double, viewport: Double) -> Double {
+		max(minY, maxY - max(0, viewport) / 2)
+	}
+
+	/// How far the chat's end moved when its content, which now ends at `end`, grew by `growth`.
+	/// A chat shorter than the screen rests at `floor`: growing there moves nothing.
+	public static func endShift(end: Double, growth: Double, floor: Double) -> Double {
+		max(floor, end) - max(floor, end - growth)
+	}
+
+	/// One frame of the chat gliding to its end: a critically damped spring, so it neither
+	/// overshoots nor restarts when the end moves on under it. `velocity` is in points per second.
+	public static func glide(distance: Double, velocity: Double, elapsed: Double) -> (distance: Double, velocity: Double) {
+		let rate = 2 * Double.pi / 0.42
+		let pull = rate * distance - velocity
+		let decay = exp(-rate * elapsed)
+		return ((distance + pull * elapsed) * decay, (velocity + rate * pull * elapsed) * decay)
+	}
+
+	/// Fixes where the opened history ends, keeping a fixed row stable for as long as it is there:
+	/// nil while there are no rows yet, an empty id when the chat opened with no history, or the
+	/// last history row's id. An empty or vanished end is fixed again, so a chat that opened on its
+	/// first exchange moves that history into the lazy stack once it grows.
+	public static func settledHistoryEnd(in rows: [ChatDisplayRow], previous: String?, live: Bool) -> String? {
+		guard !rows.isEmpty else { return previous }
+		if let previous, !previous.isEmpty, rows.contains(where: { $0.id == previous }) { return previous }
+		let start = recentStart(in: rows, historyEnd: nil, live: live)
+		return start > 0 ? rows[start - 1].id : ""
+	}
+
+	/// Where the rows that came after the opened history start: past the row `historyEnd`, or at the
+	/// first row when that is empty. A reply being written always belongs to them, with its message.
+	public static func recentStart(in rows: [ChatDisplayRow], historyEnd: String?, live: Bool) -> Int {
+		var start = rows.count
+		if let historyEnd {
+			if historyEnd.isEmpty { return 0 }
+			if let index = rows.lastIndex(where: { $0.id == historyEnd }) { start = index + 1 }
+		}
+		guard live else { return start }
+		return min(start, rows.lastIndex { if case .user = $0 { true } else { false } } ?? start)
+	}
+
+	/// Splits `height` into equal pieces of about `rowHeight`.
+	public static func fillers(height: Double, rowHeight: Double) -> [Double] {
+		guard height > 0, rowHeight > 0 else { return [] }
+		let count = max(1, Int(height / rowHeight))
+		return Array(repeating: height / Double(count), count: count)
+	}
+
+	/// The row of the latest message the user sent.
+	public static func lastUserRow(in rows: [ChatDisplayRow]) -> String? {
+		rows.last { if case .user = $0 { true } else { false } }?.id
+	}
 }
 
 /// One virtualized row inside the chat's `LazyVStack`.

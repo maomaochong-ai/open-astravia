@@ -11,19 +11,10 @@
             android:targetClass="org.astravia.android.MainActivity"
             android:targetPackage="org.astravia.android" />
     </shortcut>
-    <shortcut
-        android:shortcutId="task_board"
-        android:enabled="true"
-        android:icon="@drawable/ic_shortcut_task_board"
-        android:shortcutShortLabel="@string/shortcut_task_board">
-        <intent
-            android:action="org.astravia.android.action.TASK_BOARD"
-            android:targetClass="org.astravia.android.MainActivity"
-            android:targetPackage="org.astravia.android" />
-    </shortcut>
+    <!-- Hidden with the other Remote Control entries: see REMOTE_CONTROL_OFFERED. -->
     <shortcut
         android:shortcutId="remote_control"
-        android:enabled="true"
+        android:enabled="false"
         android:icon="@drawable/ic_shortcut_remote_control"
         android:shortcutShortLabel="@string/shortcut_remote_control">
         <intent

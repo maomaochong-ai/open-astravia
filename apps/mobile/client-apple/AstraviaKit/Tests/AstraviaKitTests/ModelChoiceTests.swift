@@ -55,4 +55,28 @@ import Testing
 		#expect(ModelChoice.initialTab(selectedKey: "zai/glm", options: options, favorites: ["zai/glm"]) == .favorites)
 		#expect(ModelChoice.initialTab(selectedKey: "anthropic/haiku", options: options, favorites: ["zai/glm"]) == .provider("anthropic"))
 	}
+
+	@Test func fallsBackWhenThePickedProviderIsNoLongerOffered() {
+		// Still offered: the tab stays where the user put it.
+		#expect(ModelChoice.reconciledTab(.provider("zai"), options: options, selectedKey: nil, favorites: []) == .provider("zai"))
+		#expect(ModelChoice.reconciledTab(.favorites, options: options, selectedKey: nil, favorites: []) == .favorites)
+		// Gone after a refresh: falls back to a tab that has rows.
+		let withoutZai = options.filter { $0.provider != "zai" }
+		#expect(ModelChoice.reconciledTab(.provider("zai"), options: withoutZai, selectedKey: nil, favorites: []) == .provider("anthropic"))
+		#expect(ModelChoice.reconciledTab(.provider("zai"), options: withoutZai, selectedKey: "anthropic/haiku", favorites: []) == .provider("anthropic"))
+		#expect(ModelChoice.reconciledTab(.provider("zai"), options: [], selectedKey: nil, favorites: []) == .favorites)
+	}
+
+	@Test func searchKeepsProvidersAndFiltersTheirModels() {
+		let all = ModelChoice.searchResults(options, query: "  ")
+		#expect(all.map(\.provider) == ["anthropic", "zai"])
+		#expect(all.map(\.models.count) == [2, 1])
+		let zai = ModelChoice.searchResults(options, query: "ZAI")
+		#expect(zai.map(\.provider) == ["zai"])
+		#expect(zai.first?.models.map(\.key) == ["zai/glm"])
+		let haiku = ModelChoice.searchResults(options, query: "haiku")
+		#expect(haiku.map(\.provider) == ["anthropic"])
+		#expect(haiku.first?.models.map(\.key) == ["anthropic/haiku"])
+		#expect(ModelChoice.searchResults(options, query: "missing").isEmpty)
+	}
 }

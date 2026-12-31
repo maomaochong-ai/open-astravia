@@ -35,14 +35,11 @@ enum Theme {
 	static let blue = dynamic(light: 0x2563EB, dark: 0x3B82F6)
 	/// The pin on a pinned session.
 	static let yellow = dynamic(light: 0xE0A100, dark: 0xFACC15)
-	/// The bot avatar's face in the desktop's black-and-white theme; its eyes are cut out.
-	static let botFace = dynamic(light: 0x000000, dark: 0xE4E4E4)
-	/// New Session's backdrop, violet at the top left into blue at the right; light mode tones it down.
-	static let welcomeViolet = dynamic(light: 0x7B4DDB, dark: 0x7B4DDB)
-	static let welcomeBlue = dynamic(light: 0x3A5BD9, dark: 0x3A5BD9)
-	/// The greeting's accent line over that backdrop: lighter in dark, deeper in light, to stay readable.
-	static let greetingStart = dynamic(light: 0x6D3FD6, dark: 0xD2BCFF)
-	static let greetingEnd = dynamic(light: 0x2F55D4, dark: 0x9DB4FF)
+	/// The bot avatar's face, blue by day and pale by night; its eyes are cut out.
+	static let botFace = dynamic(light: 0x2F6BDE, dark: 0xE4E4E4)
+	/// The greeting's accent line over `WelcomeSky`: lighter in dark, deeper in light, to stay readable.
+	static let greetingStart = dynamic(light: 0x14316B, dark: 0xE4EBF7)
+	static let greetingEnd = dynamic(light: 0x2456B8, dark: 0x8FB4F0)
 	/// The soft light at the top of Home and a project's page.
 	static let glow = dynamic(light: 0xFFFFFF, dark: 0x34373D)
 

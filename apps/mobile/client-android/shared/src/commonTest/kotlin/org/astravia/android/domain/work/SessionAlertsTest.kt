@@ -46,6 +46,20 @@ class SessionAlertsTest {
     }
 
     @Test
+    fun onlyNewsInsideTheGraceWindowIsKeptForLeaving() {
+        val held =
+            listOf(
+                HeldAlert(SessionAlert.Finished("old", "t"), at = 0),
+                HeldAlert(SessionAlert.Finished("edge", "t"), at = 85_000),
+                HeldAlert(SessionAlert.NeedsYou("new", "t"), at = 95_000),
+            )
+        assertEquals(
+            listOf("edge", "new"),
+            SessionAlerts.recent(held, now = 100_000).map { it.alert.sessionId },
+        )
+    }
+
+    @Test
     fun newsFromJustBeforeLeavingIsPostedOnceTheAppIsGone() {
         val waiting = session("ask", RemoteSessionStatus.WaitingInput)
         val answered = session("answered", RemoteSessionStatus.Running)

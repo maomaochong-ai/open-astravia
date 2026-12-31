@@ -40,7 +40,7 @@ fun BotAvatar(
     modifier: Modifier = Modifier,
 ) {
     val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val face = if (dark) Color(0xFFE4E4E4) else Color.Black
+    val face = if (dark) Color(0xFFE4E4E4) else Color(0xFF2F6BDE)
     var blinking by remember { mutableStateOf(false) }
     val openness by animateFloatAsState(if (asleep || blinking) 0.15f else 1f, tween(if (blinking) 150 else 300), label = "bot eyes")
     LaunchedEffect(blinking) {

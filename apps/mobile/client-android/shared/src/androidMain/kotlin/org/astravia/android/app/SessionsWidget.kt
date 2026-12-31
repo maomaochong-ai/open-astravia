@@ -15,7 +15,7 @@ import java.util.Date
 
 /**
  * The home screen widget: how many sessions wait on the user and how many are at work;
- * while the computer is offline, since when. Tapping it opens the task board. The app
+ * while the computer is offline, since when. Tapping it opens Home's session list. The app
  * pushes each change, and the system asks every half hour so a widget left from a closed
  * app catches up.
  */
@@ -66,7 +66,7 @@ class SessionsWidget : AppWidgetProvider() {
         private fun open(context: Context): PendingIntent {
             val intent =
                 (context.packageManager.getLaunchIntentForPackage(context.packageName) ?: Intent())
-                    .setAction(LaunchTarget.TaskBoard.action)
+                    .setAction(LaunchTarget.Sessions.action)
                     .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             return PendingIntent.getActivity(context, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         }

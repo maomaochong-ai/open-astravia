@@ -3,7 +3,7 @@ import UIKit
 import AstraviaKit
 @preconcurrency import WebRTC
 
-/// The desktop's screen with the whole phone screen as its trackpad: one
+/// The desktop's screen with the whole phone screen as its trackpad (ADR-0140): one
 /// finger moves the pointer from where it is, anywhere on the screen, picture or not; a
 /// tap clicks and a two-finger tap right-clicks where the pointer is; holding a finger
 /// half a second presses the button, so moving then drags. Two fingers pinch to zoom
@@ -126,8 +126,10 @@ public final class RemoteScreenSurface: UIView, UIGestureRecognizerDelegate, RTC
 			recognizer.delaysTouchesEnded = false
 			addGestureRecognizer(recognizer)
 		}
-		// Two fingers landing a moment apart are a right-click, not a click first.
+		// Two fingers landing a moment apart are a right-click, not a click first; a hold that
+		// became a drag and is then let go must not also click where it ended.
 		tap.require(toFail: rightTap)
+		tap.require(toFail: hold)
 	}
 
 	@available(*, unavailable)

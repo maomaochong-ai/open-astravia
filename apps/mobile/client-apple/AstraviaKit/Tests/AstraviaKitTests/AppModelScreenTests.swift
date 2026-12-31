@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import AstraviaKit
 
-/// The remote desktop page against a scripted desktop.
+/// The remote desktop page against a scripted desktop (ADR-0140).
 @Suite(.serialized) struct AppModelScreenTests {
 	final class InterruptedSecrets: KeyValueStore {
 		private let values = MemoryKeyValueStore()
@@ -19,7 +19,7 @@ import Testing
 	}
 
 	/// Returns the desktop too: its connections hold it weakly, so it must outlive the test's requests.
-	private func pairedModel(capturesOnDemand: Bool, subscriptions: Subscriptions, secrets: KeyValueStore? = nil, p2p: Bool = false) async throws -> (AppModel, FakeDesktop) {
+	private func pairedModel(capturesOnDemand: Bool, subscriptions: Subscriptions, secrets: KeyValueStore? = nil, p2p: Bool = false, configure: ((inout ChannelManagerOptions) -> Void)? = nil) async throws -> (AppModel, FakeDesktop) {
 		let desktop = FakeDesktop()
 		desktop.onHello = { _ in .approve }
 		desktop.onRequest = { connection, request in
@@ -50,6 +50,7 @@ import Testing
 				options.createP2pTransport = { target in desktop.createTransport("p2p:\(target)", TransportOptions()) }
 			}
 		}
+		if let configure { platform.configureManager = configure }
 		let model = AppModel(platform: platform)
 		model.start()
 		let invite = PairingURI.build(RemotePairingInvite(pairingId: "pair-1234567890abcdef", mobileSecret: "secret-1234567890abcdef", desktopIdentityKey: desktop.identityKey, desktopName: "MacBook Pro", lanEndpoints: ["192.168.1.20:43117"], relayBaseUrl: "wss://relay.example"))
@@ -107,6 +108,28 @@ import Testing
 		model.setScreenOpen(false)
 		#expect(await eventually { subscriptions.active.count == 4 && subscriptions.active.last == false })
 		#expect(model.screen == nil)
+	}
+
+	@Test func openingThePageTriesTheDirectConnectionAgainAtOnce() async throws {
+		let subscriptions = Subscriptions()
+		var attempts = 0
+		let (model, desktop) = try await pairedModel(capturesOnDemand: true, subscriptions: subscriptions) { options in
+			options.p2pTimeoutMs = 50
+			options.p2pProbeIntervalMs = 60_000
+			options.p2pTarget = "wss://relay.example/viewer"
+			options.createP2pTransport = { _ in
+				attempts += 1
+				return DeadTransport()
+			}
+		}
+		defer { withExtendedLifetime(desktop) {} }
+		#expect(await eventually { attempts == 1 })
+		await sleep(ms: 300)
+		#expect(attempts == 1, "waiting out the backoff")
+
+		model.setScreenOpen(true)
+		#expect(await eventually { attempts == 2 }, "the page needs the direct connection now")
+		model.unpair()
 	}
 
 	@Test func subscribesAgainWhenTheDesktopReconnects() async throws {

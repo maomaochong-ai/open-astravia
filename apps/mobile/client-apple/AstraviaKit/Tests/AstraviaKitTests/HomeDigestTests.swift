@@ -36,6 +36,19 @@ import Testing
 		#expect(all.map(\.sessionCount) == [1, 3], "a project with sessions counts what the list shows")
 	}
 
+	@Test func aProjectTakesItsWorkspaceFromTheDesktopListElseFromItsSessions() {
+		let sessions = [
+			RemoteSessionSummary(id: "a1", projectCwd: "/a", projectName: "a", title: "a1", updatedAt: 10, status: .idle, live: false, spaceId: "work"),
+			RemoteSessionSummary(id: "b1", projectCwd: "/b", projectName: "b", title: "b1", updatedAt: 5, status: .idle, live: false, spaceId: "play"),
+		]
+		let projects = [
+			RemoteProjectSummary(cwd: "/b", name: "b", kind: "project", sessionCount: 1, spaceId: "work"),
+			RemoteProjectSummary(cwd: "/z", name: "z", kind: "project", sessionCount: 3, spaceId: "play"),
+		]
+		let all = ProjectDigest.all(sessions, projects: projects, conversationCwd: "/conv")
+		#expect(all.map(\.spaceId) == ["work", "work", "play"], "/a from its session, /b from the list, /z with no session")
+	}
+
 	@Test func searchMatchesTitlePreviewAndProjectIgnoringCase() {
 		let row = session("s", cwd: "/a", name: "Mobile App", title: "Dock 液态玻璃", preview: "Fix the Aurora glow", at: 1)
 		#expect(HomeSearch.matches(row, ""))

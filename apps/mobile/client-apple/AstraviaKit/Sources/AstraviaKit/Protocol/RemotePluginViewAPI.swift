@@ -1,7 +1,7 @@
 import Foundation
 
 /// Payloads of `plugin.views`, `plugin.asset`, `tool.call` and `plugin.call`
-/// (port of the plugin-view part of `api.ts`).
+/// (port of the plugin-view part of `api.ts`, ADR-0173).
 
 /// One installed plugin's Module Federation bundle, as the view host page needs it to
 /// load and activate the plugin.

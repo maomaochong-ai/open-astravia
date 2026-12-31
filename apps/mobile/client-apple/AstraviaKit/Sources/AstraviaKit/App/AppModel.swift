@@ -36,7 +36,6 @@ public struct AppPlatform {
 	/// again. The system may clear it. Nil keeps them in the temporary directory.
 	public var pluginAssetsDirectory: URL?
 
-
 	public init(settings: KeyValueStore, secrets: KeyValueStore, cache: SessionCache, createTransport: @escaping TransportFactory, deviceName: String, onTurnEnd: (() -> Void)? = nil) {
 		self.settings = settings
 		self.secrets = secrets
@@ -70,10 +69,12 @@ public final class AppModel {
 	static let preferencesKey = "astravia.preferences"
 	static let deviceIdKey = "astravia.device.id"
 	static let projectsKeyPrefix = "astravia.projects."
+	static let spacesKeyPrefix = "astravia.spaces."
 	static let modelsKeyPrefix = "astravia.models."
+	/// Which version of each recent chat the phone holds, see `syncRecent`.
+	static let syncedKeyPrefix = "astravia.synced."
 	static let lastModelKeyPrefix = "astravia.lastModel."
 	static let favoriteModelsKey = "astravia.favoriteModels"
-	static let syncedKeyPrefix = "astravia.synced."
 
 	public private(set) var ready = false
 	public private(set) var paired = false
@@ -89,6 +90,8 @@ public final class AppModel {
 	/// The desktop's project list, the conversation bucket first. Kept across
 	/// launches so filtering by kind works before the link comes up.
 	public private(set) var projects: [RemoteProjectSummary] = []
+	/// The desktop's custom workspaces, kept with `projects`; empty from a desktop without any.
+	public private(set) var spaces: [RemoteSpace] = []
 	/// Models each opened session may switch to, fetched on demand.
 	public private(set) var models: [String: [RemoteModelOption]] = [:]
 	/// Models a new session may start with, kept across launches; see `loadNewSessionModels`.
@@ -107,20 +110,22 @@ public final class AppModel {
 	public private(set) var startingSessions: Set<String> = []
 	/// Chats whose last attempt at an older page failed; the chat offers to try again.
 	public private(set) var olderFailed: Set<String> = []
-	/// Chats whose last load failed; the chat offers to try again.
+	/// Chats that could not be loaded after several tries; the chat offers to try again.
 	public private(set) var loadFailed: Set<String> = []
 	public private(set) var preferences: Preferences = .defaults
 	public private(set) var pairing: PairingPhase = .idle
 	public var lastError: String?
 	/// What the desktop said about its screen while the remote desktop page is open; nil
-	/// otherwise.
+	/// otherwise (ADR-0140).
 	public private(set) var screen: RemoteScreenStatus?
 	/// The desktop's pointer shape while the remote desktop is open; nil until it says, or
 	/// from a desktop that cannot (the phone then draws a plain arrow).
 	public private(set) var screenCursor: RemoteScreenCursor?
-	/// The tools whose calls a plugin draws in a web view, and the host page's version.
+	/// The tools whose calls a plugin draws in a web view, and the host page's version (ADR-0173).
 	/// Empty until the desktop that declares `pluginViews` has answered.
 	public private(set) var pluginViews: RemotePluginViews = .empty
+	/// The swarm each opened session runs, from a desktop that declares `swarm`; absent when there is none.
+	public private(set) var swarms: [String: SwarmView] = [:]
 	/// What the plugin view web views are served from; replaced with each desktop.
 	@ObservationIgnored public private(set) var pluginAssets: PluginAssetCache
 
@@ -131,15 +136,15 @@ public final class AppModel {
 	@ObservationIgnored private var desktopKey: String?
 	@ObservationIgnored private var flow: PairingFlow?
 	@ObservationIgnored private var unsubscribe: [() -> Void] = []
-	@ObservationIgnored private var transcriptSave: [String: Task<Void, Never>] = [:]
 	@ObservationIgnored private var transcriptBoxes: [String: TranscriptBox] = [:]
+	@ObservationIgnored private var transcriptSave: [String: Task<Void, Never>] = [:]
 	@ObservationIgnored private var active = true
 	/// The remote desktop page is open; the desktop captures only while it is and the app is in front.
 	@ObservationIgnored private var screenOpen = false
 	@ObservationIgnored private var newSessionModelsLoad: Task<Void, Never>?
 	/// Sessions `startSession` just sent their first prompt to; see `openSession`.
 	@ObservationIgnored private var freshSessions: Set<String> = []
-	/// Chats whose latest load has not settled yet; the list reloads them when the link is back.
+	/// Sessions whose last load did not go through; the chat on screen loads again once the link is back.
 	@ObservationIgnored private var unsettled: Set<String> = []
 	@ObservationIgnored private var followers: [UUID: (sessionId: String, signal: AsyncStream<Void>.Continuation)] = [:]
 	@ObservationIgnored private var openingSessions = 0
@@ -150,6 +155,9 @@ public final class AppModel {
 	@ObservationIgnored private var watch = SessionWatch()
 	/// Sessions whose latest user message has no reply yet; the first output buzzes once.
 	@ObservationIgnored private var awaitingOutput: Set<String> = []
+	/// Sessions opened this run, whose swarm is asked again when the link comes back:
+	/// the desktop stops pushing swarms to a phone that went offline.
+	@ObservationIgnored private var swarmWatched: Set<String> = []
 
 	public init(platform: AppPlatform) {
 		self.platform = platform
@@ -159,8 +167,7 @@ public final class AppModel {
 
 	public var online: Bool { link.isUsable }
 
-	/// The desktop declares `projectCreate` and the link is up: the only time New Project is offered.
-	public var canCreateProjects: Bool { link.isUsable && link.desktop?.projectCreate == true }
+	public var workspaces: Workspaces { Workspaces(spaces) }
 
 	public var conversationCwd: String? { projects.first(where: \.isConversation)?.cwd }
 
@@ -274,7 +281,7 @@ public final class AppModel {
 	}
 
 	private var liveDigest: LiveDigest {
-		watch.digest(sessions) { [transcripts] sessionId in transcripts[sessionId]?.pendingQuestion }
+		watch.digest(sessions, conversationCwd: conversationCwd) { [transcripts] sessionId in transcripts[sessionId]?.pendingQuestion }
 	}
 
 	private func loadDeviceId() -> String {
@@ -287,7 +294,7 @@ public final class AppModel {
 	// MARK: Pairing
 
 	/// Pairs with what a QR code or link holds: a whole pairing link, or just a connection
-	/// code and password, which is then looked up on the relay.
+	/// code and password (ADR-0138), which is then looked up on the relay.
 	public func pairWithCode(_ text: String) async -> Bool {
 		if let qr = InviteCode.parseQR(text) {
 			return await pairWithInvite(code: qr.code, password: qr.password, relayBaseUrl: qr.relayBaseUrl)
@@ -298,7 +305,7 @@ public final class AppModel {
 	}
 
 	/// Pairs with the desktop whose invite waits on the relay under a connection code
-	/// from there it is the same as scanning its QR code. `relayBaseUrl` is
+	/// (ADR-0136); from there it is the same as scanning its QR code. `relayBaseUrl` is
 	/// what was typed for a desktop on its own relay, nil for the default one.
 	public func pairWithInvite(code: String, password: String, relayBaseUrl: String? = nil) async -> Bool {
 		let flow = startFlow()
@@ -336,6 +343,7 @@ public final class AppModel {
 			pairingStore.revoke(key)
 			platform.cache.clearDesktop(key)
 			platform.settings.remove(Self.projectsKeyPrefix + key)
+			platform.settings.remove(Self.spacesKeyPrefix + key)
 			platform.settings.remove(Self.modelsKeyPrefix + key)
 			platform.settings.remove(Self.lastModelKeyPrefix + key)
 			platform.settings.remove(Self.syncedKeyPrefix + key)
@@ -349,6 +357,7 @@ public final class AppModel {
 		sessions = []
 		sessionsLoaded = false
 		projects = []
+		spaces = []
 		models = [:]
 		newSessionModels = []
 		skillCatalogs = [:]
@@ -356,6 +365,13 @@ public final class AppModel {
 		resetAllTranscripts()
 		fileCache.removeAll()
 		pluginViews = .empty
+		swarms = [:]
+		swarmWatched = []
+		freshSessions = []
+		startedSessions = [:]
+		awaitingOutput.removeAll()
+		screen = nil
+		screenCursor = nil
 		let assets = pluginAssets
 		Task { await assets.removeAll() }
 		link = .offline
@@ -401,16 +417,16 @@ public final class AppModel {
 		sessions = cached
 		sessionsLoaded = !cached.isEmpty
 		projects = loadProjects(key)
+		spaces = loadSpaces(key)
 		models = [:]
 		newSessionModels = cachedNewSessionModels(key)
 		skillCatalogs = [:]
 		lastModelChoice = platform.settings.get(Self.lastModelKeyPrefix + key)
 			.flatMap { try? JSONDecoder().decode(ModelChoice.self, from: Data($0.utf8)) } ?? ModelChoice()
 		resetAllTranscripts()
+		swarms = [:]
+		swarmWatched = []
 		freshSessions = []
-		unsettled = []
-		loadFailed = []
-		olderFailed = []
 		fileCache.removeAll()
 		resetPluginViews(for: key)
 		link = .offline
@@ -435,9 +451,10 @@ public final class AppModel {
 		let manager = ChannelManager(options: options)
 		self.manager = manager
 		unsubscribe.append(manager.subscribe { [weak self] next in
-				guard let self else { return }
+			guard let self else { return }
 			let wasOnline = self.link.isUsable
 			let couldShowViews = self.canShowPluginViews
+			let couldWatchSwarms = self.canWatchSwarms
 			self.link = next
 			if !wasOnline, next.isUsable {
 				self.olderFailed = []
@@ -450,6 +467,9 @@ public final class AppModel {
 			}
 			// The desktop's capabilities arrive after the link is up, so this is also where a phone first learns it may ask.
 			if !couldShowViews, self.canShowPluginViews { Task { await self.refreshPluginViews() } }
+			if !couldWatchSwarms, self.canWatchSwarms {
+				for sessionId in self.swarmWatched { Task { await self.refreshSwarm(sessionId) } }
+			}
 		})
 		unsubscribe.append(manager.onEvent { [weak self] event in self?.handleEvent(event) })
 		manager.setForeground(active)
@@ -475,14 +495,16 @@ public final class AppModel {
 		manager = nil
 		remoteDesktopTarget = nil
 		screen = nil
+		screenCursor = nil
 	}
 
 	// MARK: Remote desktop
 
-	/// The remote desktop page opened or closed: the desktop starts or stops capturing.
+	/// The remote desktop page opened or closed: the desktop starts or stops capturing (ADR-0140).
 	public func setScreenOpen(_ open: Bool) {
 		guard screenOpen != open else { return }
 		screenOpen = open
+		if open { manager?.tryP2pNow() }
 		syncScreen()
 	}
 
@@ -543,6 +565,7 @@ public final class AppModel {
 			self?.platform.cache.saveTranscript(key, sessionId, Array(transcript.items.suffix(Self.cachedItems)))
 		}
 	}
+
 
 	private func patchSession(_ sessionId: String, _ patch: (inout RemoteSessionSummary) -> Void) {
 		guard let index = sessions.firstIndex(where: { $0.id == sessionId }) else { return }
@@ -639,6 +662,10 @@ public final class AppModel {
 		case .pluginViews:
 			// A desktop that did not declare the capability is not asked, and what it pushes is not trusted either.
 			if link.desktop?.pluginViews == true, let views = RemoteAPI.readPluginViews(event.payload) { adoptPluginViews(views) }
+		case .sessionSwarm:
+			// A desktop that did not declare the capability is not asked, and what it pushes is not trusted either.
+			guard let sessionId, link.desktop?.swarm == true else { return }
+			swarms[sessionId] = RemoteAPI.readSwarm(event.payload)
 		case .screenStatus:
 			if screenOpen, active, let status = RemoteAPI.readScreenStatus(event.payload) { screen = status }
 		case .screenCursor:
@@ -664,6 +691,7 @@ public final class AppModel {
 			checkMissedEnds()
 			await refreshProjects()
 		} catch {
+			// The list is fetched again as soon as the link is back.
 			if !(error is LinkOfflineError), !Self.isLinkFailure(error) { reportError(error) }
 		}
 	}
@@ -674,17 +702,28 @@ public final class AppModel {
 			let list = RemoteAPI.readProjectSummaries(result)
 			guard !list.isEmpty else { return }
 			projects = list
-			if let key = desktopKey { saveProjects(key) }
+			spaces = RemoteAPI.readSpaces(result)
+			if let key = desktopKey {
+				saveProjects(key)
+				if let data = try? JSONEncoder().encode(spaces), let text = String(data: data, encoding: .utf8) {
+					platform.settings.set(Self.spacesKeyPrefix + key, text)
+				}
+			}
 		} catch {
+			// The list is fetched again as soon as the link is back.
 			if !(error is LinkOfflineError), !Self.isLinkFailure(error) { reportError(error) }
 		}
 	}
 
-	/// Makes a project called `name` in the desktop's default workspace directory.
+	/// The desktop declares `projectCreate` and the link is up: the only time New Project is offered.
+	public var canCreateProjects: Bool { link.isUsable && link.desktop?.projectCreate == true }
+
+	/// Makes a project called `name` in the desktop's workspace directory, filed under `spaceId`.
 	/// It is in `projects` once this returns, so a session can start in it at once.
-	public func createProject(_ name: String) async -> ProjectCreation {
+	public func createProject(_ name: String, spaceId: String = RemoteSpace.mainId) async -> ProjectCreation {
 		guard canCreateProjects, let manager, let key = desktopKey else { return .failed }
-		let payload: [String: JSONValue] = ["name": .string(name.trimmingCharacters(in: .whitespacesAndNewlines))]
+		var payload: [String: JSONValue] = ["name": .string(name.trimmingCharacters(in: .whitespacesAndNewlines))]
+		if spaceId != RemoteSpace.mainId { payload["spaceId"] = .string(spaceId) }
 		do {
 			let result = try await manager.request(.projectCreate, payload: .object(payload))
 			switch result?["status"]?.stringValue {
@@ -713,6 +752,11 @@ public final class AppModel {
 	private func loadProjects(_ desktopKey: String) -> [RemoteProjectSummary] {
 		guard let text = platform.settings.get(Self.projectsKeyPrefix + desktopKey) else { return [] }
 		return (try? JSONDecoder().decode([RemoteProjectSummary].self, from: Data(text.utf8))) ?? []
+	}
+
+	private func loadSpaces(_ desktopKey: String) -> [RemoteSpace] {
+		guard let text = platform.settings.get(Self.spacesKeyPrefix + desktopKey) else { return [] }
+		return (try? JSONDecoder().decode([RemoteSpace].self, from: Data(text.utf8))) ?? []
 	}
 
 	/// Loads the session's chat, trying again when the connection fails it. Right after
@@ -836,6 +880,8 @@ public final class AppModel {
 	@discardableResult
 	private func openOnDesktop(_ sessionId: String) async throws -> RemoteSessionState {
 		let opened = try await requireManager().request(.sessionOpen, sessionId: sessionId)
+		swarmWatched.insert(sessionId)
+		Task { await refreshSwarm(sessionId) }
 		return RemoteAPI.readSessionState(opened?["state"])
 	}
 
@@ -1067,19 +1113,18 @@ public final class AppModel {
 		}
 	}
 
-	/// Sends a prompt; with no session a new one is created first, in `projectCwd`
-	/// or, without one, in the desktop's conversations. Attachments are uploaded one
+	/// Sends a prompt; with no session a new one is created first, at `target`. Attachments are uploaded one
 	/// per request first. `modelKey` and `thinkingLevel` configure a newly created session before the prompt.
 	/// Returns the session that received it, or nil when nothing was sent.
 	@discardableResult
-	public func sendPrompt(_ sessionId: String?, _ text: String, projectCwd: String? = nil, modelKey: String? = nil, thinkingLevel: String? = nil, attachments: [PromptAttachment] = []) async -> String? {
+	public func sendPrompt(_ sessionId: String?, _ text: String, target newSessionTarget: SessionTarget = .mainConversation, modelKey: String? = nil, thinkingLevel: String? = nil, attachments: [PromptAttachment] = []) async -> String? {
 		let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
 		guard !trimmed.isEmpty else { return nil }
 		do {
 			var target = sessionId
 			if target == nil {
 				rememberModel(ModelChoice(modelKey: modelKey, thinkingLevel: thinkingLevel))
-				let created = try await createSession(projectCwd: projectCwd)
+				let created = try await createSession(newSessionTarget.normalized(workspaces))
 				// A failed switch is reported; the prompt still goes out on the default model.
 				await configure(created, modelKey: modelKey, thinkingLevel: thinkingLevel)
 				target = created
@@ -1100,7 +1145,7 @@ public final class AppModel {
 	/// `onFailure` runs when the prompt did not go out. Nil when there is no text.
 	public func startSession(
 		_ text: String,
-		projectCwd: String? = nil,
+		target: SessionTarget = .mainConversation,
 		modelKey: String? = nil,
 		thinkingLevel: String? = nil,
 		attachments: [PromptAttachment] = [],
@@ -1121,8 +1166,10 @@ public final class AppModel {
 		rememberModel(ModelChoice(modelKey: modelKey, thinkingLevel: thinkingLevel))
 		Task {
 			defer { startingSessions.remove(localId) }
+			var created: String?
 			do {
-				let target = try await createSession(projectCwd: projectCwd)
+				let target = try await createSession(target.normalized(workspaces))
+				created = target
 				// Hand the chat over before anything is sent, so the desktop's events land in it.
 				let handedOver = _transcripts[localId] ?? .empty
 				removeTranscript(localId)
@@ -1133,6 +1180,15 @@ public final class AppModel {
 				freshSessions.insert(target)
 			} catch {
 				removeTranscript(localId)
+				if let target = created {
+					// Drop the handed-over copy unless the desktop already wrote to it.
+					let localOnly = transcript(target).items.allSatisfy { item in
+						if case let .user(id, _, _, _) = item { return id.hasPrefix("local-user") }
+						return false
+					}
+					if localOnly { removeTranscript(target) }
+					startedSessions[localId] = nil
+				}
 				reportError(error)
 				onFailure()
 			}
@@ -1146,8 +1202,11 @@ public final class AppModel {
 	/// Whether the first prompt of a session started with `startSession` is still on its way.
 	public func isStarting(_ sessionId: String) -> Bool { startingSessions.contains(sessionId) }
 
-	private func createSession(projectCwd: String?) async throws -> String {
-		let payload: JSONValue? = projectCwd.map { ["projectCwd": .string($0)] }
+	private func createSession(_ target: SessionTarget) async throws -> String {
+		let payload: JSONValue? = switch target {
+		case let .project(cwd): ["projectCwd": .string(cwd)]
+		case .conversation: target.createSpaceId.map { ["spaceId": .string($0)] }
+		}
 		let created = try await requireManager().request(.sessionCreate, payload: payload)
 		guard let session = RemoteAPI.readSessionSummary(created?["session"]) else {
 			throw RemoteRequestError("session.create returned no session")
@@ -1169,6 +1228,8 @@ public final class AppModel {
 			uploadIds.append(.string(uploadId))
 		}
 		let now = WallClock.nowMs()
+		let before = transcript(target).sessionState
+		let summary = session(target)
 		if echo {
 			dispatch(target, .localUser(text: text, at: now, attachments: attachments.map { TranscriptAttachment(kind: $0.kind, name: $0.name) }))
 		}
@@ -1182,7 +1243,18 @@ public final class AppModel {
 		}
 		var payload: [String: JSONValue] = ["text": .string(text)]
 		if !uploadIds.isEmpty { payload["attachments"] = .array(uploadIds) }
-		_ = try await manager.request(.sessionPrompt, payload: .object(payload), sessionId: target)
+		do {
+			_ = try await manager.request(.sessionPrompt, payload: .object(payload), sessionId: target)
+		} catch {
+			// The prompt never went out: take back the bubble and running state shown for it.
+			if echo {
+				dispatch(target, .withdrawLocalUser(text: text, at: now, state: before))
+			} else {
+				dispatch(target, .state(before))
+			}
+			if let summary { patchSession(target) { $0 = summary } }
+			throw error
+		}
 	}
 
 	@discardableResult
@@ -1213,7 +1285,11 @@ public final class AppModel {
 	}
 
 	public func resync(_ sessionId: String) async {
-		dispatch(sessionId, .resync)
+		// Asked for by hand because the chat looks wrong, so nothing of it is kept.
+		var reset = TranscriptState.empty
+		reset.sessionState = transcript(sessionId).sessionState
+		reset.stale = true
+		setTranscript(sessionId, reset)
 		await openSession(sessionId)
 		await refreshSessions()
 	}
@@ -1278,7 +1354,7 @@ public final class AppModel {
 		if let key = desktopKey { platform.cache.saveSessions(key, sessions) }
 	}
 
-	// MARK: Files
+	// MARK: Files (ADR-0139)
 
 	/// Lists a folder of the session's working directory; `path` is "" for the directory itself
 	/// or a path the desktop gave earlier.
@@ -1326,7 +1402,34 @@ public final class AppModel {
 		return manager
 	}
 
-	// MARK: Plugin views
+	// MARK: Swarm
+
+	/// The desktop declares `swarm` and the link is up: the only time the phone asks `session.swarm`.
+	public var canWatchSwarms: Bool { link.isUsable && link.desktop?.swarm == true }
+
+	/// Asks the desktop for the session's swarm; it then pushes each change until this phone goes offline.
+	public func refreshSwarm(_ sessionId: String) async {
+		guard canWatchSwarms, let manager else { return }
+		do {
+			// An older desktop answers the card's part of the swarm only.
+			let payload: JSONValue? = link.desktop?.swarmDetail == true ? ["detail": true] : nil
+			let result = try await manager.request(.sessionSwarm, payload: payload, sessionId: sessionId)
+			guard self.manager === manager else { return }
+			swarms[sessionId] = RemoteAPI.readSwarm(result)
+		} catch {
+			log.info("session.swarm failed: \(String(describing: type(of: error)), privacy: .public)")
+		}
+	}
+
+	/// One of the swarm panel's requests (`SwarmPanelModel`). A desktop that does not declare `swarmDetail`
+	/// would drop the link on it, so it is not sent there.
+	func requestSwarm(_ method: RemoteRequestMethod, payload: JSONValue, sessionId: String) async throws -> JSONValue? {
+		let manager = try requireManager()
+		guard link.isUsable, link.desktop?.swarmDetail == true else { throw LinkOfflineError() }
+		return try await manager.request(method, payload: payload, sessionId: sessionId)
+	}
+
+	// MARK: Plugin views (ADR-0173)
 
 	/// The desktop declares `pluginViews` and the link is up: the only time the phone sends those requests.
 	public var canShowPluginViews: Bool { link.isUsable && link.desktop?.pluginViews == true }

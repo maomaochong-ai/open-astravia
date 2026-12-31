@@ -80,6 +80,9 @@ final class RemoteScreenSurfaceTests: XCTestCase {
 		surface.frame = CGRect(x: 0, y: 0, width: 400, height: 800)
 		surface.traitOverrides.displayScale = 3
 		let video = try XCTUnwrap(surface.subviews.compactMap { $0 as? RTCMTLVideoView }.first)
+		// Offscreen views do not apply traitOverrides until updateTraitsIfNeeded() is called.
+		video.traitOverrides.displayScale = 3
+		video.updateTraitsIfNeeded()
 		let metal = try XCTUnwrap(video.subviews.compactMap { $0 as? MTKView }.first)
 		let renderer = RemoteVideoRenderer(sink: video)
 

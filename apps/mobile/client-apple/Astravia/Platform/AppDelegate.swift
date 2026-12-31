@@ -22,6 +22,13 @@ enum OrientationLock {
 	}
 }
 
+/// Remote Control is not mature enough to ship, so every way into it is hidden. Turn `isOffered`
+/// to true to bring back the entries in the drawer, Settings and the app icon's menu.
+enum RemoteControlEntry {
+	/// `-AstraviaRemoteControl` shows the entries anyway, for `scripts/screen-test.sh`.
+	static let isOffered = ProcessInfo.processInfo.arguments.contains("-AstraviaRemoteControl")
+}
+
 /// Long-pressing the app icon offers Remote Control once a computer is paired; picking it
 /// opens the remote desktop, whether the app was running or not.
 @Observable
@@ -34,14 +41,14 @@ final class QuickActions {
 
 	@discardableResult
 	func handle(_ item: UIApplicationShortcutItem) -> Bool {
-		guard item.type == Self.remoteType else { return false }
+		guard RemoteControlEntry.isOffered, item.type == Self.remoteType else { return false }
 		remoteRequested = true
 		return true
 	}
 
 	/// Offered only while a computer is paired: without one there is no screen to show.
 	static func update(paired: Bool) {
-		UIApplication.shared.shortcutItems = paired
+		UIApplication.shared.shortcutItems = paired && RemoteControlEntry.isOffered
 			? [UIApplicationShortcutItem(type: remoteType, localizedTitle: L10n.Remote.title, localizedSubtitle: nil, icon: UIApplicationShortcutIcon(systemImageName: "display"))]
 			: []
 	}

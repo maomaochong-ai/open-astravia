@@ -61,6 +61,29 @@ public struct ModelChoice: Equatable, Codable, Sendable {
 			|| option.provider.localizedStandardContains(trimmed)
 	}
 
+	/// The groups search shows, narrowed to their matching models; a blank query keeps every group.
+	public static func searchResults(_ options: [RemoteModelOption], query: String) -> [(provider: String, models: [RemoteModelOption])] {
+		let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+		guard !trimmed.isEmpty else { return groups(options) }
+		return groups(options).compactMap { group in
+			let matched = group.models.filter { matches($0, query: trimmed) }
+			return matched.isEmpty ? nil : (group.provider, matched)
+		}
+	}
+
+	/// Keeps `tab` while the provider it names is still offered; otherwise picks the best tab again.
+	public static func reconciledTab(
+		_ tab: ModelPickerTab,
+		options: [RemoteModelOption],
+		selectedKey: String?,
+		favorites: Set<String>
+	) -> ModelPickerTab {
+		if case let .provider(provider) = tab, !options.contains(where: { $0.provider == provider }) {
+			return initialTab(selectedKey: selectedKey, options: options, favorites: favorites)
+		}
+		return tab
+	}
+
 	/// Picks the most useful initial tab when opening the model picker:
 	/// Favorites if there are any and the selected model is either a favorite or unset;
 	/// otherwise the selected model's provider, falling back to the first provider.

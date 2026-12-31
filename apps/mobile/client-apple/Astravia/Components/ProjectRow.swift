@@ -4,6 +4,7 @@ import AstraviaKit
 /// A project in Home's search results.
 struct ProjectRow: View {
 	var project: ProjectDigest
+	var workspace: String?
 
 	var body: some View {
 		HStack(spacing: 14) {
@@ -17,7 +18,7 @@ struct ProjectRow: View {
 					.font(.headline)
 					.foregroundStyle(Theme.ink)
 					.lineLimit(1)
-				Text(Self.detail(project))
+				Text(Self.detail(project, workspace: workspace))
 					.font(.subheadline)
 					.foregroundStyle(Theme.dim)
 					.lineLimit(1)
@@ -27,9 +28,10 @@ struct ProjectRow: View {
 	}
 
 	/// Its session count, and when it was last active if the phone has seen a session of it.
-	static func detail(_ project: ProjectDigest) -> String {
+	/// `workspace` leads the line when results come from several workspaces.
+	static func detail(_ project: ProjectDigest, workspace: String? = nil) -> String {
 		let count = L10n.Home.sessionCount(project.sessionCount)
-		guard project.updatedAt > 0 else { return count }
-		return "\(count) · \(L10n.Home.updated(TimeFormat.relative(project.updatedAt)))"
+		let text = project.updatedAt > 0 ? "\(count) · \(L10n.Home.updated(TimeFormat.relative(project.updatedAt)))" : count
+		return workspace.map { "\($0) · \(text)" } ?? text
 	}
 }

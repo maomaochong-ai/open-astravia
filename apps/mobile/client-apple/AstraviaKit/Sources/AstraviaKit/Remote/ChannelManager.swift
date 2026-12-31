@@ -54,8 +54,8 @@ public struct ChannelManagerOptions {
 /// race first; the relay is the fallback. While on the relay a LAN probe runs
 /// periodically and the link switches back silently. Once either is online, the
 /// link upgrades to the WebRTC control channel in the foreground, as Android's
-/// `DesktopLink` does, but only with a desktop that captures its screen
-/// on demand. Behind P2P the LAN or relay link stays open as a standby, so a
+/// `DesktopLink` does (ADR-0135), but only with a desktop that captures its screen
+/// on demand (ADR-0140). Behind P2P the LAN or relay link stays open as a standby, so a
 /// dropped P2P link hands over without reconnecting. The event sequence lives here, so a
 /// switch never replays or drops.
 public final class ChannelManager {
@@ -113,6 +113,8 @@ public final class ChannelManager {
 	private var p2pTask: Task<Void, Never>?
 	/// P2P attempts failed in a row since the last success, network change or return to the foreground.
 	private var p2pFailures = 0
+	/// Between two P2P attempts, waiting out the backoff.
+	private var p2pWaiting = false
 	private var standbyTimer: Task<Void, Never>?
 	private var rttTimer: Task<Void, Never>?
 	private var rttWindow = RttWindow()
@@ -388,11 +390,20 @@ public final class ChannelManager {
 		}
 	}
 
+	/// The person opened something only P2P carries, the desktop's screen: after failed
+	/// attempts the next may be minutes away, so try now. An attempt under way goes on.
+	public func tryP2pNow() {
+		guard p2pWaiting else { return }
+		p2pFailures = 0
+		clearP2pProbe()
+		launchP2pProbe()
+	}
+
 	/// Upgrades an established LAN or relay link to the WebRTC control channel, and keeps
 	/// trying while it cannot, waiting twice as long after each failure up to
 	/// `p2pMaxProbeIntervalMs`. Only in the foreground, and only
 	/// with a desktop that captures on demand: an older one streams its screen for as long
-	/// as the link is up.
+	/// as the link is up (ADR-0140).
 	private func launchP2pProbe() {
 		guard running, foreground, let active, active.channel != .p2p, p2pTask == nil,
 		      snapshot.desktop?.screen == true,
@@ -413,8 +424,10 @@ public final class ChannelManager {
 			guard !Task.isCancelled else { return }
 			let delay = min(self.options.p2pProbeIntervalMs * pow(2, Double(self.p2pFailures)), self.options.p2pMaxProbeIntervalMs)
 			self.p2pFailures += 1
+			self.p2pWaiting = true
 			try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000))
 			guard !Task.isCancelled else { return }
+			self.p2pWaiting = false
 			self.p2pTask = nil
 			self.launchP2pProbe()
 		}
@@ -484,6 +497,7 @@ public final class ChannelManager {
 	}
 
 	private func clearP2pProbe() {
+		p2pWaiting = false
 		p2pTask?.cancel()
 		p2pTask = nil
 	}
@@ -568,7 +582,7 @@ public final class ChannelManager {
 			role: .mobile,
 			deviceId: options.link.deviceId,
 			deviceName: options.link.deviceName,
-			// `screen`: the desktop captures only while the remote screen is open.
+			// `screen`: the desktop captures only while the remote screen is open (ADR-0140).
 			capabilities: RemoteCapabilities(chat: true, sessionRead: true, screen: true),
 			identity: options.link.identity
 		)

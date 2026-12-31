@@ -71,7 +71,7 @@ public struct RemoteSealed: Equatable, Sendable {
 
 public enum RemoteRequestMethod: String, Sendable, CaseIterable {
 	case projectList = "project.list"
-	/// Makes a project on the desktop (ADR-0227); only sent to a desktop that declares `projectCreate`.
+	/// Makes a project on the desktop (ADR-0195); only sent to a desktop that declares `projectCreate`.
 	case projectCreate = "project.create"
 	case sessionList = "session.list"
 	case sessionCreate = "session.create"
@@ -93,11 +93,18 @@ public enum RemoteRequestMethod: String, Sendable, CaseIterable {
 	case fileStat = "file.stat"
 	case fileRead = "file.read"
 	case screenSubscribe = "screen.subscribe"
-	/// The plugin tool-call views, their files and calls; only sent to a desktop that declares `pluginViews`.
+	/// The plugin tool-call views, their files and calls (ADR-0173); only sent to a desktop that declares `pluginViews`.
 	case pluginViews = "plugin.views"
 	case pluginAsset = "plugin.asset"
 	case toolCall = "tool.call"
 	case pluginCall = "plugin.call"
+	/// The session's swarm, after which the desktop pushes it as it changes; only sent to a desktop that declares `swarm`.
+	case sessionSwarm = "session.swarm"
+	/// What the swarm panel reads and does (ADR-0191); only sent to a desktop that declares `swarmDetail`.
+	case swarmBoard = "swarm.board"
+	case swarmEarlier = "swarm.earlier"
+	case swarmRecord = "swarm.record"
+	case swarmAction = "swarm.action"
 }
 
 public struct RemoteRequest: Equatable, Sendable {
@@ -119,7 +126,7 @@ public enum RemoteErrorCode: String, Sendable {
 	case requestTimeout = "request_timeout"
 	case transportClosed = "transport_closed"
 	case internalError = "internal_error"
-	/// The file lies outside what the phone may read.
+	/// The file lies outside what the phone may read (ADR-0139).
 	case forbidden
 	/// The file is larger than a phone may preview.
 	case tooLarge = "too_large"
@@ -156,12 +163,14 @@ public enum RemoteEventName: String, Sendable, CaseIterable {
 	case sessionInput = "session.input"
 	case sessionResync = "session.resync"
 	case diagnosticsUpdated = "diagnostics.updated"
-	/// Sent only to a phone subscribed to the screen.
+	/// Sent only to a phone subscribed to the screen (ADR-0140).
 	case screenStatus = "screen.status"
 	/// The desktop's pointer shape, for a phone that draws the pointer itself.
 	case screenCursor = "screen.cursor"
-	/// The desktop's plugin view list changed.
+	/// The desktop's plugin view list changed (ADR-0173).
 	case pluginViews = "plugin.views"
+	/// A session's swarm changed; only pushed to a phone that has asked `session.swarm`.
+	case sessionSwarm = "session.swarm"
 }
 
 public struct RemoteEvent: Equatable, Sendable {

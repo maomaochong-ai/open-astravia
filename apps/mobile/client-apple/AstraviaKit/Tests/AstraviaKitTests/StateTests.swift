@@ -59,6 +59,20 @@ import Testing
 		#expect(state.items.first?.at == 2)
 	}
 
+	@Test func withdrawsAnOptimisticPromptThatNeverWentOut() {
+		let idle = RemoteSessionState(status: .idle)
+		let sent = run([.state(idle), .localUser(text: "帮我写周报", at: 5), .state(RemoteSessionState(status: .running))])
+		#expect(sent.sessionState.status == .running)
+		let withdrawn = run([.withdrawLocalUser(text: "帮我写周报", at: 5, state: idle)], from: sent)
+		#expect(withdrawn.items.isEmpty)
+		#expect(withdrawn.sessionState.status == .idle)
+		// Once the desktop's own copy took its place, nothing is taken back.
+		let echoed = run([.localUser(text: "你好", at: 7), .message(.user(text: "你好", at: 9)), .state(RemoteSessionState(status: .running))])
+		let kept = run([.withdrawLocalUser(text: "你好", at: 7, state: RemoteSessionState(status: .idle))], from: echoed)
+		#expect(kept.items.count == 1)
+		#expect(kept.sessionState.status == .running)
+	}
+
 	@Test func tracksToolCardsThroughTheirPhases() {
 		let base = run([
 			.state(RemoteSessionState(status: .running)),
@@ -163,11 +177,29 @@ import Testing
 		#expect(answered.sessionState.status == .running)
 	}
 
-	@Test func marksTheTranscriptStaleOnResync() {
+	@Test func keepsTheMessagesReadableButStaleOnResync() {
 		let state = run([.message(.user(text: "hi", at: 1)), .state(RemoteSessionState(status: .running)), .resync])
-		#expect(state.items.isEmpty)
+		#expect(state.items.count == 1)
 		#expect(state.stale)
 		#expect(state.sessionState.status == .running)
+	}
+
+	@Test func keepsEarlierMessagesWhenTheNewestPageOverlapsThem() {
+		func user(_ id: String) -> RemoteTranscriptEntry { .user(id: id, text: id, at: 1) }
+		let idle = RemoteSessionState(status: .idle)
+		let whole = run([.history(entries: ["u1", "u2", "u3"].map(user), state: idle)])
+		let page = TranscriptAction.history(entries: ["u3", "u4"].map(user), state: idle, hasOlder: true)
+		let merged = run([page], from: whole)
+		#expect(merged.items.map(\.id) == ["u1", "u2", "u3", "u4"])
+		#expect(!merged.hasOlder, "the phone already knew nothing comes before u1")
+		var cached = whole
+		cached.stale = true
+		#expect(run([page], from: cached).hasOlder, "a cached copy may start later than the chat does")
+
+		let moved = run([.history(entries: ["u8", "u9"].map(user), state: idle, hasOlder: true)], from: whole)
+		#expect(moved.items.map(\.id) == ["u8", "u9"], "messages are missing in between, so the old ones go")
+		let rewound = run([.history(entries: [user("u1")], state: idle)], from: whole)
+		#expect(rewound.items.map(\.id) == ["u1"])
 	}
 
 	@Test func attachesTheErrorToTheStreamingBubble() {
@@ -244,6 +276,20 @@ import Testing
 		#expect(reopened.loadTranscript("d2", "s2") == [.assistant(turn)])
 	}
 
+	@Test func sqliteCacheLoadsTranscriptAsynchronouslyAfterBackgroundWrite() async {
+		let path = FileManager.default.temporaryDirectory.appendingPathComponent("astravia-async-\(UUID().uuidString).sqlite").path
+		defer { try? FileManager.default.removeItem(atPath: path) }
+		let cache = SQLiteSessionCache(path: path)
+		cache.saveSessions("d1", [session(1)])
+		let items: [TranscriptItem] = [
+			.user(id: "u1", text: "长问题", at: 1),
+			.assistant(AssistantTurn(id: "a1", text: "长回复", thinking: "", tools: [], streaming: false, at: 2, error: nil)),
+		]
+		cache.saveTranscript("d1", "s1", items)
+		let loaded = await cache.loadTranscriptAsync("d1", "s1")
+		#expect(loaded == items)
+	}
+
 	@Test func pairingStorePersistsSecretsApartAndRevokesCleanly() {
 		let settings = MemoryKeyValueStore()
 		let secrets = MemoryKeyValueStore()
@@ -272,7 +318,7 @@ import Testing
 /// End-to-end over the fake desktop: pairing, session list, prompting with
 /// streamed replies, answering a question and unpairing.
 @Suite(.serialized) struct AppModelTests {
-	func scriptedDesktop(recording requests: RequestLog? = nil, moreSessions: [JSONValue] = []) -> FakeDesktop {
+	func scriptedDesktop(recording requests: RequestLog? = nil, moreSessions: [JSONValue] = [], spaces: [JSONValue]? = nil, promptFails: Bool = false) -> FakeDesktop {
 		let desktop = FakeDesktop()
 		desktop.onHello = { _ in .approve }
 		var sessions: [JSONValue] = [
@@ -323,13 +369,19 @@ import Testing
 				sessions.removeAll { $0["id"]?.stringValue == request.sessionId }
 				try? connection.respond(requestId: request.requestId, success: true, payload: ["deleted": true])
 			case .projectList:
-				try? connection.respond(requestId: request.requestId, success: true, payload: ["projects": [
-					["cwd": "/conv", "name": "对话", "kind": "conversation", "sessionCount": 1],
-					["cwd": "/code/astravia", "name": "astravia", "kind": "project", "sessionCount": 0],
-				]])
+				var project: [String: JSONValue] = ["cwd": "/code/astravia", "name": "astravia", "kind": "project", "sessionCount": 0]
+				var payload: [String: JSONValue] = [:]
+				if let spaces {
+					project["spaceId"] = "work"
+					payload["spaces"] = .array(spaces)
+				}
+				payload["projects"] = [["cwd": "/conv", "name": "对话", "kind": "conversation", "sessionCount": 1], .object(project)]
+				try? connection.respond(requestId: request.requestId, success: true, payload: .object(payload))
 			case .sessionCreate:
 				let cwd = request.payload?["projectCwd"]?.stringValue ?? "/conv"
-				let created: JSONValue = ["id": "s2", "projectCwd": .string(cwd), "projectName": cwd == "/conv" ? "对话" : "astravia", "title": "", "updatedAt": 2_000, "status": "idle", "live": true]
+				var fields: [String: JSONValue] = ["id": "s2", "projectCwd": .string(cwd), "projectName": cwd == "/conv" ? "对话" : "astravia", "title": "", "updatedAt": 2_000, "status": "idle", "live": true]
+				fields["spaceId"] = request.payload?["spaceId"]
+				let created = JSONValue.object(fields)
 				sessions.insert(created, at: 0)
 				try? connection.respond(requestId: request.requestId, success: true, payload: ["session": created])
 			case .sessionOpen:
@@ -341,6 +393,8 @@ import Testing
 				try? connection.respond(requestId: request.requestId, success: true, payload: ["entries": [entry], "hasMore": .bool(!older), "state": ["status": "idle"]])
 			case .sessionHistory:
 				try? connection.respond(requestId: request.requestId, success: true, payload: ["entries": [["kind": "user", "id": "u1", "text": "旧问题", "at": 1]], "state": ["status": "idle"]])
+			case .sessionPrompt where promptFails:
+				try? connection.respond(requestId: request.requestId, success: false, error: RemoteError(code: .internalError, message: "prompt failed", retryable: false))
 			case .sessionPrompt:
 				try? connection.respond(requestId: request.requestId, success: true, payload: ["accepted": true])
 				let sid = request.sessionId
@@ -430,11 +484,11 @@ import Testing
 		#expect(await eventually { model.projects.map(\.cwd) == ["/conv", "/code/astravia"] })
 		#expect(model.conversationCwd == "/conv")
 
-		let sessionId = await model.sendPrompt(nil, "跑一下测试", projectCwd: "/code/astravia")
+		let sessionId = await model.sendPrompt(nil, "跑一下测试", target: .project("/code/astravia"))
 		#expect(sessionId == "s2")
 		#expect(model.session("s2")?.projectCwd == "/code/astravia")
 		#expect(await eventually { model.count(.waiting) == 1 })
-		let visible = SessionFilter(kind: .project).apply(model.sessions, conversationCwd: model.conversationCwd)
+		let visible = SessionFilter(scope: .project("/code/astravia")).apply(model.sessions, conversationCwd: model.conversationCwd)
 		#expect(visible.map(\.id) == ["s2"])
 
 		model.unpairKeepingData()
@@ -444,6 +498,67 @@ import Testing
 		relaunched.unpair()
 		#expect(relaunched.projects.isEmpty)
 		#expect(platform.settings.get(AppModel.projectsKeyPrefix + desktop.identityKey) == nil)
+	}
+
+	@Test func createsAProjectOnTheDesktopAndStartsASessionInIt() async throws {
+		let log = RequestLog()
+		let desktop = scriptedDesktop(recording: log)
+		let scripted = desktop.onRequest
+		desktop.onRequest = { connection, request in
+			guard request.method == .projectCreate else { scripted?(connection, request); return }
+			log.entries.append(request)
+			let name = request.payload?["name"]?.stringValue ?? ""
+			let answer: JSONValue = switch name {
+			case "demo": ["status": "created", "project": ["cwd": "/code/demo", "name": "demo", "kind": "project", "sessionCount": 0, "spaceId": "work"]]
+			case "a/b": ["status": "invalid_name"]
+			default: ["status": "exists"]
+			}
+			try? connection.respond(requestId: request.requestId, success: true, payload: answer)
+		}
+		let platform = AppPlatform.memory(createTransport: desktop.createTransport)
+		let model = await paired(desktop, platform: platform)
+		#expect(await eventually { !model.projects.isEmpty })
+
+		// An older desktop drops the link on the method, so it is never sent one.
+		#expect(!model.canCreateProjects)
+		#expect(await model.createProject("demo") == .failed)
+		#expect(!log.entries.contains { $0.method == .projectCreate })
+
+		let connection = try #require(desktop.onlineAcceptor())
+		try connection.emitEvent(.deviceStatus, payload: ["deviceName": "Mac", "lanEndpoints": [], "relayEnabled": false, "runningSessionCount": 0, "projectCreate": true])
+		#expect(await eventually { model.canCreateProjects })
+		#expect(await model.createProject("taken") == .exists)
+		#expect(await model.createProject("a/b") == .invalidName)
+		#expect(!model.projects.contains { $0.cwd == "/code/demo" })
+
+		let created = await model.createProject(" demo ", spaceId: "work")
+		#expect(created == .created(RemoteProjectSummary(cwd: "/code/demo", name: "demo", kind: "project", sessionCount: 0, spaceId: "work")))
+		#expect(log.entries.last { $0.method == .projectCreate }?.payload == ["name": "demo", "spaceId": "work"])
+		#expect(model.projects.contains { $0.cwd == "/code/demo" }, "listed before the desktop is asked again")
+		#expect(await model.sendPrompt(nil, "开工", target: .project("/code/demo")) != nil)
+		#expect(log.entries.last { $0.method == .sessionCreate }?.payload?["projectCwd"]?.stringValue == "/code/demo")
+	}
+
+	@Test func keepsTheDesktopsWorkspacesAndStartsConversationsInTheChosenOne() async throws {
+		let desktop = scriptedDesktop(spaces: [["id": "work", "name": "工作", "icon": ["kind": "solar", "value": "code"]]])
+		let platform = AppPlatform.memory(createTransport: desktop.createTransport)
+		let model = AppModel(platform: platform)
+		model.start()
+		let invite = PairingURI.build(RemotePairingInvite(pairingId: "pair-1234567890abcdef", mobileSecret: "secret-1234567890abcdef", desktopIdentityKey: desktop.identityKey, desktopName: "MacBook Pro", lanEndpoints: ["192.168.1.20:43117"]))
+		#expect(await model.pairWithCode(invite))
+		#expect(await eventually { model.spaces.map(\.id) == ["work"] })
+		#expect(model.projects.last?.spaceId == "work")
+
+		#expect(await model.sendPrompt(nil, "你好", target: .conversation(spaceId: "work")) == "s2")
+		#expect(model.session("s2")?.spaceId == "work", "the conversation lands in the chosen workspace")
+
+		model.unpairKeepingData()
+		let relaunched = AppModel(platform: platform)
+		relaunched.start()
+		#expect(relaunched.workspaces.custom.map(\.name) == ["工作"], "the workspaces survive a relaunch before the link is up")
+		relaunched.unpair()
+		#expect(relaunched.spaces.isEmpty)
+		#expect(platform.settings.get(AppModel.spacesKeyPrefix + desktop.identityKey) == nil)
 	}
 
 	@Test func uploadsAttachmentsOneByOneBeforeThePromptAndKeepsThemOnTheBubble() async throws {
@@ -539,7 +654,7 @@ import Testing
 		#expect(model.transcript("s2").sessionState.modelKey == "zai/glm-5")
 		#expect(model.transcript("s2").sessionState.thinkingLevel == "max")
 
-		#expect(await model.sendPrompt(nil, "再来", projectCwd: "/code/astravia") != nil)
+		#expect(await model.sendPrompt(nil, "再来", target: .project("/code/astravia")) != nil)
 		#expect(log.entries.count { $0.method == .sessionConfigure } == 1, "no choice leaves the desktop's defaults untouched")
 	}
 
@@ -701,7 +816,7 @@ import Testing
 		#expect(model.transcript("s-paged").items.map(\.id) == ["u2"])
 		#expect(model.transcript("s-paged").hasOlder)
 		let first = try #require(log.entries.last { $0.method == .sessionHistory })
-		#expect(first.payload?["limit"]?.numberValue == 40)
+		#expect(first.payload?["limit"]?.numberValue == 12)
 		#expect(first.payload?["before"] == nil)
 
 		let page = try #require(await model.fetchOlder("s-paged"))
@@ -720,6 +835,226 @@ import Testing
 		#expect(!model.transcript("s1").hasOlder)
 	}
 
+	private func paired(_ desktop: FakeDesktop, platform: AppPlatform? = nil) async -> AppModel {
+		let model = AppModel(platform: platform ?? .memory(createTransport: desktop.createTransport))
+		model.start()
+		let invite = PairingURI.build(RemotePairingInvite(pairingId: "pair-1234567890abcdef", mobileSecret: "secret-1234567890abcdef", desktopIdentityKey: desktop.identityKey, desktopName: "MacBook Pro", lanEndpoints: ["192.168.1.20:43117"]))
+		#expect(await model.pairWithCode(invite))
+		#expect(await eventually { model.online && model.sessionsLoaded })
+		return model
+	}
+
+	/// Handles the history of one session itself and leaves the rest to the script.
+	private func intercept(_ desktop: FakeDesktop, _ sessionId: String, _ answer: @escaping (Int, RemoteConnection, RemoteRequest) -> Bool) {
+		let scripted = desktop.onRequest
+		var asked = 0
+		desktop.onRequest = { connection, request in
+			if request.method == .sessionHistory, request.sessionId == sessionId {
+				asked += 1
+				if answer(asked, connection, request) { return }
+			}
+			scripted?(connection, request)
+		}
+	}
+
+	@Test func loadsTheChatByItselfAfterTheLinkBrokeInTheMiddle() async throws {
+		let desktop = scriptedDesktop()
+		// The link dies on the first request for the history, and works afterwards.
+		intercept(desktop, "s-paged") { asked, connection, _ in
+			if asked == 1 { connection.close() }
+			return asked == 1
+		}
+		let model = await paired(desktop)
+		let chat = Task { await model.followSession("s-paged") }
+		defer { chat.cancel() }
+		#expect(await eventually { model.transcript("s-paged").items.map(\.id) == ["u2"] })
+		#expect(!model.loadFailed.contains("s-paged"))
+		#expect(model.lastError == nil, "a hiccup that mended itself is not worth an alert")
+	}
+
+	@Test func offersToRetryAChatTheDesktopRefused() async throws {
+		let desktop = scriptedDesktop()
+		var refuse = true
+		intercept(desktop, "s-paged") { _, connection, request in
+			guard refuse else { return false }
+			try? connection.respond(requestId: request.requestId, success: false, error: RemoteError(code: .internalError, message: "boom", retryable: true))
+			return true
+		}
+		let model = await paired(desktop)
+		let chat = Task { await model.followSession("s-paged") }
+		defer { chat.cancel() }
+		#expect(await eventually { model.loadFailed.contains("s-paged") })
+		refuse = false
+		model.retryLoading("s-paged")
+		#expect(await eventually { model.transcript("s-paged").items.map(\.id) == ["u2"] })
+		#expect(!model.loadFailed.contains("s-paged"))
+	}
+
+	@Test func readsASessionAtWorkAgainOnceTheDesktopHasItOpen() async throws {
+		let desktop = scriptedDesktop()
+		// What the desktop wrote between the two answers would otherwise never reach the phone.
+		intercept(desktop, "s-busy") { asked, connection, request in
+			let entries: [JSONValue] = (1 ... min(asked, 2)).map { ["kind": "user", "id": .string("u\($0)"), "text": "问", "at": 1] }
+			try? connection.respond(requestId: request.requestId, success: true, payload: ["entries": .array(entries), "state": ["status": "running"]])
+			return true
+		}
+		let model = await paired(desktop)
+		await model.openSession("s-busy")
+		#expect(model.transcript("s-busy").items.map(\.id) == ["u1", "u2"])
+	}
+
+	/// Tapping "the session finished" opens a chat that was never open since the app started, but
+	/// whose events already came in: the copy on the phone has to show while the desktop is asked.
+	@Test func aTappedSessionShowsItsSavedCopyEvenAfterItsEventsCameIn() async throws {
+		let desktop = scriptedDesktop()
+		var pending: (RemoteConnection, RemoteRequest)?
+		intercept(desktop, "s1") { _, connection, request in
+			pending = (connection, request)
+			return true
+		}
+		let platform = AppPlatform.memory(createTransport: desktop.createTransport)
+		let model = await paired(desktop, platform: platform)
+		platform.cache.saveTranscript(desktop.identityKey, "s1", [.user(id: "u0", text: "存在手机上的", at: 1)])
+		let connection = try #require(desktop.onlineAcceptor())
+		try connection.emitEvent(.sessionMessage, payload: ["kind": "assistant_delta", "text": "新写的"], sessionId: "s1")
+		try connection.emitEvent(.sessionState, payload: ["status": "completed"], sessionId: "s1")
+		#expect(await eventually { model.transcript("s1").sessionState.status == .completed })
+		#expect(!model.transcript("s1").loaded)
+
+		pending = nil
+		let chat = Task { await model.followSession("s1") }
+		defer { chat.cancel() }
+		#expect(await eventually { pending != nil })
+		let shown = model.transcript("s1")
+		#expect(shown.items.count == 2 && shown.items.first?.id == "u0", "the saved copy, then what came in since")
+		#expect(shown.loaded && shown.stale)
+
+		let (asked, request) = try #require(pending)
+		try asked.respond(requestId: request.requestId, success: true, payload: ["entries": [["kind": "user", "id": "u9", "text": "完整的", "at": 9]], "state": ["status": "idle"]])
+		#expect(await eventually { model.transcript("s1").items.map(\.id) == ["u9"] })
+	}
+
+	@Test func aTurnThatEndedWhileThePhoneWasAwayStopsRunningOnTheOpenChat() async throws {
+		let desktop = scriptedDesktop()
+		let model = await paired(desktop)
+		let chat = Task { await model.followSession("s1") }
+		defer { chat.cancel() }
+		#expect(await eventually { model.transcript("s1").loaded && !model.transcript("s1").stale })
+		await sleep(ms: 100)
+		let connection = try #require(desktop.onlineAcceptor())
+		try connection.emitEvent(.sessionState, payload: ["status": "running"], sessionId: "s1")
+		#expect(await eventually { model.transcript("s1").sessionState.status == .running })
+
+		// The turn ends while the phone is away: the desktop records no event for it.
+		connection.close()
+		#expect(await eventually { !model.online })
+		#expect(await eventually(timeoutMs: 8_000) { model.online })
+		#expect(await eventually { !model.transcript("s1").sessionState.status.isActive && !model.transcript("s1").stale })
+	}
+
+	/// Older desktops never send the end of a turn they started themselves; only the list tells.
+	@Test func aChatTheListHasFinishedIsReadAgainWhenItsEndNeverCame() async throws {
+		let desktop = scriptedDesktop()
+		intercept(desktop, "s1") { _, connection, request in
+			try? connection.respond(requestId: request.requestId, success: true, payload: ["entries": [["kind": "assistant", "id": "a1", "text": "完整的回复", "at": 2]], "state": ["status": "idle"]])
+			return true
+		}
+		let model = await paired(desktop)
+		let chat = Task { await model.followSession("s1") }
+		defer { chat.cancel() }
+		#expect(await eventually { model.transcript("s1").loaded && !model.transcript("s1").stale })
+		await sleep(ms: 100)
+		let connection = try #require(desktop.onlineAcceptor())
+		try connection.emitEvent(.sessionState, payload: ["status": "running"], sessionId: "s1")
+		try connection.emitEvent(.sessionMessage, payload: ["kind": "assistant_delta", "text": "完整"], sessionId: "s1")
+		#expect(await eventually { model.session("s1")?.status == .running })
+		try connection.emitEvent(.sessionList, payload: Self.finishedList)
+		#expect(await eventually { model.session("s1")?.status == .idle })
+		#expect(model.transcript("s1").sessionState.status == .running, "not taken from the list, which may be behind")
+		#expect(await eventually(timeoutMs: 5_000) { model.transcript("s1").sessionState.status == .idle })
+		#expect(model.transcript("s1").items.map(\.id) == ["a1"])
+	}
+
+	@Test func aListFromBeforeTheTurnStartedDoesNotTouchThePromptJustSent() async throws {
+		let desktop = scriptedDesktop()
+		let model = await paired(desktop)
+		let chat = Task { await model.followSession("s1") }
+		defer { chat.cancel() }
+		#expect(await eventually { model.transcript("s1").loaded && !model.transcript("s1").stale })
+		await sleep(ms: 100)
+		let connection = try #require(desktop.onlineAcceptor())
+		try connection.emitEvent(.sessionMessage, payload: ["kind": "user", "text": "刚发的", "at": 5], sessionId: "s1")
+		try connection.emitEvent(.sessionState, payload: ["status": "running"], sessionId: "s1")
+		#expect(await eventually { model.session("s1")?.status == .running })
+		try connection.emitEvent(.sessionList, payload: Self.finishedList)
+		#expect(await eventually { model.session("s1")?.status == .idle })
+		await sleep(ms: AppModel.missedEndDelayMs + 300)
+		#expect(model.transcript("s1").sessionState.status == .running)
+		#expect(model.transcript("s1").items.count == 2)
+	}
+
+	private static let finishedList: JSONValue = ["sessions": [["id": "s1", "projectCwd": "/conv", "projectName": "对话", "title": "整理周报", "updatedAt": 5_000, "status": "idle", "live": true]]]
+
+	@Test func savesASessionThatFinishesWhileTheAppIsInTheBackground() async throws {
+		let desktop = scriptedDesktop()
+		var latest = "u1"
+		intercept(desktop, "s1") { _, connection, request in
+			try? connection.respond(requestId: request.requestId, success: true, payload: ["entries": [["kind": "user", "id": .string(latest), "text": "问", "at": 1]], "state": ["status": "idle"]])
+			return true
+		}
+		let platform = AppPlatform.memory(createTransport: desktop.createTransport)
+		let model = await paired(desktop, platform: platform)
+		func saved() -> [String]? { platform.cache.loadTranscript(desktop.identityKey, "s1")?.map(\.id) }
+		#expect(await eventually { saved() == ["u1"] })
+
+		model.setActive(false)
+		latest = "u2"
+		let connection = try #require(desktop.onlineAcceptor())
+		try connection.emitEvent(.sessionState, payload: ["status": "completed"], sessionId: "s1")
+		try connection.emitEvent(.sessionList, payload: ["sessions": [["id": "s1", "projectCwd": "/conv", "projectName": "对话", "title": "整理周报", "updatedAt": 5_000, "status": "completed", "live": false]]])
+		#expect(await eventually { saved() == ["u2"] }, "ready before its notification is tapped")
+		#expect(await eventually { model.transcript("s1").items.map(\.id) == ["u2"] })
+	}
+
+	@Test func aBackgroundRefreshSavesTheChatsBeforeTheAppIsSuspendedAgain() async throws {
+		let desktop = scriptedDesktop()
+		var slow = false
+		intercept(desktop, "s1") { _, connection, request in
+			Task {
+				if slow { await sleep(ms: 200) }
+				try? connection.respond(requestId: request.requestId, success: true, payload: ["entries": [["kind": "user", "id": .string(slow ? "u2" : "u1"), "text": "问", "at": 1]], "state": ["status": "idle"]])
+			}
+			return true
+		}
+		let platform = AppPlatform.memory(createTransport: desktop.createTransport)
+		let model = await paired(desktop, platform: platform)
+		func saved() -> [String]? { platform.cache.loadTranscript(desktop.identityKey, "s1")?.map(\.id) }
+		#expect(await eventually { saved() == ["u1"] })
+		model.setActive(false)
+		slow = true
+		let scripted = desktop.onRequest
+		desktop.onRequest = { connection, request in
+			guard request.method == .sessionList else { scripted?(connection, request); return }
+			try? connection.respond(requestId: request.requestId, success: true, payload: ["sessions": [["id": "s1", "projectCwd": "/conv", "projectName": "对话", "title": "整理周报", "updatedAt": 5_000, "status": "completed", "live": false]]])
+		}
+		await model.refreshInBackground()
+		#expect(saved() == ["u2"])
+	}
+
+	@Test func keepsRecentChatsReadyWithoutOpeningThem() async throws {
+		let log = RequestLog()
+		let desktop = scriptedDesktop(recording: log)
+		let platform = AppPlatform.memory(createTransport: desktop.createTransport)
+		let model = await paired(desktop, platform: platform)
+		func fetches() -> Int { log.entries.filter { $0.method == .sessionHistory && $0.sessionId == "s1" }.count }
+		#expect(await eventually { fetches() == 1 })
+		#expect(!log.entries.contains { $0.method == .sessionOpen }, "the desktop need not load it")
+		#expect(await eventually { platform.cache.loadTranscript(desktop.identityKey, "s1")?.map(\.id) == ["u1"] })
+		await model.refreshSessions()
+		await sleep(ms: 50)
+		#expect(fetches() == 1, "an unchanged chat is not fetched again")
+	}
+
 	@Test func aStartThatCannotReachTheDesktopReportsBack() async throws {
 		let desktop = scriptedDesktop()
 		let model = AppModel(platform: .memory(createTransport: desktop.createTransport))
@@ -729,6 +1064,40 @@ import Testing
 		#expect(await eventually { failed })
 		#expect(!model.isStarting(localId))
 		#expect(model.transcripts[localId] == nil)
+		#expect(model.lastError != nil)
+	}
+
+	@Test func aFailedSendTakesBackThePromptAndRunningState() async throws {
+		let desktop = scriptedDesktop(promptFails: true)
+		let model = AppModel(platform: .memory(createTransport: desktop.createTransport))
+		model.start()
+		let invite = PairingURI.build(RemotePairingInvite(pairingId: "pair-1234567890abcdef", mobileSecret: "secret-1234567890abcdef", desktopIdentityKey: desktop.identityKey, desktopName: "MacBook Pro", lanEndpoints: ["192.168.1.20:43117"]))
+		#expect(await model.pairWithCode(invite))
+		#expect(await eventually { model.sessions.map(\.id) == ["s1"] })
+		await model.openSession("s1")
+		let before = try #require(model.session("s1"))
+		let items = model.transcript("s1").items
+		#expect(await model.sendPrompt("s1", "再试一次") == nil)
+		#expect(model.transcript("s1").items == items, "the optimistic prompt is taken back")
+		#expect(model.transcript("s1").sessionState.status == .idle, "the running state is taken back too")
+		#expect(model.session("s1") == before)
+		#expect(model.lastError != nil)
+	}
+
+	@Test func aStartThatFailsAfterCreatingTheSessionDropsTheHandedOverChat() async throws {
+		let desktop = scriptedDesktop(promptFails: true)
+		let model = AppModel(platform: .memory(createTransport: desktop.createTransport))
+		model.start()
+		let invite = PairingURI.build(RemotePairingInvite(pairingId: "pair-1234567890abcdef", mobileSecret: "secret-1234567890abcdef", desktopIdentityKey: desktop.identityKey, desktopName: "MacBook Pro", lanEndpoints: ["192.168.1.20:43117"]))
+		#expect(await model.pairWithCode(invite))
+		#expect(await eventually { model.sessions.map(\.id) == ["s1"] })
+		var failed = false
+		let localId = try #require(model.startSession("你好") { failed = true })
+		#expect(await eventually { failed })
+		#expect(!model.isStarting(localId))
+		#expect(model.transcripts[localId] == nil)
+		#expect(model.transcripts["s2"] == nil, "the handed-over copy is dropped with the failed start")
+		#expect(model.resolve(localId) == localId)
 		#expect(model.lastError != nil)
 	}
 
@@ -785,7 +1154,9 @@ import Testing
 		#expect(signals.withdrawn == ["s2"])
 		#expect(signals.alerts.map(\.kind) == [.finished])
 		#expect(signals.alerts.first?.title == "帮我写周报")
-		#expect(signals.digests.last == .idle)
+		#expect(signals.digests.last?.busy == false)
+		#expect(signals.digests.last?.ended?.sessionId == "s2")
+		#expect(signals.digests.last?.ended?.outcome == .finished)
 
 		// Asked again while away: the notification carries the question.
 		_ = await model.sendPrompt("s2", "再来一次")
@@ -825,6 +1196,56 @@ import Testing
 		#expect(answer?["answers"]?.arrayValue?.compactMap(\.stringValue) == ["不发"])
 		#expect(await eventually { model.session("s2")?.status == .completed })
 		#expect(signals.digests.last?.headline == nil)
+	}
+
+	@Test func openingASessionCapsOversizedDiskCacheToPageSizeAndIsolatesTranscriptBoxes() async throws {
+		let cache = MemorySessionCache()
+		let desktop = scriptedDesktop()
+		let platform = AppPlatform(
+			settings: MemoryKeyValueStore(),
+			secrets: MemoryKeyValueStore(),
+			cache: cache,
+			createTransport: desktop.createTransport,
+			deviceName: "iPad"
+		)
+		let model = AppModel(platform: platform)
+		model.start()
+		let invite = PairingURI.build(RemotePairingInvite(pairingId: "pair-1234567890abcdef", mobileSecret: "secret-1234567890abcdef", desktopIdentityKey: desktop.identityKey, desktopName: "MacBook Pro", lanEndpoints: ["192.168.1.20:43117"]))
+		#expect(await model.pairWithCode(invite))
+		#expect(await eventually { model.sessions.map(\.id) == ["s1"] })
+
+		// Seed a legacy 120-item disk cache; opening offline should cap restore to historyPage (40).
+		let oversized = (0 ..< 120).map { TranscriptItem.user(id: "u\($0)", text: "msg \($0)", at: Double($0)) }
+		cache.saveTranscript(desktop.identityKey, "s1", oversized)
+		model.unpairKeepingData()
+
+		let offlinePlatform = AppPlatform(
+			settings: platform.settings,
+			secrets: platform.secrets,
+			cache: cache,
+			createTransport: { _, _ in FakeTransport() },
+			deviceName: "iPad"
+		)
+		let offlineModel = AppModel(platform: offlinePlatform)
+		offlineModel.start()
+		let boxS1 = offlineModel.transcriptBox("s1")
+		let boxS2 = offlineModel.transcriptBox("s2")
+		#expect(boxS1.historyGeneration == 0)
+		await offlineModel.openSession("s1")
+		#expect(boxS1.state.items.count == AppModel.historyPage)
+		#expect(boxS1.state.items.first?.id == "u80")
+		#expect(boxS1.state.items.last?.id == "u119")
+		#expect(boxS1.historyGeneration == 1)
+		#expect(boxS2.state.items.isEmpty)
+		#expect(boxS2.historyGeneration == 0)
+
+		// Online refresh replaces cached snapshot and advances historyGeneration for s1 only.
+		let liveBoxS1 = model.transcriptBox("s1")
+		let liveBoxS2 = model.transcriptBox("s2")
+		await model.openSession("s1")
+		#expect(liveBoxS1.state.items.map(\.id) == ["u1"])
+		#expect(liveBoxS1.historyGeneration == 2)
+		#expect(liveBoxS2.historyGeneration == 0)
 	}
 }
 

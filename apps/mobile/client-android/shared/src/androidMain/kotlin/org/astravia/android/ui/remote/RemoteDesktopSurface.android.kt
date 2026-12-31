@@ -27,6 +27,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -119,7 +120,23 @@ actual fun RemoteDesktopSurface(
     var session by remember(target) { mutableStateOf(observed?.takeUnless { it.isStopped } ?: NativeRemoteDesktopSessions.session(target)) }
     LaunchedEffect(observed) { observed?.takeUnless { it.isStopped }?.let { session = it } }
     val stopped by session.stoppedState.collectAsState()
-    LaunchedEffect(session, stopped) { if (stopped) session = NativeRemoteDesktopSessions.session(target) }
+    // A session that failed is replaced after a growing wait, and only a few times per visit:
+    // each replacement builds a new WebRTC peer connection, EGL context and HTTP client.
+    var restarts by remember(target) { mutableIntStateOf(0) }
+    LaunchedEffect(session, stopped) {
+        if (!stopped) return@LaunchedEffect
+        if (restarts >= MAX_SESSION_RESTARTS) return@LaunchedEffect
+        val wait = minOf(SESSION_RESTART_BASE_MS shl restarts.coerceAtMost(5), SESSION_RESTART_MAX_MS)
+        restarts += 1
+        delay(wait)
+        session = NativeRemoteDesktopSessions.session(target)
+    }
+    // A session that stays up resets the backoff for a later drop.
+    LaunchedEffect(session) {
+        if (session.isStopped) return@LaunchedEffect
+        delay(SESSION_HEALTHY_MS)
+        if (!session.isStopped) restarts = 0
+    }
     val focusRequester = remember { FocusRequester() }
     var viewport by remember { mutableStateOf(RemoteViewport()) }
     val haptics = LocalHapticFeedback.current
@@ -149,6 +166,7 @@ actual fun RemoteDesktopSurface(
         onDispose { view.keepScreenOn = false }
     }
     val current by rememberUpdatedState(viewport)
+    val currentKeyboardOpen by rememberUpdatedState(keyboardOpen)
     val trackpad = remember(session) { RemoteTrackpad() }
     // Where the pointer is drawn; the trackpad itself is not observable.
     var pointer by remember(session) { mutableStateOf(trackpad.x to trackpad.y) }
@@ -179,7 +197,8 @@ actual fun RemoteDesktopSurface(
             }.pointerInput(session) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
-                    if (!keyboardOpen) focusRequester.requestFocus()
+                    // Read the latest value: the gesture survives keyboard toggles without restarting.
+                    if (!currentKeyboardOpen) focusRequester.requestFocus()
                     if (picture.isEmpty) return@awaitEachGesture
                     val moveThreshold = MOVE_THRESHOLD_DP * density.density
                     // Holding still half a second presses the button; moving then drags.
@@ -267,8 +286,16 @@ actual fun RemoteDesktopSurface(
             }
         }
         if (!picture.isEmpty && frame != null) {
-            val (x, y) = viewport.toView(pointer.first, pointer.second, picture.width, picture.height)
-            RemotePointer(Offset(picture.left + x, picture.top + y), cursor, shownWidth = picture.width * viewport.zoom / density.density)
+            // The pointer's position is read in the layout pass, so dragging the trackpad
+            // redraws the pointer without recomposing the whole surface on every move.
+            RemotePointer(
+                position = {
+                    val (x, y) = viewport.toView(pointer.first, pointer.second, picture.width, picture.height)
+                    Offset(picture.left + x, picture.top + y)
+                },
+                cursor = cursor,
+                shownWidth = picture.width * viewport.zoom / density.density,
+            )
         }
         // Route, latency and frame rate, so a slow network and a slow picture can be told apart.
         stats?.let { StatsLine(it, Modifier.align(Alignment.TopCenter)) }
@@ -343,35 +370,49 @@ private const val TWO_FINGER_TAP_MS = 300L
 /** The zoom holds this long before the desktop hears of it, so a pinch is one change, not dozens. */
 private const val VIEW_SETTLE_MS = 300L
 
+/** How many times a stopped session is recreated during one visit to the screen. */
+private const val MAX_SESSION_RESTARTS = 5
+
+/** Wait before the first replacement of a stopped session; doubles per restart, capped. */
+private const val SESSION_RESTART_BASE_MS = 1_000L
+private const val SESSION_RESTART_MAX_MS = 30_000L
+
+/** A replacement that stays up this long clears the failure count. */
+private const val SESSION_HEALTHY_MS = 10_000L
+
 /**
  * The desktop's pointer, drawn by the phone where the trackpad put it: in the shape the
  * desktop reports (at a readable size), or a plain arrow when it reports none. `position`
  * is the hot spot, in pixels of the touch area.
  */
 @Composable
-private fun BoxScope.RemotePointer(position: Offset, cursor: RemoteScreenCursor?, shownWidth: Float) {
+private fun BoxScope.RemotePointer(position: () -> Offset, cursor: RemoteScreenCursor?, shownWidth: Float) {
     val image = remember(cursor) { cursor?.let { BitmapFactory.decodeByteArray(it.image, 0, it.image.size)?.asImageBitmap() } }
     val density = LocalDensity.current
     if (cursor != null && image != null) {
         val scale = cursor.scale(shownWidth)
-        val left = position.x - with(density) { (cursor.hotspotX * scale).dp.toPx() }
-        val top = position.y - with(density) { (cursor.hotspotY * scale).dp.toPx() }
         Image(
             image,
             contentDescription = null,
             modifier =
                 Modifier
                     .align(Alignment.TopStart)
-                    .offset { IntOffset(left.roundToInt(), top.roundToInt()) }
-                    .size((cursor.width * scale).dp, (cursor.height * scale).dp)
+                    .offset {
+                        val at = position()
+                        val left = at.x - with(density) { (cursor.hotspotX * scale).dp.toPx() }
+                        val top = at.y - with(density) { (cursor.hotspotY * scale).dp.toPx() }
+                        IntOffset(left.roundToInt(), top.roundToInt())
+                    }.size((cursor.width * scale).dp, (cursor.height * scale).dp)
                     .testTag("remote.pointer"),
         )
     } else {
         Canvas(
             Modifier
                 .align(Alignment.TopStart)
-                .offset { IntOffset(position.x.roundToInt(), position.y.roundToInt()) }
-                .size(14.dp, 21.dp)
+                .offset {
+                    val at = position()
+                    IntOffset(at.x.roundToInt(), at.y.roundToInt())
+                }.size(14.dp, 21.dp)
                 .testTag("remote.pointer"),
         ) {
             val unit = size.width / 17f
@@ -471,9 +512,18 @@ private fun RemoteKeyboard(open: Boolean, onClosed: () -> Unit, onType: (RemoteT
                     // Still composing: the keyboard owns the text until it commits.
                     next.composition != null && text.startsWith(SENTINEL) -> next
                     else -> {
+                        val typed = text.removePrefix(SENTINEL)
                         when {
-                            text.length > SENTINEL.length -> RemoteKeys.typing(text.removePrefix(SENTINEL)).forEach(onType)
-                            text.length < SENTINEL.length -> onType(RemoteTyping.Key(RemoteKeyStroke("Backspace")))
+                            text.startsWith(SENTINEL) && typed.isNotEmpty() -> RemoteKeys.typing(typed).forEach(onType)
+                            // The sentinel alone: a composition was dropped before it was ever sent.
+                            text.startsWith(SENTINEL) -> Unit
+                            text.isNotEmpty() -> RemoteKeys.typing(text).forEach(onType)
+                            else -> {
+                                // Deleting a selection or a whole word can remove several
+                                // characters in one edit; the desktop needs one Backspace each.
+                                val removed = (value.text.length - text.length).coerceAtLeast(1)
+                                repeat(removed) { onType(RemoteTyping.Key(RemoteKeyStroke("Backspace"))) }
+                            }
                         }
                         TextFieldValue(SENTINEL, TextRange(SENTINEL.length))
                     }
@@ -495,11 +545,14 @@ private fun RemoteKeyboard(open: Boolean, onClosed: () -> Unit, onType: (RemoteT
 
 private const val SENTINEL = "​"
 
+private val ANDROID_KEY_NAMES =
+    mapOf(
+        66 to "Enter", 111 to "Escape", 67 to "Backspace", 61 to "Tab", 62 to "Space",
+        19 to "ArrowUp", 20 to "ArrowDown", 21 to "ArrowLeft", 22 to "ArrowRight", 112 to "Delete",
+    )
+
 private fun androidKeyCode(code: Int): String = when {
     code in 29..54 -> "Key${('A'.code + code - 29).toChar()}"
     code in 7..16 -> "Digit${code - 7}"
-    else -> mapOf(
-        66 to "Enter", 111 to "Escape", 67 to "Backspace", 61 to "Tab", 62 to "Space",
-        19 to "ArrowUp", 20 to "ArrowDown", 21 to "ArrowLeft", 22 to "ArrowRight", 112 to "Delete",
-    )[code] ?: "AndroidKey$code"
+    else -> ANDROID_KEY_NAMES[code] ?: "AndroidKey$code"
 }

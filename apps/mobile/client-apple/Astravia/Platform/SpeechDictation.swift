@@ -43,8 +43,10 @@ final class SpeechDictation {
 			return
 		}
 		#endif
-		guard await SpeechEngine.authorize() else {
-			guard run == mine else { return }
+		let authorized = await SpeechEngine.authorize()
+		// Cancelled or restarted while the system asked: neither failure nor an audio session is ours to touch.
+		guard run == mine, listening else { return }
+		guard authorized else {
 			failure = .denied
 			listening = false
 			return
@@ -65,7 +67,7 @@ final class SpeechDictation {
 			guard listening, run == mine else { return started.cancel() }
 			engine = started
 		} catch {
-			guard run == mine else { return }
+			guard run == mine, listening else { return }
 			failure = .unavailable
 			listening = false
 		}

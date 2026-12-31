@@ -8,6 +8,8 @@ public struct ProjectDigest: Identifiable, Equatable, Sendable {
 	public var sessionCount: Int
 	/// The newest session's `updatedAt`; 0 for a project with no session on the phone.
 	public var updatedAt: Double
+	/// The workspace the project belongs to.
+	public var spaceId: String = RemoteSpace.mainId
 
 	public var id: String { cwd }
 
@@ -21,15 +23,22 @@ public struct ProjectDigest: Identifiable, Equatable, Sendable {
 		conversationCwd: String?
 	) -> [ProjectDigest] {
 		guard let conversationCwd else { return [] }
+		let projectSpaces = Dictionary(projects.map { ($0.cwd, $0.spaceId) }, uniquingKeysWith: { first, _ in first })
 		var grouped: [String: [RemoteSessionSummary]] = [:]
 		for session in sessions where session.projectCwd != conversationCwd {
 			grouped[session.projectCwd, default: []].append(session)
 		}
 		var digests = grouped.map { cwd, sessions in
-			ProjectDigest(cwd: cwd, name: sessions[0].projectName, sessionCount: sessions.count, updatedAt: sessions.map(\.updatedAt).max() ?? 0)
+			ProjectDigest(
+				cwd: cwd,
+				name: sessions[0].projectName,
+				sessionCount: sessions.count,
+				updatedAt: sessions.max { $0.updatedAt < $1.updatedAt }?.updatedAt ?? 0,
+				spaceId: projectSpaces[cwd] ?? sessions[0].spaceId
+			)
 		}
 		for project in projects where !project.isConversation && grouped[project.cwd] == nil {
-			digests.append(ProjectDigest(cwd: project.cwd, name: project.name, sessionCount: Int(project.sessionCount), updatedAt: 0))
+			digests.append(ProjectDigest(cwd: project.cwd, name: project.name, sessionCount: Int(project.sessionCount), updatedAt: 0, spaceId: project.spaceId))
 		}
 		return digests.sorted { a, b in
 			if a.updatedAt != b.updatedAt { return a.updatedAt > b.updatedAt }

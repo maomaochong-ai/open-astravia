@@ -176,15 +176,13 @@ class HomeScreenTest {
                 projectName = "astravia",
                 computerName = "MacBook Pro",
                 onNewSession = {},
-                onOpenBoard = {},
                 onConnect = { scans += 1 },
                 onRemote = {},
             )
         }
         composeRule.onNodeWithText(str(Res.string.home_connect_computer)).assertIsDisplayed()
         composeRule.onNodeWithTag("home.connect.detail").assertTextEquals("MacBook Pro")
-        assertTrue(top("home.newSession") < top("home.taskBoard"))
-        assertTrue(top("home.taskBoard") < top("home.connect"))
+        assertTrue(top("home.newSession") < top("home.connect"))
         assertTrue(top("home.connect") < top("home.remote"))
         assertTrue(top("home.remote") < top("filter.status"))
         composeRule.onNodeWithTag("home.connect").performClick()
@@ -199,7 +197,6 @@ class HomeScreenTest {
                 projectName = null,
                 computerName = null,
                 onNewSession = {},
-                onOpenBoard = {},
                 onConnect = { scans += 1 },
                 onRemote = null,
             )

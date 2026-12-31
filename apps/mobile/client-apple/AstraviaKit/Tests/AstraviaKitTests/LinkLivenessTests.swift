@@ -98,6 +98,26 @@ import Testing
 		manager.stop()
 	}
 
+	@Test func aSlowHistoryKeepsTheLinkWhileProbesWaitBehindIt() async throws {
+		let (desktop, manager) = makeManager(rttSampleIntervalMs: 50)
+		var history: (RemoteConnection, RemoteRequest)?
+		desktop.onRequest = { connection, request in
+			if request.method == .sessionHistory { history = (connection, request); return }
+			if history == nil { try? connection.respond(requestId: request.requestId, success: true, payload: [:]) }
+		}
+		manager.start()
+		#expect(await eventually { manager.snapshot.isUsable })
+		let answer = Task { try await manager.request(.sessionHistory, sessionId: "s1") }
+		await sleep(ms: 700)
+		#expect(desktop.acceptors.count == 1, "several probes went unanswered meanwhile")
+		let (connection, request) = try #require(history)
+		try connection.respond(requestId: request.requestId, success: true, payload: ["entries": []])
+		#expect(try await answer.value?["entries"] != nil)
+		// Nothing is on its way any more, and still no probe is answered: now the link is dead.
+		#expect(await eventually { desktop.acceptors.count == 2 })
+		manager.stop()
+	}
+
 	@Test func movingToANewRelaySocketDoesNotGoOfflineWhenTheRelayClosesTheOldOne() async throws {
 		let link = makeLink()
 		let desktop = FakeDesktop()

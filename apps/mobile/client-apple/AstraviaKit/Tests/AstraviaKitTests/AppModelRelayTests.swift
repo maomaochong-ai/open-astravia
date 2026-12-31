@@ -38,7 +38,10 @@ extension AppModelTests {
 		#expect(await eventually { model.desktop?.relayBaseUrl == "wss://relay.mine.test" && model.link.channel == .relay })
 		#expect(desktop.opened.contains { $0.hasPrefix("wss://relay.mine.test/") })
 		#expect(model.sessions.map(\.id) == sessionIds)
-		#expect(model.transcript("s1") == before, "changing the route must not clear the open chat")
+		// A chat at work is due to be read again after the switch, but nothing it shows goes away.
+		#expect(model.transcript("s1").items == before.items, "changing the route must not clear the open chat")
+		#expect(model.transcript("s1").sessionState == before.sessionState)
+		#expect(model.transcript("s1").pendingQuestion == before.pendingQuestion)
 		#expect(model.remoteDesktopTarget?.hasPrefix("wss://relay.mine.test/") == true)
 		#expect(await model.respond("s1", requestId: "q1", answers: [RemoteQuestionAnswer(question: "要发邮件吗？", answers: ["不发"])]))
 		#expect(await eventually { model.transcript("s1").sessionState.status == .completed })

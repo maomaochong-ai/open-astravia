@@ -28,6 +28,7 @@ import org.astravia.android.data.remote.MemorySessionCache
 import org.astravia.android.domain.remote.AttachmentKind
 import org.astravia.android.domain.remote.RemoteInputState
 import org.astravia.android.domain.remote.RemoteQuestionAnswer
+import org.astravia.android.domain.remote.RemoteScreenState
 import org.astravia.android.domain.remote.RemoteSessionStatus
 import org.astravia.android.domain.remote.TranscriptAttachment
 import org.astravia.android.domain.remote.TranscriptItem
@@ -806,6 +807,33 @@ class DesktopMirrorTest {
         }
 
     @Test
+    fun aFirstPromptTheDesktopRefusesLeavesNoLocalBubbleOrRunningState() =
+        runTest {
+            val desktop = scriptedDesktop()
+            val scripted = desktop.handler
+            desktop.handler = { request ->
+                if (request.method == RemoteRequestMethod.SessionPrompt) {
+                    fail(request.requestId, RemoteErrorCode.Busy, "Desktop session is already processing a turn")
+                } else {
+                    scripted(request)
+                }
+            }
+            val mirror = mirror(desktop)
+            assertTrue(mirror.pairWithCode(desktop.invite()))
+            assertTrue(eventually { mirror.state.value.sessions.map { it.id } == listOf("s1") })
+
+            var failed = false
+            val localId = assertNotNull(mirror.startSession("会失败") { failed = true })
+            assertTrue(eventually { failed })
+            val created = assertNotNull(mirror.state.value.sessions.firstOrNull { it.id != "s1" }?.id, "the desktop session was created before the prompt was refused")
+            assertTrue(eventually { mirror.state.value.transcript(created).items.none { it is TranscriptItem.User } }, "the optimistic prompt is withdrawn")
+            assertEquals(RemoteSessionStatus.Idle, mirror.state.value.transcript(created).sessionState.status)
+            assertNull(mirror.state.value.startedSessions[localId], "the failed local chat no longer maps to the empty session")
+            assertEquals(localId, mirror.state.value.resolve(localId))
+            assertNotNull(mirror.state.value.lastError)
+        }
+
+    @Test
     fun reportsOfflineInsteadOfSendingAndHonoursLiveThinking() =
         runTest {
             val device = Device()
@@ -1116,5 +1144,54 @@ class DesktopMirrorTest {
             mirror.setScreenOpen(false)
             testScheduler.runCurrent()
             assertTrue(desktop.requests.none { it.method == RemoteRequestMethod.ScreenSubscribe })
+        }
+
+    @Test
+    fun aSupersededScreenSubscriptionCannotOverwriteTheNewerStatus() =
+        runTest {
+            val desktop = scriptedDesktop()
+            val scripted = desktop.handler
+            // Each subscription waits for its gate; the test answers the newer one first.
+            val gates = mutableListOf<CompletableDeferred<Unit>>()
+            val statuses = mutableListOf<String>()
+            desktop.handler = { request ->
+                if (request.method == RemoteRequestMethod.ScreenSubscribe) {
+                    val gate = CompletableDeferred<Unit>()
+                    val screen = if (gates.isEmpty()) "permission_denied" else "streaming"
+                    gates += gate
+                    statuses += screen
+                    gate.await()
+                    respond(
+                        request.requestId,
+                        buildJsonObject {
+                            put("screen", screen)
+                            put("input", "ready")
+                        },
+                    )
+                } else {
+                    scripted(request)
+                }
+            }
+            val mirror = mirror(desktop)
+            assertTrue(mirror.pairWithCode(desktop.invite()))
+            assertTrue(eventually { mirror.state.value.online })
+            desktop.emit(RemoteEventName.DeviceStatus, buildJsonObject { put("deviceName", "MacBook Pro"); put("screen", true) })
+            testScheduler.runCurrent()
+
+            mirror.setScreenOpen(true)
+            assertTrue(eventually { gates.size == 1 })
+            // A reconnect's device.status asks again while the first answer is still on its way.
+            desktop.emit(RemoteEventName.DeviceStatus, buildJsonObject { put("deviceName", "MacBook Pro"); put("screen", true) })
+            assertTrue(eventually { gates.size == 2 })
+            assertEquals(listOf("permission_denied", "streaming"), statuses)
+
+            gates[1].complete(Unit)
+            assertTrue(eventually { mirror.state.value.screen?.input == RemoteInputState.Ready })
+            assertEquals(RemoteScreenState.Streaming, mirror.state.value.screen?.screen)
+
+            // The stale answer arrives late and must leave the fresh status alone.
+            gates[0].complete(Unit)
+            testScheduler.runCurrent()
+            assertEquals(RemoteScreenState.Streaming, mirror.state.value.screen?.screen)
         }
 }

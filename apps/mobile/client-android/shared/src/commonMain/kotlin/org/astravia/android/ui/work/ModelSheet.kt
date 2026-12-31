@@ -36,6 +36,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
@@ -78,24 +79,27 @@ fun ModelSheet(
         choice = next
         onChange(next)
     }
-    val current = options.firstOrNull { it.key == choice.modelKey }
+    // Grouping and lookup scans are kept across recompositions; options only change when
+    // the desktop sends a new list.
+    val groups = remember(options) { ModelChoice.groups(options) }
+    val current = remember(options, choice.modelKey) { options.firstOrNull { it.key == choice.modelKey } }
+    val levels = remember(options, choice.modelKey) { choice.levels(options) }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)) {
         Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(Res.string.chat_model), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
             TextButton(onClick = onDismiss, modifier = Modifier.testTag("modelSheet.done")) { Text(stringResource(Res.string.common_done)) }
         }
         LazyColumn(Modifier.fillMaxWidth().navigationBarsPadding(), contentPadding = PaddingValues(bottom = 16.dp)) {
-            val levels = choice.levels(options)
             if (levels.isNotEmpty()) {
-                item { SectionTitle(stringResource(Res.string.chat_thinking_level)) }
-                item {
+                item(key = "level.title") { SectionTitle(stringResource(Res.string.chat_thinking_level)) }
+                item(key = "level.picker") {
                     LevelPicker(levels, selected = choice.thinkingLevel ?: current?.defaultThinkingLevel) { level ->
                         update(choice.copy(thinkingLevel = level))
                     }
                 }
             }
             if (offersDefault) {
-                item {
+                item(key = "default") {
                     ModelRow(
                         name = stringResource(Res.string.new_session_default_model),
                         hint = stringResource(Res.string.new_session_default_model_hint),
@@ -105,14 +109,14 @@ fun ModelSheet(
                 }
             }
             if (options.isEmpty()) {
-                item {
+                item(key = "loading") {
                     Row(Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
                         Text(stringResource(Res.string.chat_models_loading), color = MaterialTheme.astraviaExtra.secondaryText)
                     }
                 }
             }
-            ModelChoice.groups(options).forEach { group ->
+            groups.forEach { group ->
                 item(key = "provider-${group.provider}") { SectionTitle(group.provider) }
                 items(group.models, key = { it.key }) { option ->
                     ModelRow(option.name, null, choice.modelKey == option.key, "modelSheet.model.${option.key}") {
@@ -158,7 +162,7 @@ private fun ModelRow(name: String, hint: String?, selected: Boolean, tag: String
 private fun LevelPicker(levels: List<String>, selected: String?, onSelect: (String) -> Unit) {
     val colors = MaterialTheme.workColors
     LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        items(levels) { level ->
+        items(levels, key = { it }) { level ->
             val on = level == selected
             Text(
                 levelLabel(level),
@@ -193,6 +197,8 @@ fun ModelTitle(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     description: String? = null,
+    /** Stronger where the bar has a picture behind it. */
+    detailColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
 ) {
     Column(
         modifier
@@ -204,8 +210,8 @@ fun ModelTitle(
         Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             Box(Modifier.size(6.dp).clip(CircleShape).background(if (online) MaterialTheme.workColors.green else MaterialTheme.workColors.faint))
-            Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-            if (picks) Icon(Icons.Filled.KeyboardArrowDown, contentDescription = null, modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(detail, style = MaterialTheme.typography.bodySmall, color = detailColor, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+            if (picks) Icon(Icons.Filled.KeyboardArrowDown, contentDescription = null, modifier = Modifier.size(14.dp), tint = detailColor)
         }
     }
 }

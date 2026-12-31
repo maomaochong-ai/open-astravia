@@ -1,9 +1,10 @@
+import Foundation
 import SwiftUI
 import AstraviaKit
 import WebKit
 import os
 
-private let log = Logger(subsystem: "com.openastravia.mobile", category: "plugin-view")
+private let log = Logger(subsystem: "com.astravia.mobile", category: "plugin-view")
 
 /// What every plugin view shares: the heights the views had, the calls fetched for them and the load limit.
 /// There is no shared `WKProcessPool`: since iOS 15 WebKit ignores more than one and shares the process itself.
@@ -450,10 +451,12 @@ struct PluginWebView: UIViewRepresentable {
 		}
 
 		func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: any Error) {
+			guard (error as NSError).code != NSURLErrorCancelled else { return }
 			fail(error.localizedDescription)
 		}
 
 		func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: any Error) {
+			guard (error as NSError).code != NSURLErrorCancelled else { return }
 			fail(error.localizedDescription)
 		}
 

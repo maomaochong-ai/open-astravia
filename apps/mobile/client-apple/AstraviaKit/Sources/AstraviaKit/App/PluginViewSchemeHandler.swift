@@ -4,8 +4,8 @@ import os
 
 private let log = Logger(subsystem: "com.astravia.mobile", category: "plugin-view")
 
-/// Answers the plugin view page's requests for `astravia-view://app/...` from the desktop's files:
-/// the host page under `/host/<version>/` and a plugin's files under
+/// Answers the plugin view page's requests for `astravia-view://app/...` from the desktop's files
+/// (ADR-0173): the host page under `/host/<version>/` and a plugin's files under
 /// `/plugins/<id>/<revision>/`. Every file comes through `PluginAssetCache`, so it is on disk after the
 /// first load and several requests for one file share one fetch.
 public final class PluginViewSchemeHandler: NSObject, WKURLSchemeHandler {

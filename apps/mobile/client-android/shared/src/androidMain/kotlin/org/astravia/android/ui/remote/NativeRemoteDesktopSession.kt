@@ -69,6 +69,15 @@ private const val VIEW_CHANNEL = "astravia-view-v1"
 private const val MAX_CONTROL_MESSAGE_BYTES = 1_500_000
 private const val TRACE_STEPS = 8
 
+/** How long a direct ICE link may stay disconnected before the session gives it up. */
+private const val ICE_DISCONNECT_GRACE_MS = 5_000L
+
+/** Best-effort wait for the end signal to leave before closing the signaling socket. */
+private const val END_SIGNAL_TIMEOUT_MS = 1_000L
+
+/** A WebRTC statistics callback that does not answer by then is abandoned for this sample. */
+private const val STATS_TIMEOUT_MS = 2_000L
+
 /**
  * How long the relay gets to answer the viewer upgrade. A network that drops the upgrade instead
  * of refusing it leaves `client.webSocketSession` waiting until the session ends, which reads on
@@ -77,7 +86,7 @@ private const val TRACE_STEPS = 8
 private const val SIGNALING_OPEN_TIMEOUT_MS = 10_000L
 
 /**
- * STUN only, no TURN, and only servers reachable in mainland China without a
+ * STUN only, no TURN (ADR-0135), and only servers reachable in mainland China without a
  * proxy: one a proxy carries (Google, Cloudflare) can answer first with the proxy's exit
  * as this phone's address, and the link then goes through it. Kept in step with the
  * desktop's `REMOTE_DESKTOP_ICE_SERVERS`.
@@ -104,9 +113,18 @@ class NativeRemoteDesktopSession(private val context: Context, private val targe
     private val json = Json { ignoreUnknownKeys = true }
     private val client = HttpClient { install(WebSockets) }
     private val eglBase = EglBase.create()
+    private val sessionId: String = Regex("/v2/desktop/([A-Za-z0-9_-]{16,128})/").find(target)?.groupValues?.get(1).orEmpty()
+
+    /** Best-effort cleanup (end signal, socket close, HTTP client) after stop returns. */
+    private val cleanupScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val traceTime =
+        object : ThreadLocal<SimpleDateFormat>() {
+            override fun initialValue(): SimpleDateFormat = SimpleDateFormat("HH:mm:ss", Locale.US)
+        }
     private var factory: PeerConnectionFactory? = null
     private var peerConnection: PeerConnection? = null
     private var signalingJob: Job? = null
+    private var iceStopJob: Job? = null
     @Volatile private var signaling: DefaultClientWebSocketSession? = null
     private var inputChannel: DataChannel? = null
     private var controlChannel: DataChannel? = null
@@ -203,19 +221,34 @@ class NativeRemoteDesktopSession(private val context: Context, private val targe
         signalingJob = null
         statsJob?.cancel()
         statsJob = null
+        iceStopJob?.cancel()
+        iceStopJob = null
         _stats.value = null
         inputChannel?.dispose()
         controlChannel?.dispose()
         viewChannel?.dispose()
         peerConnection?.dispose()
         factory?.dispose()
-        signaling?.cancel()
+        // Tell the desktop the session ended before the socket and client go away, so it
+        // releases the screen at once instead of waiting for ICE to time out.
+        val socket = signaling
+        signaling = null
+        if (socket != null) {
+            cleanupScope.launch {
+                if (sessionId.isNotEmpty()) {
+                    withTimeoutOrNull(END_SIGNAL_TIMEOUT_MS) { runCatching { socket.send(Frame.Text(endSignal())) } }
+                }
+                runCatching { socket.cancel() }
+                runCatching { client.close() }
+            }
+        } else {
+            runCatching { client.close() }
+        }
         renderer?.let { remoteVideoTrack?.removeSink(it) }
         remoteVideoTrack = null
         renderer?.release()
         renderer = null
         eglBase.release()
-        client.close()
         scope.cancel()
         controlTransport?.channelClosed("remote desktop session stopped")
     }
@@ -380,15 +413,31 @@ class NativeRemoteDesktopSession(private val context: Context, private val targe
             override fun onIceConnectionChange(state: PeerConnection.IceConnectionState) {
                 note("ICE ${state.name.lowercase()}")
                 PlatformRemoteLogger.info("native WebRTC ICE state", mapOf("state" to state.name))
-                if (state == PeerConnection.IceConnectionState.CONNECTED || state == PeerConnection.IceConnectionState.COMPLETED) {
-                    directlyConnected = true
-                    scope.launch { sampleStats() }
-                }
-                if (state == PeerConnection.IceConnectionState.FAILED || state == PeerConnection.IceConnectionState.CLOSED) {
-                    directlyConnected = false
-                    controlTransport?.channelClosed("WebRTC ICE ${state.name.lowercase()}")
-                    // With signaling away nothing else would end this session.
-                    if (signaling == null) scope.launch { stop() }
+                when (state) {
+                    PeerConnection.IceConnectionState.CONNECTED,
+                    PeerConnection.IceConnectionState.COMPLETED,
+                    -> {
+                        directlyConnected = true
+                        scope.launch {
+                            iceStopJob?.cancel()
+                            iceStopJob = null
+                            sampleStats()
+                        }
+                    }
+                    PeerConnection.IceConnectionState.DISCONNECTED -> {
+                        // A blip: give it a few seconds to recover before ending the session and
+                        // letting the link fall back to the LAN or relay.
+                        directlyConnected = false
+                        scope.launch { scheduleIceStop() }
+                    }
+                    PeerConnection.IceConnectionState.FAILED,
+                    PeerConnection.IceConnectionState.CLOSED,
+                    -> {
+                        directlyConnected = false
+                        controlTransport?.channelClosed("WebRTC ICE ${state.name.lowercase()}")
+                        scope.launch { scheduleIceStop() }
+                    }
+                    else -> Unit
                 }
             }
             override fun onIceConnectionReceivingChange(receiving: Boolean) = Unit
@@ -429,9 +478,20 @@ class NativeRemoteDesktopSession(private val context: Context, private val targe
         })
     }
 
+    /** Ends the session after the grace period unless ICE came back or the session was stopped. */
+    private fun scheduleIceStop() {
+        if (stopped || iceStopJob?.isActive == true) return
+        iceStopJob =
+            scope.launch {
+                delay(ICE_DISCONNECT_GRACE_MS)
+                iceStopJob = null
+                if (!stopped && !directlyConnected) stop()
+            }
+    }
+
     /** Adds a step to [trace]; WebRTC calls back from its own threads. */
     private fun note(step: String) {
-        val time = SimpleDateFormat("HH:mm:ss", Locale.US).format(Date())
+        val time = traceTime.get()?.format(Date()) ?: ""
         _trace.update { (it + "$time $step").takeLast(TRACE_STEPS) }
     }
 
@@ -447,7 +507,12 @@ class NativeRemoteDesktopSession(private val context: Context, private val targe
                     peer.getStats { report ->
                         entries.complete(report.statsMap.values.map { RemoteStreamStats.Entry(it.id, it.type, it.members) })
                     }
-                    val (next, totals) = RemoteStreamStats.read(entries.await(), lastTotals, remoteNetworkInterfaces())
+                    val report = withTimeoutOrNull(STATS_TIMEOUT_MS) { entries.await() }
+                    if (report == null) {
+                        delay(1_000)
+                        continue
+                    }
+                    val (next, totals) = RemoteStreamStats.read(report, lastTotals, remoteNetworkInterfaces())
                     lastTotals = totals
                     _stats.value = next
                     // Correlate with the desktop's five-second stream log and WebRTC's EglRenderer log.
@@ -474,47 +539,71 @@ class NativeRemoteDesktopSession(private val context: Context, private val targe
     private fun handleSignal(raw: String) {
         for (line in raw.split('\n').filter { it.isNotBlank() }) {
             val signal = json.parseToJsonElement(line).jsonObject
-            when (signal["type"]?.jsonPrimitive?.contentOrNull) {
+            val type = signal["type"]?.jsonPrimitive?.contentOrNull
+            val id = signal["sessionId"]?.jsonPrimitive?.contentOrNull
+            when (type) {
                 "offer" -> {
-                    val sdp = signal["sdp"]?.jsonPrimitive?.content ?: return
-                    note("offer received")
-                    PlatformRemoteLogger.info("native WebRTC offer received")
-                    peerConnection?.setRemoteDescription(object : SdpObserver by LoggingSdpObserver {
-                        override fun onSetSuccess() {
-                            PlatformRemoteLogger.info("native WebRTC remote description set")
-                            remoteDescriptionSet = true
-                            pendingCandidates.forEach { peerConnection?.addIceCandidate(it) }
-                            pendingCandidates.clear()
-                            peerConnection?.createAnswer(object : SdpObserver by LoggingSdpObserver {
-                                override fun onCreateSuccess(description: SessionDescription) {
-                                    peerConnection?.setLocalDescription(object : SdpObserver by LoggingSdpObserver {
-                                        override fun onSetSuccess() {
-                                            PlatformRemoteLogger.info("native WebRTC local description set")
-                                            sendSignal(buildJsonObject {
-                                                put("type", "answer")
-                                                put("protocolVersion", PROTOCOL_VERSION)
-                                                put("sessionId", sessionId())
-                                                put("sdp", description.description)
-                                            })
-                                            note("answer sent")
-                                            PlatformRemoteLogger.info("native WebRTC answer sent")
-                                        }
-                                    }, description)
-                                }
-                            }, MediaConstraints())
-                        }
-                    }, SessionDescription(SessionDescription.Type.OFFER, sdp))
+                    if (id != sessionId) {
+                        note("offer for another session ignored")
+                    } else {
+                        val sdp = signal["sdp"]?.jsonPrimitive?.content
+                        if (sdp != null) receiveOffer(sdp)
+                    }
                 }
                 "ice" -> {
-                    val candidate = IceCandidate(
-                        signal["sdpMid"]?.jsonPrimitive?.contentOrNull,
-                        signal["sdpMLineIndex"]?.jsonPrimitive?.int ?: 0,
-                        signal["candidate"]?.jsonPrimitive?.content ?: return,
-                    )
-                    if (remoteDescriptionSet) peerConnection?.addIceCandidate(candidate) else pendingCandidates += candidate
+                    if (id == sessionId) {
+                        val candidateText = signal["candidate"]?.jsonPrimitive?.content
+                        if (candidateText != null) {
+                            val candidate =
+                                IceCandidate(
+                                    signal["sdpMid"]?.jsonPrimitive?.contentOrNull,
+                                    signal["sdpMLineIndex"]?.jsonPrimitive?.int ?: 0,
+                                    candidateText,
+                                )
+                            if (remoteDescriptionSet) peerConnection?.addIceCandidate(candidate) else pendingCandidates += candidate
+                        }
+                    }
+                }
+                "end" -> {
+                    if (id == sessionId) {
+                        val reason = signal["reason"]?.jsonPrimitive?.contentOrNull ?: "closed"
+                        note("desktop ended the session ($reason)")
+                        stop()
+                        return
+                    }
                 }
             }
         }
+    }
+
+    private fun receiveOffer(sdp: String) {
+        note("offer received")
+        PlatformRemoteLogger.info("native WebRTC offer received")
+        peerConnection?.setRemoteDescription(object : SdpObserver by LoggingSdpObserver {
+            override fun onSetSuccess() {
+                PlatformRemoteLogger.info("native WebRTC remote description set")
+                remoteDescriptionSet = true
+                pendingCandidates.forEach { peerConnection?.addIceCandidate(it) }
+                pendingCandidates.clear()
+                peerConnection?.createAnswer(object : SdpObserver by LoggingSdpObserver {
+                    override fun onCreateSuccess(description: SessionDescription) {
+                        peerConnection?.setLocalDescription(object : SdpObserver by LoggingSdpObserver {
+                            override fun onSetSuccess() {
+                                PlatformRemoteLogger.info("native WebRTC local description set")
+                                sendSignal(buildJsonObject {
+                                    put("type", "answer")
+                                    put("protocolVersion", PROTOCOL_VERSION)
+                                    put("sessionId", sessionId)
+                                    put("sdp", description.description)
+                                })
+                                note("answer sent")
+                                PlatformRemoteLogger.info("native WebRTC answer sent")
+                            }
+                        }, description)
+                    }
+                }, MediaConstraints())
+            }
+        }, SessionDescription(SessionDescription.Type.OFFER, sdp))
     }
 
     private fun sendSignal(signal: JsonObject) {
@@ -524,13 +613,19 @@ class NativeRemoteDesktopSession(private val context: Context, private val targe
     private fun candidateSignal(candidate: IceCandidate) = buildJsonObject {
         put("type", "ice")
         put("protocolVersion", PROTOCOL_VERSION)
-        put("sessionId", sessionId())
+        put("sessionId", sessionId)
         put("candidate", candidate.sdp)
         candidate.sdpMid?.let { put("sdpMid", it) }
         put("sdpMLineIndex", candidate.sdpMLineIndex)
     }
 
-    private fun sessionId(): String = Regex("/v2/desktop/([A-Za-z0-9_-]{16,128})/").find(target)?.groupValues?.get(1).orEmpty()
+    private fun endSignal(reason: String = "peer_closed"): String =
+        buildJsonObject {
+            put("type", "end")
+            put("protocolVersion", PROTOCOL_VERSION)
+            put("sessionId", sessionId)
+            put("reason", reason)
+        }.toString() + "\n"
 
     private fun splitTarget(value: String): Pair<String, String> {
         val index = value.indexOf('#')

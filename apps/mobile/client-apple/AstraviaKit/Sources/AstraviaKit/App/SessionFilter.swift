@@ -14,65 +14,40 @@ public enum SessionStatusGroup: CaseIterable, Sendable {
 	}
 }
 
-public enum SessionKind: Sendable {
-	case conversation, project
-}
-
-/// What the project picker chooses: every session, the desktop's conversations, or one project.
+/// What the project picker chooses. A project belongs to exactly one workspace; the
+/// desktop's conversations are kept per workspace, `"main"` being the default one.
 public enum ProjectScope: Hashable, Sendable {
-	case all, conversations
+	/// Every session everywhere (Home only).
+	case all
+	/// Every session of one workspace (Home only).
+	case space(String)
+	/// The conversations of one workspace.
+	case conversations(String)
 	case project(String)
 }
 
-/// What the work list shows: a status group, a kind, and within projects one project.
+/// What the work list shows: a status group and where the sessions are.
 public struct SessionFilter: Equatable, Sendable {
 	public var status: SessionStatusGroup?
-	public var kind: SessionKind? {
-		didSet { if kind != .project { projectCwd = nil } }
-	}
+	public var scope: ProjectScope
 
-	/// Only meaningful while `kind` is `.project`.
-	public var projectCwd: String?
-
-	public init(status: SessionStatusGroup? = nil, kind: SessionKind? = nil, projectCwd: String? = nil) {
+	public init(status: SessionStatusGroup? = nil, scope: ProjectScope = .all) {
 		self.status = status
-		self.kind = kind
-		self.projectCwd = kind == .project ? projectCwd : nil
-	}
-
-	/// The kind and project as one choice, as the project picker sets them.
-	public var scope: ProjectScope {
-		get {
-			switch kind {
-			case nil: .all
-			case .conversation: .conversations
-			case .project: projectCwd.map(ProjectScope.project) ?? .all
-			}
-		}
-		set {
-			switch newValue {
-			case .all: kind = nil
-			case .conversations: kind = .conversation
-			case let .project(cwd):
-				kind = .project
-				projectCwd = cwd
-			}
-		}
+		self.scope = scope
 	}
 
 	/// Anything narrowed down; the default state shows every session.
 	public var isActive: Bool { self != SessionFilter() }
 
 	/// `conversationCwd` tells conversations from projects; while it is unknown
-	/// every session counts as a project.
+	/// no session counts as a conversation.
 	public func matches(_ session: RemoteSessionSummary, conversationCwd: String?) -> Bool {
 		if let status, SessionStatusGroup(session.status) != status { return false }
-		switch kind {
-		case nil: return true
-		case .conversation: return session.projectCwd == conversationCwd
-		case .project:
-			guard session.projectCwd != conversationCwd else { return false }
-			return projectCwd == nil || session.projectCwd == projectCwd
+		switch scope {
+		case .all: return true
+		case let .space(id): return session.spaceId == id
+		case let .conversations(id): return session.projectCwd == conversationCwd && session.spaceId == id
+		case let .project(cwd): return session.projectCwd == cwd
 		}
 	}
 

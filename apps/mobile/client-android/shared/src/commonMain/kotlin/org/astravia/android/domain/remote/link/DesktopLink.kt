@@ -68,7 +68,10 @@ data class DesktopLinkOptions(
     /** While on the relay in the foreground, how often the local network is tried again. */
     val lanProbeIntervalMs: Long = 20_000,
     val p2pTimeoutMs: Long = 12_000,
+    /** The wait after the first failed P2P attempt; it doubles with each further failure. */
     val p2pProbeIntervalMs: Long = 20_000,
+    /** The longest wait between P2P attempts while they keep failing (cellular behind a strict NAT, say). */
+    val p2pMaxProbeIntervalMs: Long = 300_000,
     val requestTimeoutMs: Long = 30_000,
     val maxBackoffMs: Long = 30_000,
     /**
@@ -139,6 +142,12 @@ class DesktopLink(
     private var probeJob: Job? = null
     private var p2pJob: Job? = null
 
+    /** P2P attempts failed in a row since the last success, foreground return or network change. */
+    private var p2pFailures = 0
+
+    /** Between two P2P attempts, waiting out the exponential backoff. */
+    private var p2pWaiting = false
+
     /** The local-network or relay connection opened beside P2P for requests too large for it. */
     private var side: Candidate? = null
     private var sideIdleJob: Job? = null
@@ -164,6 +173,7 @@ class DesktopLink(
         if (!running) return
         clearReconnect()
         backoffMs = INITIAL_BACKOFF_MS
+        p2pFailures = 0
         if (_snapshot.value.status == LinkStatus.Online) {
             launchCheck()
             if (active?.channel == LinkChannel.Relay) launchProbe()
@@ -183,8 +193,22 @@ class DesktopLink(
             clearP2pProbe()
         } else {
             if (active?.channel == LinkChannel.Relay && probeJob?.isActive != true) scheduleProbe()
-            if (active != null && active?.channel != LinkChannel.P2p) launchP2pProbe()
+            if (active != null && active?.channel != LinkChannel.P2p) {
+                p2pFailures = 0
+                launchP2pProbe()
+            }
         }
+    }
+
+    /**
+     * The person opened something only P2P carries, the desktop's screen: after failed
+     * attempts the next may be minutes away, so try now. An attempt under way goes on.
+     */
+    fun tryP2pNow() {
+        if (!p2pWaiting) return
+        p2pFailures = 0
+        clearP2pProbe()
+        launchP2pProbe()
     }
 
     fun stop() {
@@ -425,9 +449,15 @@ class DesktopLink(
         return candidate
     }
 
-    /** Upgrades an established bootstrap link to the WebRTC control DataChannel. */
+    /**
+     * Upgrades an established bootstrap link to the WebRTC control DataChannel, waiting twice
+     * as long after each failure up to `p2pMaxProbeIntervalMs`. Only in the foreground and only
+     * with a desktop that captures on demand: an older one streams its screen for as long as
+     * the link is up (ADR-0140).
+     */
     private fun launchP2pProbe() {
         if (!running || !foreground || active == null || active?.channel == LinkChannel.P2p || p2pJob?.isActive == true) return
+        if (_snapshot.value.desktop?.screen != true) return
         val factory = options.createP2pTransport ?: return
         val target = options.p2pTarget ?: return
         val current = generation
@@ -436,14 +466,26 @@ class DesktopLink(
                 val candidate = buildCandidate(LinkChannel.P2p, factory(target))
                 var adopted = false
                 try {
-                    adopted = waitOnline(candidate, options.p2pTimeoutMs) && running && foreground && current == generation && active != null
+                    adopted =
+                        waitOnline(candidate, options.p2pTimeoutMs) &&
+                            running &&
+                            foreground &&
+                            current == generation &&
+                            active != null &&
+                            active?.channel != LinkChannel.P2p
                     if (adopted) {
+                        p2pFailures = 0
+                        p2pWaiting = false
                         p2pJob = null
                         adopt(candidate)
                         return@launch
                     }
                     dispose(candidate)
-                    delay(options.p2pProbeIntervalMs)
+                    val wait = (options.p2pProbeIntervalMs shl p2pFailures.coerceAtMost(4)).coerceAtMost(options.p2pMaxProbeIntervalMs)
+                    p2pWaiting = true
+                    p2pFailures += 1
+                    delay(wait)
+                    p2pWaiting = false
                     p2pJob = null
                     launchP2pProbe()
                 } finally {
@@ -453,6 +495,7 @@ class DesktopLink(
     }
 
     private fun clearP2pProbe() {
+        p2pWaiting = false
         val job = p2pJob
         p2pJob = null
         job?.cancel()
@@ -564,6 +607,7 @@ class DesktopLink(
                     if (active?.channel == LinkChannel.Relay && probeJob?.isActive != true) scheduleProbe()
                 }
                 publish(_snapshot.value.copy(desktop = status))
+                if (status.screen) launchP2pProbe() else if (active?.channel != LinkChannel.P2p) clearP2pProbe()
             }
         }
         _events.emit(event)

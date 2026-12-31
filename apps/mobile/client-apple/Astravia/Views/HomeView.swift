@@ -2,7 +2,7 @@ import SwiftUI
 import AstraviaKit
 
 /// The drawer over the slot: the Astravia title and Close stay at the top, then a short list of
-/// ways in (New Session, the task board) and every session under a status filter that sticks
+/// ways in (New Session, pairing, the remote screen) and every session under a status filter that sticks
 /// to the top. The link pill, Search and Settings float at the bottom, and Search opens its
 /// field there. Only there once a desktop is paired.
 struct HomeView: View {
@@ -20,7 +20,9 @@ struct HomeView: View {
 	private var searching: Bool { searchActive || !query.isEmpty }
 
 	private var rows: [RemoteSessionSummary] {
-		filter.apply(model.sessions, conversationCwd: model.conversationCwd).filter { HomeSearch.matches($0, query) }
+		// Narrow before sorting: typing and filtering never sort sessions that are not shown.
+		let matched = model.sessions.filter { filter.matches($0, conversationCwd: model.conversationCwd) && HomeSearch.matches($0, query) }
+		return SessionFilter.ordered(matched)
 	}
 
 	var body: some View {
@@ -61,19 +63,25 @@ struct HomeView: View {
 			}
 		}
 		.safeAreaBar(edge: .bottom) { bottomBar }
+		// A workspace the desktop has since dropped falls back to the main one.
+		.onChange(of: model.spaces) {
+			filter.scope = model.workspaces.normalized(filter.scope)
+		}
 	}
 
 	private var topBar: some View {
 		HStack {
-			Image("AstraviaMark")
-				.resizable()
-				.scaledToFit()
-				.frame(width: 24, height: 24)
-				.accessibilityHidden(true)
-			Text(L10n.appName)
-				.font(.title3.bold())
-				.foregroundStyle(Theme.ink)
-				.accessibilityAddTraits(.isHeader)
+			HStack(spacing: 4) {
+				Image("AstraviaMark")
+					.resizable()
+					.scaledToFit()
+					.frame(width: 26, height: 26)
+					.accessibilityHidden(true)
+				Text(L10n.appName)
+					.font(.title3.bold())
+					.foregroundStyle(Theme.ink)
+					.accessibilityAddTraits(.isHeader)
+			}
 			Spacer()
 			if !homeBeside {
 				GlassCircleButton(symbol: "xmark", size: 48, label: L10n.Common.close, identifier: "home.close") {
@@ -115,25 +123,34 @@ struct HomeView: View {
 		}
 	}
 
+	/// Where New Session starts, when the filter has chosen a place.
+	private var newSessionDetail: String? {
+		switch (filter.scope, SessionTarget(filter.scope)) {
+		case (.all, _): nil
+		case let (_, .project(cwd)): projectName(cwd)
+		case let (_, .conversation(spaceId)):
+			model.workspaces.hasCustom ? L10n.Space.conversations(in: model.workspaces.workspace(spaceId)) : nil
+		}
+	}
+
 	/// Ways in, as plain icon-and-label rows. One list row, so they sit closer than list rows can.
 	private var entries: some View {
 		VStack(spacing: 0) {
 			EntryRow(
 				symbol: "square.and.pencil",
 				title: L10n.NewSession.title,
-				detail: filter.projectCwd.map(projectName),
+				detail: newSessionDetail,
 				identifier: "home.newSession"
 			) {
-				router.startNewSession(in: filter.projectCwd)
-			}
-			EntryRow(symbol: "square.stack.3d.up", title: L10n.Home.taskBoard, identifier: "home.taskBoard") {
-				router.openBoard()
+				router.startNewSession(in: SessionTarget(filter.scope))
 			}
 			EntryRow(symbol: "qrcode.viewfinder", title: L10n.Home.connectComputer, detail: model.desktop?.desktopName, identifier: "home.connect") {
 				router.showPairing = true
 			}
-			EntryRow(symbol: "display", title: L10n.Remote.title, identifier: "home.remote") {
-				router.openRemote()
+			if RemoteControlEntry.isOffered {
+				EntryRow(symbol: "display", title: L10n.Remote.title, identifier: "home.remote") {
+					router.openRemote()
+				}
 			}
 		}
 		.bareRow()
@@ -152,7 +169,7 @@ struct HomeView: View {
 				.bareRow(top: 12, bottom: 4)
 			ForEach(projects) { project in
 				Button { router.path.append(.project(project.cwd)) } label: {
-					ProjectRow(project: project)
+					ProjectRow(project: project, workspace: model.workspaces.hasCustom ? L10n.Space.name(model.workspaces.workspace(project.spaceId)) : nil)
 						.frame(maxWidth: .infinity, alignment: .leading)
 						.contentShape(.rect)
 				}

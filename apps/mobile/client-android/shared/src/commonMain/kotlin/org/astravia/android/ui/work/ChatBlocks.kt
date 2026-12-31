@@ -191,12 +191,18 @@ fun AgentTurnView(turn: AgentTurn, note: String?, pluginViews: PluginViewContext
             }
         }
         if (process.isNotEmpty()) TurnFoldBar(opened) { opened = !opened }
+        val activeStep = turn.activity
         turn.segments.forEachIndexed { index, segment ->
             if (!opened && segment.id in process) return@forEachIndexed
             when (segment) {
                 is TurnSegment.Work -> {
                     val live = turn.streaming && index == turn.segments.lastIndex
-                    WorkGroupView(segment.steps, stage = segment.stage, live = live, activity = turn.activity.takeIf { it?.id in segment.steps.map(WorkStep::id) })
+                    WorkGroupView(
+                        segment.steps,
+                        stage = segment.stage,
+                        live = live,
+                        activity = activeStep?.takeIf { step -> segment.steps.any { it.id == step.id } },
+                    )
                 }
                 is TurnSegment.View -> PluginStep(segment.card, pluginViews)
                 is TurnSegment.Text ->
@@ -303,19 +309,23 @@ private fun TurnFoldBar(open: Boolean, onToggle: () -> Unit) {
 fun WorkGroupView(steps: List<WorkStep>, stage: WorkStage? = null, live: Boolean, activity: WorkStep?) {
     var open by rememberSaveable { mutableStateOf(false) }
     val colors = MaterialTheme.workColors
+    // The live step's title is parsed from its JSON arguments; keep it while the step is unchanged.
+    val thinkingTail = remember(activity) { (activity as? WorkStep.Thinking)?.let { step -> step.text.lines().lastOrNull { it.isNotBlank() } ?: step.text } }
+    val toolTitle =
+        remember(activity) {
+            val card = (activity as? WorkStep.Tool)?.card
+            card?.let { c ->
+                c.label ?: ToolArguments.text(c.args, "description") ?: summarizeArgs(c.args).let { summary ->
+                    if (summary.isEmpty()) c.toolName else "${c.toolName} · $summary"
+                }
+            }
+        }
     val title =
         when {
             !live && stage != null -> stage.title
             !live -> pluralStringResource(Res.plurals.chat_steps_done, steps.size, steps.size)
-            activity is WorkStep.Thinking -> {
-                val tail = activity.text.lines().lastOrNull { it.isNotBlank() } ?: activity.text
-                stringResource(Res.string.chat_thinking_activity, tail.takeLast(40))
-            }
-            activity is WorkStep.Tool -> {
-                val card = activity.card
-                val summary = summarizeArgs(card.args)
-                card.label ?: ToolArguments.text(card.args, "description") ?: if (summary.isEmpty()) card.toolName else "${card.toolName} · $summary"
-            }
+            activity is WorkStep.Thinking -> stringResource(Res.string.chat_thinking_activity, (thinkingTail ?: activity.text).takeLast(40))
+            activity is WorkStep.Tool -> toolTitle ?: activity.card.toolName
             else -> stage?.title ?: stringResource(Res.string.chat_working)
         }
     val failed = steps.any { it is WorkStep.Tool && it.card.status == ToolCardStatus.Failed }
@@ -407,8 +417,16 @@ fun ThinkingBlock(text: String, live: Boolean) {
 fun ToolCardView(tool: ToolCard, note: String? = null, onRetry: (() -> Unit)? = null) {
     var open by rememberSaveable(tool.toolCallId) { mutableStateOf(false) }
     val colors = MaterialTheme.workColors
-    val summary = summarizeArgs(tool.args)
+    val summary = remember(tool.args) { summarizeArgs(tool.args) }
     val detail = tool.result ?: tool.args
+    val secondary = MaterialTheme.astraviaExtra.secondaryText
+    val title =
+        remember(tool.toolName, summary, secondary) {
+            buildAnnotatedString {
+                append(tool.toolName)
+                if (summary.isNotEmpty()) withStyle(SpanStyle(color = secondary)) { append(": $summary") }
+            }
+        }
     val (badge, tint) =
         when (tool.status) {
             ToolCardStatus.Done -> (tool.label ?: stringResource(Res.string.chat_tool_done)) to colors.green
@@ -431,10 +449,7 @@ fun ToolCardView(tool: ToolCard, note: String? = null, onRetry: (() -> Unit)? = 
         ) {
             Icon(toolIcon(tool.toolName), contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.astraviaExtra.secondaryText)
             Text(
-                buildAnnotatedString {
-                    append(tool.toolName)
-                    if (summary.isNotEmpty()) withStyle(SpanStyle(color = MaterialTheme.astraviaExtra.secondaryText)) { append(": $summary") }
-                },
+                title,
                 style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace, fontSize = 13.sp),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,

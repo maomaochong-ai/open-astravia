@@ -25,10 +25,7 @@ data class WorkColors(
     val dawnSide: Color,
     /** Secondary ink: body text on cards, icons beside a label. */
     val ink2: Color,
-    /** New Session's backdrop, violet at the top left into blue at the right. */
-    val welcomeViolet: Color,
-    val welcomeBlue: Color,
-    /** The greeting's accent line over that backdrop: lighter in dark, deeper in light, to stay readable. */
+    /** The greeting's accent line over [WelcomeSky]: lighter in dark, deeper in light, to stay readable. */
     val greetingStart: Color,
     val greetingEnd: Color,
     /** The soft light at the top of Home and a project's page. */
@@ -49,10 +46,8 @@ private val Light =
         dawn = Color(0xFFD6E2FB),
         dawnSide = Color(0xFFE6DEFA),
         ink2 = Color(0xFF3F444B),
-        welcomeViolet = Color(0xFF7B4DDB),
-        welcomeBlue = Color(0xFF3A5BD9),
-        greetingStart = Color(0xFF6D3FD6),
-        greetingEnd = Color(0xFF2F55D4),
+        greetingStart = Color(0xFF14316B),
+        greetingEnd = Color(0xFF2456B8),
         glow = Color(0xFFFFFFFF),
     )
 
@@ -70,10 +65,8 @@ private val Dark =
         dawn = Color(0xFF13235E),
         dawnSide = Color(0xFF1C1A52),
         ink2 = Color(0xFFB3B8BE),
-        welcomeViolet = Color(0xFF7B4DDB),
-        welcomeBlue = Color(0xFF3A5BD9),
-        greetingStart = Color(0xFFD2BCFF),
-        greetingEnd = Color(0xFF9DB4FF),
+        greetingStart = Color(0xFFE4EBF7),
+        greetingEnd = Color(0xFF8FB4F0),
         glow = Color(0xFF34373D),
     )
 

@@ -16,6 +16,8 @@ enum Vectors {
 	static let mobileReceive = "ybUfYTrTvsiRnl2pQr_z07WfJMJFzD2zoJOk-yd5PAU"
 	static let sealedNonce = "ZGVmZ2hpamtsbW5vcHFyc3R1dnd4eXp7"
 	static let sealedCiphertext = "hV2gsN6iRFnvvhCNjvVx7njLJ1k6K2dq686WdbmJSQnupJXQdmkhyM7nY7VuZ2Arp7dLg31e149hBN8dTKZlkoS3EqjhaYV-t1RQ35ZPM0nDvrkb6rA3_hh3kDut7ErnWDKBB0G2oBp8xWQNWmHeYmzZBsXRuvzUTC3ghw7JaY_kn36OcJo4gy-kNbEubFOVESpmDB0RwwiZ4AMepaJBaQwD"
+	/// The same frame key and nonce, deflated: `{"type":"response",…,"payload":{"text":"同样的内容 again "×100}}`.
+	static let deflatedCiphertext = "_9SC4wfrLjZ_iUyiza-bDXHgBO5VbSVFmn__LMf4qaOMVhJz5-ibScng8hbgl1pXb1Ctc8PR9lx-2OI6CI4JsSIFfPAMU8ty7IzG36LKqVjakYm7yKHoyC5TrhKFyGmAJQzkKW-dg32vyK8qcgOtY7sTRsH_7XvIzyP84N_EJw"
 	static let code = "461504"
 	static let sha = "7609e696580e3b7b6bc52c2c60df9e03f2419358ddf17e60e1013177129b6620"
 
@@ -25,6 +27,15 @@ enum Vectors {
 }
 
 @Suite struct CryptoCompatibilityTests {
+	@Test func opensADeflatedAnswerFromTheDesktop() throws {
+		let sealed = RemoteSealed(nonce: Vectors.sealedNonce, ciphertext: Vectors.deflatedCiphertext)
+		guard case let .response(answer) = try RemoteCrypto.openFrame(key: Base64URL.decode(Vectors.mobileReceive), sealed: sealed) else {
+			Issue.record("expected a response")
+			return
+		}
+		#expect(answer.payload?["text"]?.stringValue == String(repeating: "同样的内容 again ", count: 100))
+	}
+
 	@Test func derivesTheSamePublicKeysAndSessionKeysAsTheDesktop() throws {
 		let mobile = try Vectors.pair(Vectors.mobileIdentitySecret)
 		let mobileEphemeral = try Vectors.pair(Vectors.mobileEphemeralSecret)
@@ -136,6 +147,26 @@ enum Vectors {
 		#expect(sessions.map(\.pinned) == [true, false])
 	}
 
+	@Test func readsWhichWorktreeASessionRunsInAndWhetherItIsGone() throws {
+		let sessions = RemoteAPI.readSessionSummaries(try JSONValue.parse(#"""
+		{"sessions":[
+			{"id":"a","projectCwd":"/p","worktree":{"branch":"astravia/fix-login"}},
+			{"id":"b","projectCwd":"/p","worktree":{"removed":true}},
+			{"id":"c","projectCwd":"/p","worktree":"astravia/fix-login"},
+			{"id":"d","projectCwd":"/p"}
+		]}
+		"""#))
+		#expect(sessions.map(\.worktree) == [
+			RemoteSessionWorktree(branch: "astravia/fix-login"),
+			RemoteSessionWorktree(removed: true),
+			nil,
+			nil,
+		])
+		// Kept across launches with the cached list.
+		let cached = try JSONDecoder().decode([RemoteSessionSummary].self, from: JSONEncoder().encode(sessions))
+		#expect(cached == sessions)
+	}
+
 	@Test func readsModelOptionsAndTheSessionsCurrentChoice() throws {
 		let models = RemoteAPI.readModelOptions(try JSONValue.parse(#"""
 		{"models":[
@@ -169,6 +200,13 @@ enum Vectors {
 		])
 		#expect(skills.map(\.displayName) == ["前端设计", "weekly"])
 		#expect(RemoteAPI.readSkillOptions(nil).isEmpty)
+	}
+
+	@Test func rejectsQuestionRequestsWithNothingToShow() throws {
+		#expect(RemoteAPI.readQuestionRequest(try JSONValue.parse(#"{"requestId":"q1","questions":[]}"#)) == nil)
+		#expect(RemoteAPI.readQuestionRequest(try JSONValue.parse(#"{"requestId":"q1","questions":[{"question":"  "}]}"#)) == nil)
+		let request = RemoteAPI.readQuestionRequest(try JSONValue.parse(#"{"requestId":"q1","questions":[{"question":"继续？","options":[{"label":"是"}]}]}"#))
+		#expect(request?.questions.count == 1)
 	}
 
 	@Test func keepsOneUploadInsideASealedFrame() {

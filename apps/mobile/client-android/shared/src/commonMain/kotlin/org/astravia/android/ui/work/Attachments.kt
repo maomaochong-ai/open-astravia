@@ -30,10 +30,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
@@ -41,6 +43,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.stringResource
 import org.astravia.android.domain.remote.AttachmentKind
 import org.astravia.android.domain.work.PromptAttachment
@@ -172,9 +176,15 @@ fun AttachmentRow(attachments: List<PromptAttachment>, onRemove: (String) -> Uni
             val remove = stringResource(Res.string.chat_remove_attachment, attachment.name)
             Box {
                 if (attachment.kind == AttachmentKind.Image) {
-                    val bitmap = remember(attachment.id) { imageBitmapFromBytes(attachment.data) }
+                    // Decoded off the main thread and sampled down: the picker may hand over a
+                    // camera-sized photo, which would otherwise stall the frame for a tiny chip.
+                    val bitmap by
+                        produceState<ImageBitmap?>(null, attachment.id) {
+                            value = withContext(Dispatchers.Default) { imageBitmapFromBytes(attachment.data, maxDimension = THUMBNAIL_EDGE_PX) }
+                        }
+                    val image = bitmap
                     Box(Modifier.size(56.dp).clip(RoundedCornerShape(12.dp)).background(colors.card2)) {
-                        if (bitmap != null) Image(bitmap, contentDescription = attachment.name, contentScale = ContentScale.Crop, modifier = Modifier.size(56.dp))
+                        if (image != null) Image(image, contentDescription = attachment.name, contentScale = ContentScale.Crop, modifier = Modifier.size(56.dp))
                     }
                 } else {
                     Row(
@@ -201,3 +211,6 @@ fun AttachmentRow(attachments: List<PromptAttachment>, onRemove: (String) -> Uni
         }
     }
 }
+
+/** Larger side of a preview thumbnail: a 56 dp chip on a 4x screen needs about 224 px. */
+private const val THUMBNAIL_EDGE_PX = 256

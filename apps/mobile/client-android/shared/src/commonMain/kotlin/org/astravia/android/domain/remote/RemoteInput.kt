@@ -32,7 +32,14 @@ object RemoteKeys {
             if (run.isNotEmpty()) out += RemoteTyping.Text(run.toString())
             run.clear()
         }
-        for (char in text) {
+        var index = 0
+        while (index < text.length) {
+            var char = text[index]
+            // A Windows line break is one Enter, not two.
+            if (char == '\r' && index + 1 < text.length && text[index + 1] == '\n') {
+                index += 1
+                char = '\n'
+            }
             val key = key(char)
             when {
                 key != null -> {
@@ -46,6 +53,7 @@ object RemoteKeys {
                     run.append(char)
                 }
             }
+            index += 1
         }
         flush()
         return out
@@ -58,7 +66,7 @@ object RemoteKeys {
             in '0'..'9' -> RemoteKeyStroke("Digit$char")
             ' ' -> RemoteKeyStroke("Space")
             '\t' -> RemoteKeyStroke("Tab")
-            '\n' -> RemoteKeyStroke("Enter")
+            '\n', '\r' -> RemoteKeyStroke("Enter")
             else -> null
         }
 }

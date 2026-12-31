@@ -102,6 +102,9 @@ enum class RemoteRequestMethod {
     @SerialName("plugin.asset") PluginAsset,
     @SerialName("tool.call") ToolCall,
     @SerialName("plugin.call") PluginCall,
+
+    /** The session's swarm, read-only (docs/swarm/core-model.md); sent only to a desktop that declares `swarm`. */
+    @SerialName("session.swarm") SessionSwarm,
 }
 
 @Serializable
@@ -139,6 +142,9 @@ enum class RemoteEventName {
 
     /** The desktop's plugin view list changed (ADR-0173). */
     @SerialName("plugin.views") PluginViews,
+
+    /** The session's swarm changed; `{swarm: null}` when it ended. */
+    @SerialName("session.swarm") SessionSwarm,
 }
 
 @Serializable

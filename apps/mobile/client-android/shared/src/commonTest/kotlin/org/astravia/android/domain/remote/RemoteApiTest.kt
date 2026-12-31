@@ -169,6 +169,8 @@ class RemoteApiTest {
     fun readsWhetherTheDesktopCapturesOnDemandAndWhyItCannotShowItsScreen() {
         assertEquals(false, RemoteApi.readDeviceStatus(json("""{"deviceName":"Mac"}"""))?.screen, "older desktops stream whenever P2P is up")
         assertEquals(true, RemoteApi.readDeviceStatus(json("""{"deviceName":"Mac","screen":true}"""))?.screen)
+        assertEquals(false, RemoteApi.readDeviceStatus(json("""{"deviceName":"Mac"}"""))?.swarmDetail)
+        assertEquals(true, RemoteApi.readDeviceStatus(json("""{"deviceName":"Mac","swarmDetail":true}"""))?.swarmDetail, "newer desktops declare swarm details")
         assertEquals(
             RemoteScreenStatus(RemoteScreenState.PermissionDenied, RemoteInputState.Ready),
             RemoteApi.readScreenStatus(json("""{"screen":"permission_denied","input":"ready"}""")),

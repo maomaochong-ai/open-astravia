@@ -71,7 +71,7 @@ object SessionNotifier {
 
     fun watch(context: Context, container: AppContainer, scope: CoroutineScope) {
         // News that came while the app still counted as on screen, in case it was already leaving.
-        val held = mutableListOf<HeldAlert>()
+        var held = emptyList<HeldAlert>()
         suspend fun announce(alert: SessionAlert) {
             val state = container.mirror.state.value
             val now = LocalTime.now()
@@ -87,7 +87,9 @@ object SessionNotifier {
                 val alerts = SessionAlerts.between(last, sessions)
                 last = sessions
                 if (container.visible.value) {
-                    held += alerts.map { HeldAlert(it, nowEpochMs()) }
+                    // Keep only what the grace window can still post; the app may stay in front for hours.
+                    val now = nowEpochMs()
+                    held = SessionAlerts.recent(held + alerts.map { HeldAlert(it, now) }, now)
                 } else {
                     alerts.forEach { announce(it) }
                 }
@@ -96,9 +98,9 @@ object SessionNotifier {
         scope.launch {
             container.visible.drop(1).collect { shown ->
                 if (!shown) {
-                    SessionAlerts.dueOnLeaving(held.toList(), container.mirror.state.value.sessions, nowEpochMs()).forEach { announce(it) }
+                    SessionAlerts.dueOnLeaving(held, container.mirror.state.value.sessions, nowEpochMs()).forEach { announce(it) }
                 }
-                held.clear()
+                held = emptyList()
             }
         }
     }
@@ -129,10 +131,11 @@ object SessionNotifier {
         if (prompt != null) builder.setStyle(NotificationCompat.BigTextStyle().bigText(prompt))
         if (question != null && QuickReply.canReply(question)) {
             // Buttons for the options that fit, then a typed reply, answered without opening the app.
-            QuickReply.choices(question).forEachIndexed { index, label ->
+            val choices = QuickReply.choices(question)
+            choices.forEachIndexed { index, label ->
                 builder.addAction(0, label, reply(context, alert.sessionId, question.requestId, index, label))
             }
-            if (QuickReply.choices(question).size < QuickReply.MAX_CHOICES) {
+            if (choices.size < QuickReply.MAX_CHOICES) {
                 val input = RemoteInput.Builder(KEY_REPLY).setLabel(getString(Res.string.notify_reply_hint)).build()
                 builder.addAction(
                     NotificationCompat.Action.Builder(0, getString(Res.string.notify_reply), reply(context, alert.sessionId, question.requestId, TYPED, null))

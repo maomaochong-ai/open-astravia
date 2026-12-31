@@ -65,13 +65,23 @@ struct ModelSheet: View {
 		.presentationDragIndicator(.visible)
 		.presentationSizing(.page)
 		.onAppear { initializeTabIfNeeded() }
-		.onChange(of: options.count) { initializeTabIfNeeded() }
+		.onChange(of: options) { _, next in reconcileTab(with: next) }
 	}
 
 	private func initializeTabIfNeeded() {
 		guard !tabInitialized, !options.isEmpty else { return }
 		tabInitialized = true
 		tab = ModelChoice.initialTab(selectedKey: choice.modelKey, options: options, favorites: model.favoriteModelKeys)
+	}
+
+	/// A provider the refreshed list no longer offers falls back to the best tab instead of an empty list.
+	private func reconcileTab(with options: [RemoteModelOption]) {
+		guard !options.isEmpty else { return }
+		guard tabInitialized else {
+			initializeTabIfNeeded()
+			return
+		}
+		tab = ModelChoice.reconciledTab(tab, options: options, selectedKey: choice.modelKey, favorites: model.favoriteModelKeys)
 	}
 
 	// MARK: - iPad Two-Pane Layout (Unified Surface, Borderless Rail + Plain Model List)
@@ -187,7 +197,7 @@ struct ModelSheet: View {
 						.plainModelRow()
 				}
 				if searching {
-					searchResults(groups: groups)
+					searchResults
 				} else {
 					activeTabRows(groups: groups, favorites: favorites)
 				}
@@ -289,11 +299,8 @@ struct ModelSheet: View {
 	}
 
 	@ViewBuilder
-	private func searchResults(groups: [(provider: String, models: [RemoteModelOption])]) -> some View {
-		let matched = groups.compactMap { group -> (provider: String, models: [RemoteModelOption])? in
-			let filtered = group.models.filter { ModelChoice.matches($0, query: query) }
-			return filtered.isEmpty ? nil : (group.provider, filtered)
-		}
+	private var searchResults: some View {
+		let matched = ModelChoice.searchResults(options, query: query)
 		if matched.isEmpty {
 			ContentUnavailableView.search(text: query)
 				.padding(.top, 40)
@@ -459,6 +466,8 @@ struct ModelTitle: View {
 	var online: Bool
 	/// The chevron, while there is a list to pick from.
 	var picks: Bool
+	/// Stronger where the bar has a picture behind it.
+	var detailColor = Color.secondary
 
 	var body: some View {
 		VStack(alignment: .leading, spacing: 1) {
@@ -471,7 +480,7 @@ struct ModelTitle: View {
 				}
 			}
 			.font(.caption)
-			.foregroundStyle(.secondary)
+			.foregroundStyle(detailColor)
 		}
 	}
 }

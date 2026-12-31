@@ -3,8 +3,8 @@ import AstraviaKit
 
 /// What the root shows: one session at a time, New Session when there is none.
 enum Slot: Hashable {
-	/// `projectCwd` is chosen up front; `nil` starts in the desktop's conversations.
-	case newSession(projectCwd: String? = nil)
+	/// The target is chosen up front; by default the desktop's main conversations.
+	case newSession(SessionTarget)
 	case session(String)
 }
 
@@ -18,7 +18,7 @@ enum Route: Hashable {
 /// Home as a drawer over it with its own stack.
 @Observable
 final class Router {
-	var slot: Slot = .newSession()
+	var slot: Slot = .newSession(.mainConversation)
 	/// Home's pages, kept while the drawer is closed so it reopens where it was left.
 	var path: [Route] = []
 	var drawerOpen = false
@@ -28,9 +28,7 @@ final class Router {
 	var sidebarVisible = true
 	/// The pairing screen, opened on purpose from an empty state or Settings.
 	var showPairing = false
-	/// The task board, a sheet over whatever is showing.
-	var showBoard = false
-	/// Settings as a sheet on wide iPad windows, matching the task board.
+	/// Settings as a sheet on wide iPad windows.
 	var showSettings = false
 	/// The computer's screen, full screen over everything.
 	var showRemote = false
@@ -61,7 +59,6 @@ final class Router {
 
 	func openSettings() {
 		dismissKeyboard()
-		showBoard = false
 		if homeBeside {
 			showSettings = true
 		} else {
@@ -86,15 +83,8 @@ final class Router {
 		next?()
 	}
 
-	func openBoard() {
-		dismissKeyboard()
-		showSettings = false
-		showBoard = true
-	}
-
 	func openRemote() {
 		dismissKeyboard()
-		showBoard = false
 		if showSettings {
 			afterSettings = { [weak self] in self?.showRemote = true }
 			showSettings = false
@@ -103,16 +93,9 @@ final class Router {
 		}
 	}
 
-	/// From the board to Home's whole list.
-	func showAllSessions() {
-		showBoard = false
-		withoutAnimation { path.removeAll() }
-		openDrawer()
-	}
-
-	/// A blank New Session in the slot, starting in `projectCwd`.
-	func startNewSession(in projectCwd: String? = nil) {
-		fill(.newSession(projectCwd: projectCwd))
+	/// A blank New Session in the slot, starting at `target`.
+	func startNewSession(in target: SessionTarget = .mainConversation) {
+		fill(.newSession(target))
 	}
 
 	/// Puts `sessionId`'s chat in the slot.
@@ -124,16 +107,15 @@ final class Router {
 	func returnToNewSession(_ start: NewSessionStart, from sessionId: String) {
 		guard slot == .session(sessionId) else { return }
 		failedStart = start
-		withoutAnimation { slot = .newSession(projectCwd: start.projectCwd) }
+		withoutAnimation { slot = .newSession(start.target) }
 	}
 
 	/// Unpaired: nothing of the old desktop stays on screen.
 	func reset() {
 		withoutAnimation {
-			slot = .newSession()
+			slot = .newSession(.mainConversation)
 			path.removeAll()
 			drawerOpen = false
-			showBoard = false
 			showSettings = false
 			showRemote = false
 			afterSettings = nil
@@ -143,7 +125,6 @@ final class Router {
 	/// The slot changes at once, under the drawer as it slides away.
 	private func fill(_ next: Slot) {
 		withoutAnimation { slot = next }
-		showBoard = false
 		showSettings = false
 		closeDrawer()
 	}
@@ -164,8 +145,11 @@ struct RootView: View {
 		HomeDrawer(enabled: model.paired) {
 			NavigationStack {
 				switch router.slot {
-				case let .newSession(projectCwd):
-					NewSessionView(projectCwd: projectCwd).id(router.slot)
+				case let .newSession(target):
+					NewSessionView(target: target).id(router.slot)
+				// Its worktree was deleted on the desktop, which can no longer open it.
+				case let .session(id) where model.session(model.resolve(id))?.worktree?.removed == true:
+					RemovedWorktreeView(sessionId: model.resolve(id)).id(id)
 				case let .session(id):
 					SessionView(sessionId: id).id(id)
 				}
@@ -200,10 +184,6 @@ struct RootView: View {
 		}
 		.sheet(isPresented: $router.showPairing, onDismiss: { model.cancelPairing() }) {
 			PairView()
-				.environment(router)
-		}
-		.sheet(isPresented: $router.showBoard) {
-			TaskBoardSheet()
 				.environment(router)
 		}
 		.sheet(isPresented: $router.showSettings, onDismiss: { router.settingsDismissed() }) {
@@ -249,7 +229,7 @@ struct RootView: View {
 		// `-AstraviaOpenSession new` keeps New Session.
 		.task(id: model.sessionsLoaded) {
 			let arguments = ProcessInfo.processInfo.arguments
-			guard model.sessionsLoaded, router.slot == .newSession(),
+			guard model.sessionsLoaded, router.slot == .newSession(.mainConversation),
 			      let index = arguments.firstIndex(of: "-AstraviaOpenSession"), index + 1 < arguments.count
 			else { return }
 			let target = arguments[index + 1]
@@ -263,7 +243,7 @@ struct RootView: View {
 				notifier.requestedSession = sessionId
 				return
 			}
-			// Case-blind: a code-only QR code is upper case.
+			// Case-blind: a code-only QR code is upper case (ADR-0138).
 			guard url.scheme?.lowercased() == PairingURI.scheme, url.host?.lowercased() == PairingURI.host else { return }
 			Task {
 				if await model.pairWithCode(url.absoluteString) {

@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" shape-rendering="crispEdges" role="img" aria-labelledby="title">
+  <title id="title">Astravia 故障 V</title>
+  <g id="ghost" fill="#2f74ff">
+    <rect x="204" y="388" width="88" height="80"/>
+    <rect x="644" y="388" width="88" height="80"/>
+    <rect x="556" y="664" width="88" height="80"/>
+  </g>
+  <g id="v" fill="#ffffff">
+    <rect x="204" y="204" width="176" height="80"/>
+    <rect x="644" y="204" width="176" height="80"/>
+    <rect x="204" y="296" width="176" height="80"/>
+    <rect x="644" y="296" width="176" height="80"/>
+    <rect x="292" y="388" width="176" height="80"/>
+    <rect x="732" y="388" width="176" height="80"/>
+    <rect x="292" y="480" width="176" height="80"/>
+    <rect x="556" y="480" width="176" height="80"/>
+    <rect x="292" y="572" width="176" height="80"/>
+    <rect x="556" y="572" width="176" height="80"/>
+    <rect x="292" y="664" width="264" height="80"/>
+    <rect x="468" y="756" width="88" height="80"/>
+  </g>
+</svg>

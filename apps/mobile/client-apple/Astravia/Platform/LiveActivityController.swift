@@ -41,6 +41,10 @@ final class LiveActivityController {
 
 	/// An unchanged digest is sent again at most once a minute, to push the stale date back.
 	func show(_ digest: LiveDigest, active: Bool) {
+		show(digest, active: active, force: false)
+	}
+
+	private func show(_ digest: LiveDigest, active: Bool, force: Bool) {
 		latest = digest
 		if let activity = current, activity.activityState == .dismissed || activity.activityState == .ended {
 			dismissed = activity.activityState == .dismissed
@@ -52,7 +56,7 @@ final class LiveActivityController {
 			return
 		}
 		let due = Date().timeIntervalSince(pushedAt) > 60
-		guard due || digest != shown || current == nil else { return }
+		guard force || due || digest != shown || current == nil else { return }
 		let content = ActivityContent(state: digest, staleDate: Date().addingTimeInterval(Self.freshFor))
 		if let activity = current {
 			shown = digest
@@ -85,9 +89,9 @@ final class LiveActivityController {
 		Task { await Self.update(id, content) }
 	}
 
-	/// The answer did not reach the desktop: the buttons come back.
+	/// The answer did not reach the desktop: the buttons come back, even if the digest looks unchanged.
 	func answerFailed() {
-		show(latest, active: false)
+		show(latest, active: false, force: true)
 	}
 
 	private func end(_ digest: LiveDigest) {

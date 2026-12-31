@@ -49,14 +49,16 @@ object SessionAlerts {
      */
     const val LEAVE_GRACE_MS = 15_000L
 
+    /** Alerts still close enough to leaving to count, dropping anything older. */
+    fun recent(held: List<HeldAlert>, now: Long): List<HeldAlert> = held.filter { now - it.at <= LEAVE_GRACE_MS }
+
     /**
      * The alerts raised while the app still counted as on screen that are worth posting as it
      * leaves: recent ones only, the newest per session, and a question only while it still
      * waits for an answer.
      */
     fun dueOnLeaving(held: List<HeldAlert>, sessions: List<RemoteSessionSummary>, now: Long): List<SessionAlert> =
-        held
-            .filter { now - it.at <= LEAVE_GRACE_MS }
+        recent(held, now)
             .associateBy { it.alert.sessionId }
             .values
             .map { it.alert }

@@ -38,6 +38,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 import org.astravia.android.domain.remote.RemoteInputState
 import org.astravia.android.domain.remote.RemoteScreenState
@@ -50,10 +51,13 @@ import org.astravia.android.resources.remote_control_hint
 import org.astravia.android.resources.remote_control_not_allowed
 import org.astravia.android.resources.remote_control_offline
 import org.astravia.android.resources.remote_input_permission_denied
+import org.astravia.android.resources.remote_input_unsupported
 import org.astravia.android.resources.remote_keyboard
 import org.astravia.android.resources.remote_keyboard_hint
 import org.astravia.android.resources.remote_rotate
 import org.astravia.android.resources.remote_screen_permission_denied
+import org.astravia.android.resources.remote_screen_unavailable
+import org.astravia.android.resources.remote_screen_update_desktop
 import org.astravia.android.ui.design.GlassCircleButton
 import org.astravia.android.ui.theme.LightSystemBarIcons
 import org.astravia.android.ui.work.describe
@@ -66,7 +70,7 @@ import org.astravia.android.ui.work.linkDetail
  * the phone reaches it; while the computer is offline the page says so instead of showing
  * a stale picture. In landscape the controls move to the sides so the picture keeps the
  * full height. The desktop captures only while this page is open ([onScreenOpen]), and
- * says when macOS keeps it from showing its screen or taking taps.
+ * says when macOS keeps it from showing its screen or taking taps (ADR-0140).
  */
 @Composable
 fun RemoteDesktopScreen(state: MirrorState, viewerUrl: String?, onClose: () -> Unit, onScreenOpen: (Boolean) -> Unit = {}) {
@@ -79,12 +83,22 @@ fun RemoteDesktopScreen(state: MirrorState, viewerUrl: String?, onClose: () -> U
     var landscape by rememberSaveable { mutableStateOf(false) }
     LightSystemBarIcons()
     LandscapeWhile(landscape)
-    // Turned off for this phone in the desktop's settings: say where to turn it on.
-    val allowed = state.link.desktop?.desktopControl != false
-    // Without Screen Recording the picture would stay black: say why instead.
-    val screenDenied = state.screen?.screen == RemoteScreenState.PermissionDenied
-    val viewOnly = state.screen?.input == RemoteInputState.PermissionDenied
-    val live = viewerUrl != null && state.online && allowed && !screenDenied
+    // Why there is no picture, most fundamental first; null when it should show. Mirrors the
+    // iPhone's blocker order, including desktops too old for on-demand screen capture.
+    val blocker =
+        remoteScreenBlocker(
+            allowed = state.link.desktop?.desktopControl != false,
+            online = state.online,
+            hasDesktop = state.link.desktop != null,
+            viewerUrlPresent = viewerUrl != null,
+            desktopScreen = state.link.desktop?.screen == true,
+            screen = state.screen?.screen,
+        )
+    // Accessibility denied or input unsupported (a desktop without an input backend) both
+    // leave the picture readable but taps and keys nowhere to go: say which along the top.
+    val viewOnlyNotice = remoteInputNotice(state.screen?.input)
+    val viewOnly = viewOnlyNotice != null
+    val live = blocker == null
     val close = @Composable { GlassCircleButton(Icons.Filled.Close, stringResource(Res.string.close), onClick = onClose, size = 44.dp, tag = "remote.close") }
     val keyboard =
         @Composable {
@@ -118,11 +132,11 @@ fun RemoteDesktopScreen(state: MirrorState, viewerUrl: String?, onClose: () -> U
                         onKeyboardClosed = { keyboardOpen = false },
                         cursor = state.screenCursor,
                     )
-                    if (viewOnly) {
+                    if (viewOnlyNotice != null) {
                         // Taps would go nowhere: swallow them, and say why along the top.
                         Box(Modifier.fillMaxSize().pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } })
                         Text(
-                            stringResource(Res.string.remote_input_permission_denied),
+                            stringResource(viewOnlyNotice),
                             style = MaterialTheme.typography.bodySmall,
                             color = OnBlack,
                             textAlign = TextAlign.Center,
@@ -139,13 +153,7 @@ fun RemoteDesktopScreen(state: MirrorState, viewerUrl: String?, onClose: () -> U
                     Column(Modifier.padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Icon(Icons.Outlined.LaptopChromebook, contentDescription = null, tint = OnBlack.copy(alpha = 0.5f), modifier = Modifier.size(48.dp))
                         Text(
-                            stringResource(
-                                when {
-                                    !allowed -> Res.string.remote_control_not_allowed
-                                    screenDenied -> Res.string.remote_screen_permission_denied
-                                    else -> Res.string.remote_control_offline
-                                },
-                            ),
+                            stringResource(remoteScreenBlockerResource(blocker ?: RemoteScreenBlocker.Offline)),
                             color = OnBlack.copy(alpha = 0.7f),
                             textAlign = TextAlign.Center,
                             modifier = Modifier.testTag("remote.unavailable"),
@@ -217,5 +225,58 @@ private fun Title(state: MirrorState, modifier: Modifier) {
         )
     }
 }
+
+/**
+ * Why the desktop's picture is view-only, or null when taps and keys reach it: macOS may
+ * withhold Accessibility ([RemoteInputState.PermissionDenied]), or the desktop may not be
+ * able to inject input at all ([RemoteInputState.Unsupported]), each with its own notice.
+ */
+internal fun remoteInputNotice(input: RemoteInputState?): StringResource? =
+    when (input) {
+        RemoteInputState.PermissionDenied -> Res.string.remote_input_permission_denied
+        RemoteInputState.Unsupported -> Res.string.remote_input_unsupported
+        else -> null
+    }
+
+/** Why the remote desktop page cannot show the picture right now. */
+internal enum class RemoteScreenBlocker {
+    NotAllowed,
+    Offline,
+    UpdateDesktop,
+    PermissionDenied,
+    Unavailable,
+}
+
+/**
+ * Why the desktop's picture cannot be shown, or null when it can, most fundamental first:
+ * remote control turned off for this phone, offline/not paired/no relay, a desktop too old
+ * to capture its screen on demand, or a screen macOS will not record or the desktop could
+ * not share. Derived from live state, so a later `Streaming` status shows the picture again.
+ */
+internal fun remoteScreenBlocker(
+    allowed: Boolean,
+    online: Boolean,
+    hasDesktop: Boolean,
+    viewerUrlPresent: Boolean,
+    desktopScreen: Boolean,
+    screen: RemoteScreenState?,
+): RemoteScreenBlocker? =
+    when {
+        !allowed -> RemoteScreenBlocker.NotAllowed
+        !online || !hasDesktop || !viewerUrlPresent -> RemoteScreenBlocker.Offline
+        !desktopScreen -> RemoteScreenBlocker.UpdateDesktop
+        screen == RemoteScreenState.PermissionDenied -> RemoteScreenBlocker.PermissionDenied
+        screen == RemoteScreenState.Unavailable -> RemoteScreenBlocker.Unavailable
+        else -> null
+    }
+
+internal fun remoteScreenBlockerResource(blocker: RemoteScreenBlocker): StringResource =
+    when (blocker) {
+        RemoteScreenBlocker.NotAllowed -> Res.string.remote_control_not_allowed
+        RemoteScreenBlocker.Offline -> Res.string.remote_control_offline
+        RemoteScreenBlocker.UpdateDesktop -> Res.string.remote_screen_update_desktop
+        RemoteScreenBlocker.PermissionDenied -> Res.string.remote_screen_permission_denied
+        RemoteScreenBlocker.Unavailable -> Res.string.remote_screen_unavailable
+    }
 
 private val OnBlack = Color.White

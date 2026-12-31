@@ -24,20 +24,17 @@ struct AdaptiveLayoutTests {
 		#expect(AdaptiveLayout.sidebarWidth(for: 1376) == 380)
 	}
 
-	@Test func scalesTaskBoardColumnsWithWidth() {
-		#expect(AdaptiveLayout.boardColumns(for: 393) == 2)
-		#expect(AdaptiveLayout.boardColumns(for: 599) == 2)
-		#expect(AdaptiveLayout.boardColumns(for: 600) == 3)
-		#expect(AdaptiveLayout.boardColumns(for: 704) == 3)
-		#expect(AdaptiveLayout.boardColumns(for: 899) == 3)
-		#expect(AdaptiveLayout.boardColumns(for: 900) == 4)
-		#expect(AdaptiveLayout.boardColumns(for: 1376) == 4)
-	}
-
 	@Test func reservesToolbarSpaceWithAndWithoutDrawerButton() {
 		#expect(AdaptiveLayout.toolbarTitleWidth(pageWidth: 400, hasDrawerButton: true, trailingSlots: 0) == 290)
-		#expect(AdaptiveLayout.toolbarTitleWidth(pageWidth: 400, hasDrawerButton: true, trailingSlots: 2) == 188)
+		#expect(AdaptiveLayout.toolbarTitleWidth(pageWidth: 400, hasDrawerButton: true, trailingSlots: 2) == 164)
 		#expect(AdaptiveLayout.toolbarTitleWidth(pageWidth: 680, hasDrawerButton: false, trailingSlots: 2) == 420)
-		#expect(AdaptiveLayout.toolbarTitleWidth(pageWidth: 200, hasDrawerButton: true, trailingSlots: 2) == 120)
+		#expect(AdaptiveLayout.toolbarTitleWidth(pageWidth: 200, hasDrawerButton: true, trailingSlots: 2) == 80)
+	}
+
+	/// iOS folds the last button into a "…" menu at 212pt reserved, measured on a 402pt iPhone; 222pt is safe.
+	@Test(arguments: [320.0, 375, 393, 402, 440])
+	func leavesRoomForBothChatButtonsOnEveryPhoneWidth(pageWidth: Double) {
+		let title = AdaptiveLayout.toolbarTitleWidth(pageWidth: pageWidth, hasDrawerButton: true, trailingSlots: 2)
+		#expect(pageWidth - title >= 222)
 	}
 }

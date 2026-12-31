@@ -324,8 +324,10 @@ private struct AttachmentStrip: View {
 		let key = attachment.id as NSString
 		if let cached = thumbnailCache.object(forKey: key) { return cached }
 		guard let image = UIImage(data: attachment.data) else { return nil }
-		thumbnailCache.setObject(image, forKey: key)
-		return image
+		// Only the strip's size is ever shown: keep a small bitmap instead of the full photo in cache.
+		let thumbnail = image.preparingThumbnail(of: CGSize(width: 168, height: 168)) ?? image
+		thumbnailCache.setObject(thumbnail, forKey: key)
+		return thumbnail
 	}
 
 	@ViewBuilder

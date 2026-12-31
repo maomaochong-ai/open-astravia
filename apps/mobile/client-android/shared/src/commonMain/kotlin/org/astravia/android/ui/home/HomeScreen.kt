@@ -36,7 +36,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.Cancel
-import androidx.compose.material.icons.outlined.Dashboard
 import androidx.compose.material.icons.outlined.DesktopWindows
 import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.QrCodeScanner
@@ -95,7 +94,6 @@ import org.astravia.android.resources.home_no_results
 import org.astravia.android.resources.home_no_results_hint
 import org.astravia.android.resources.home_search
 import org.astravia.android.resources.home_search_placeholder
-import org.astravia.android.resources.home_task_board
 import org.astravia.android.resources.new_session_title
 import org.astravia.android.resources.remote_control
 import org.astravia.android.resources.settings_title
@@ -164,6 +162,7 @@ fun HomeScreen(
         remember(state.sessions, state.projects, state.conversationCwd, query, searching) {
             if (!searching) emptyList() else ProjectDigest.all(state.sessions, state.projects, state.conversationCwd).filter { HomeSearch.matches(it, query) }
         }
+    val waitingCount = remember(state.sessions) { state.count(SessionStatusGroup.Waiting) }
     val glow = MaterialTheme.workColors.glow
 
     fun endSearch() {
@@ -248,7 +247,7 @@ fun HomeScreen(
                         PinnedHeader(listState, key = "filters") { modifier ->
                         FilterBar(
                             filter = filter,
-                            waitingCount = state.count(SessionStatusGroup.Waiting),
+                            waitingCount = waitingCount,
                             onChange = onFilterChange,
                             onPickProject = { pickingProject = true },
                             modifier = modifier,
@@ -476,7 +475,7 @@ fun connectComputerDetail(paired: Boolean, desktopName: String?): String? =
     desktopName?.takeIf { paired && it.isNotBlank() }
 
 /**
- * Home's menu, in the order it is shown: a new session, the task board, connecting a computer,
+ * Home's menu, in the order it is shown: a new session, connecting a computer,
  * then the computer's screen once it can be reached.
  */
 @Composable
@@ -484,20 +483,14 @@ fun homeEntries(
     projectName: String?,
     computerName: String?,
     onNewSession: () -> Unit,
-    onOpenBoard: () -> Unit,
     onConnect: () -> Unit,
     onRemote: (() -> Unit)?,
 ): List<HomeEntry> =
     listOfNotNull(
         newSessionEntry(projectName, onNewSession),
-        taskBoardEntry(onOpenBoard),
         connectComputerEntry(computerName, onConnect),
         onRemote?.let { remoteEntry(it) },
     )
-
-/** Home's way to the task board. */
-@Composable
-fun taskBoardEntry(onClick: () -> Unit) = HomeEntry(Icons.Outlined.Dashboard, stringResource(Res.string.home_task_board), "home.taskBoard", onClick)
 
 /** Home's standard way in: a blank New Session. */
 @Composable

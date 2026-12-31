@@ -197,12 +197,63 @@ class DesktopLinkTest {
             link.request(RemoteRequestMethod.SessionList)
         }
 
+    private suspend fun announceScreen(desktop: FakeDesktop, screen: Boolean = true) {
+        desktop.emit(RemoteEventName.DeviceStatus, buildJsonObject { put("deviceName", "MacBook Pro"); put("screen", screen) })
+    }
+
+    @Test
+    fun onlyUpgradesToP2pForDesktopsThatCaptureOnDemand() =
+        runTest {
+            val desktop = FakeDesktop(backgroundScope)
+            val link = link(desktop, p2p = true)
+            link.start()
+            assertTrue(eventually { link.snapshot.value.channel == LinkChannel.Relay && link.snapshot.value.isUsable })
+            // An older desktop (no `screen` capability) streams its screen while the link is up:
+            // upgrading it to P2P would keep it capturing all the time (ADR-0140).
+            announceScreen(desktop, screen = false)
+            advanceTimeBy(30_000)
+            runCurrent()
+            assertTrue(desktop.opened.none { it == "webrtc-control" }, "no P2P attempt without screen capture on demand")
+
+            announceScreen(desktop)
+            assertTrue(eventually { link.snapshot.value.channel == LinkChannel.P2p })
+        }
+
+    @Test
+    fun failedP2pAttemptsWaitWithBackoffBeforeTryingAgain() =
+        runTest {
+            val desktop = FakeDesktop(backgroundScope)
+            var attempts = 0
+            val link =
+                link(
+                    desktop,
+                    p2p = true,
+                    p2pFactory = {
+                        attempts += 1
+                        ClosedTransport()
+                    },
+                )
+            link.start()
+            assertTrue(eventually { link.snapshot.value.isUsable })
+            announceScreen(desktop)
+            assertTrue(eventually(timeoutMs = 15_000) { attempts == 1 })
+            // The attempt times out at 12 s, then waits p2pProbeIntervalMs (20 s) before a second.
+            advanceTimeBy(31_000)
+            runCurrent()
+            assertEquals(1, attempts)
+            advanceTimeBy(2_000)
+            runCurrent()
+            assertTrue(eventually(timeoutMs = 5_000) { attempts == 2 })
+        }
+
     @Test
     fun upgradesTheBootstrapConnectionToP2pAndUsesItForRequests() =
         runTest {
             val desktop = FakeDesktop(backgroundScope)
             val link = link(desktop, p2p = true)
             link.start()
+            assertTrue(eventually { link.snapshot.value.isUsable })
+            announceScreen(desktop)
             assertTrue(eventually { link.snapshot.value.channel == LinkChannel.P2p })
             assertTrue(link.snapshot.value.isUsable)
             assertTrue(desktop.opened.any { it.startsWith("wss://") }, "the relay bootstraps WebRTC")
@@ -224,6 +275,8 @@ class DesktopLinkTest {
             }
             val link = link(desktop, p2p = true)
             link.start()
+            assertTrue(eventually { link.snapshot.value.isUsable })
+            announceScreen(desktop)
             assertTrue(eventually { link.snapshot.value.channel == LinkChannel.P2p && desktop.openSockets == 1 })
             val opened = desktop.opened.size
 
@@ -262,6 +315,8 @@ class DesktopLinkTest {
                     },
                 )
             link.start()
+            assertTrue(eventually { link.snapshot.value.isUsable })
+            announceScreen(desktop)
             assertTrue(eventually { link.snapshot.value.channel == LinkChannel.P2p })
 
             p2pAvailable = false
@@ -290,6 +345,7 @@ class DesktopLinkTest {
                 )
             link.start()
             assertTrue(eventually { link.snapshot.value.channel == LinkChannel.Relay })
+            announceScreen(desktop)
             val answer = async { link.request(RemoteRequestMethod.SessionList) }
             assertTrue(eventually { held.isNotEmpty() })
 

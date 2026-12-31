@@ -135,7 +135,7 @@ fun Composer(
     onStop: () -> Unit = {},
     containerColor: Color = MaterialTheme.astraviaExtra.pageBackground,
     dictation: Dictation = rememberDictation(),
-    /** The desktop's skills to reference; null leaves them out. */
+    /** The desktop's skills to reference (ADR-0137); null leaves them out. */
     skills: ComposerSkills? = null,
 ) {
     val colors = MaterialTheme.workColors
@@ -209,6 +209,8 @@ fun Composer(
         }
     }
 
+    // The hold gesture lives as long as the button; keep it calling this composition's handler.
+    val latestHandle = rememberUpdatedState<(HoldToTalk.Action) -> Unit>(::handle)
     LaunchedEffect(notice) {
         if (notice != null) {
             delay(4_000)
@@ -344,7 +346,7 @@ fun Composer(
                     .background(if (dictation.listening) colors.pill else MaterialTheme.colorScheme.surface)
                     .border(1.dp, MaterialTheme.astraviaExtra.border, RoundedCornerShape(24.dp))
                     .testTag("composer.hold")
-                    .holdToTalk(press, scope, ::handle)
+                    .holdToTalk(press, scope) { action -> latestHandle.value(action) }
                     .clearAndSetSemantics { contentDescription = holdLabel },
                 contentAlignment = Alignment.Center,
             ) {

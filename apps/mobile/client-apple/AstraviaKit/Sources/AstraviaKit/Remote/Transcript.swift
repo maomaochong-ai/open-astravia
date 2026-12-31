@@ -90,6 +90,8 @@ public enum TranscriptAction: Equatable, Sendable {
 	case question(RemoteQuestionRequest)
 	case questionResolved(requestId: String)
 	case localUser(text: String, at: Double, attachments: [TranscriptAttachment] = [])
+	/// Takes back an optimistic prompt whose request never went out, restoring the state it replaced.
+	case withdrawLocalUser(text: String, at: Double, state: RemoteSessionState)
 	case resync
 }
 
@@ -140,6 +142,17 @@ public enum TranscriptReducer {
 			return next
 		case let .localUser(text, at, attachments):
 			next.items.append(.user(id: nextLocalId("local-user"), text: text, at: at, attachments: attachments))
+			return next
+		case let .withdrawLocalUser(text, at, previous):
+			let index = state.items.lastIndex { item in
+				if case let .user(id, userText, itemAt, _) = item {
+					return id.hasPrefix("local-user") && userText == text && itemAt == at
+				}
+				return false
+			}
+			guard let index else { return state }
+			next.items.remove(at: index)
+			next.sessionState = previous
 			return next
 		case let .message(event):
 			return applyMessage(state, event)

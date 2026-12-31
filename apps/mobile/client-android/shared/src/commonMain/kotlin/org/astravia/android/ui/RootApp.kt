@@ -57,7 +57,6 @@ import org.astravia.android.resources.Res
 import org.astravia.android.resources.new_session_title
 import org.astravia.android.resources.share_skipped
 import org.astravia.android.resources.share_title
-import org.astravia.android.ui.board.TaskBoardSheet
 import org.astravia.android.ui.components.AstraviaInfoDialog
 import org.astravia.android.ui.design.AstraviaMotion
 import org.astravia.android.ui.home.HomeScreen
@@ -108,6 +107,12 @@ private class AppViewModelFactory(
         extras: CreationExtras,
     ): T = AppViewModel(container) as T
 }
+
+/**
+ * Remote Control is not mature enough to ship, so Home, Settings and the launcher shortcut do not
+ * offer it. To bring it back, also enable `remote_control` in androidApp's `shortcuts.xml`.
+ */
+private const val REMOTE_CONTROL_OFFERED = false
 
 @Composable
 fun RootApp(
@@ -179,10 +184,11 @@ fun RootApp(
         when (launchTarget) {
             null -> return@LaunchedEffect
             LaunchTarget.NewSession -> vm.startNewSession()
-            LaunchTarget.TaskBoard -> if (workState.paired) vm.openBoard() else vm.openPairing()
+            LaunchTarget.Sessions -> if (workState.paired) vm.showAllSessions() else vm.openPairing()
             // Without a paired computer there is no screen to show: pairing comes first.
             LaunchTarget.RemoteControl ->
                 when {
+                    !REMOTE_CONTROL_OFFERED -> Unit
                     viewerUrl != null -> vm.openRemote()
                     !workState.paired -> vm.openPairing()
                 }
@@ -201,8 +207,9 @@ fun RootApp(
         onShareHandled()
     }
 
-    // The chat in the slot was deleted, here or on the desktop.
-    val sessionIds = workState.sessions.map { it.id }
+    // The chat in the slot was deleted, here or on the desktop. Kept while the list is unchanged:
+    // streaming replies update the mirror state many times a second.
+    val sessionIds = remember(workState.sessions) { workState.sessions.map { it.id } }
     var knownIds by remember { mutableStateOf(sessionIds) }
     LaunchedEffect(sessionIds) {
         val slotted = (state.slot as? Slot.Session)?.let { workState.resolve(it.sessionId) }
@@ -247,17 +254,6 @@ fun RootApp(
                         title = stringResource(Res.string.share_title),
                         message = pluralStringResource(Res.plurals.share_skipped, shareSkipped, shareSkipped, PromptDraft.MAX_ATTACHMENTS),
                         onDismiss = { shareSkipped = 0 },
-                    )
-                }
-                if (state.showBoard) {
-                    TaskBoardSheet(
-                        state = workState,
-                        actions = work,
-                        onOpenSession = vm::show,
-                        onNewSession = { vm.startNewSession() },
-                        onShowAllSessions = vm::showAllSessions,
-                        onRefresh = work::refresh,
-                        onDismiss = vm::closeBoard,
                     )
                 }
                 if (state.showPairing) {
@@ -310,8 +306,6 @@ private fun SlotContent(slot: Slot, workState: MirrorState, vm: AppViewModel, wo
                         },
                         onOpenHome = vm::openDrawer,
                         onClearError = work::clearError,
-                        onOpenBoard = vm::openBoard,
-                        onOpenSession = vm::show,
                         onReconnect = work::reconnect,
                         onPair = vm::openPairing,
                         onRefreshProjects = work::refreshProjects,
@@ -379,9 +373,8 @@ private fun HomeStack(state: AppUiState, workState: MirrorState, vm: AppViewMode
                             projectName = filter.projectCwd?.let(workState::projectName),
                             computerName = connectComputerDetail(workState.paired, workState.desktop?.desktopName),
                             onNewSession = { vm.startNewSession(workState.workspaces.startTarget(filter.scope)) },
-                            onOpenBoard = vm::openBoard,
                             onConnect = vm::openPairing,
-                            onRemote = viewerUrl?.let { vm::openRemote },
+                            onRemote = viewerUrl?.takeIf { REMOTE_CONTROL_OFFERED }?.let { vm::openRemote },
                         ),
                     onClose = vm::closeDrawer,
                     onOpenSession = vm::show,
@@ -414,7 +407,7 @@ private fun HomeStack(state: AppUiState, workState: MirrorState, vm: AppViewMode
                     onBack = vm::pop,
                     backgroundLink = state.backgroundLink,
                     onBackgroundLink = vm::setBackgroundLink,
-                    onOpenRemote = viewerUrl?.let { vm::openRemote },
+                    onOpenRemote = viewerUrl?.takeIf { REMOTE_CONTROL_OFFERED }?.let { vm::openRemote },
                     onOpenNotifications = { vm.push(HomePage.Notifications) },
                 )
             HomePage.Notifications ->

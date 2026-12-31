@@ -24,6 +24,17 @@ class RemoteInputTest {
     }
 
     @Test
+    fun carriageReturnAndWindowsLineBreaksAreOneEnterEach() {
+        val enter = RemoteTyping.Key(RemoteKeyStroke("Enter"))
+        assertEquals(listOf(enter), RemoteKeys.typing("\r"))
+        assertEquals(listOf(enter), RemoteKeys.typing("\r\n"))
+        assertEquals(
+            listOf(RemoteTyping.Key(RemoteKeyStroke("KeyA")), enter, RemoteTyping.Key(RemoteKeyStroke("KeyB")), enter),
+            RemoteKeys.typing("a\r\nb\r"),
+        )
+    }
+
+    @Test
     fun punctuationAndOtherLanguagesGoAsTextRuns() {
         assertEquals(
             listOf(

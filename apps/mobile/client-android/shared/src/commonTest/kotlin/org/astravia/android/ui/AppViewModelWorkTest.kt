@@ -116,20 +116,15 @@ class AppViewModelWorkTest {
         }
 
     @Test
-    fun theBoardMakesWayForTheSessionItOpensAndLeadsToHomesWholeList() =
+    fun theWidgetOpensHomesOwnListOverWhateverWasLeftOpen() =
         runTest(dispatcher) {
             val vm = viewModel()
             advanceUntilIdle()
-            vm.openBoard()
-            vm.show("s1")
-            assertFalse(vm.state.value.showBoard)
-            assertEquals(Slot.Session("s1"), vm.state.value.slot)
-
             vm.push(HomePage.Settings)
             vm.closeDrawer()
-            vm.openBoard()
+            vm.openRemote()
             vm.showAllSessions()
-            assertFalse(vm.state.value.showBoard)
+            assertFalse(vm.state.value.showRemote)
             assertTrue(vm.state.value.drawerOpen)
             assertEquals(emptyList(), vm.state.value.homePath, "all sessions is Home's own list, not the page left open")
         }

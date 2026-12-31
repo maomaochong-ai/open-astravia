@@ -69,14 +69,30 @@ final class SessionNotifier: NSObject, SessionSignals {
 }
 
 extension SessionNotifier: UNUserNotificationCenterDelegate {
-	// Called off the main thread, so neither method may inherit the main actor.
-	nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
-		guard let sessionId = response.notification.request.content.userInfo[Self.sessionKey] as? String else { return }
-		await MainActor.run { requestedSession = sessionId }
+	// Neither method may inherit the main actor: iOS does not promise to call them on it. Their
+	// completion handlers must run on the main thread though, or UIKit aborts the app when it
+	// updates its snapshot (maomaochong-ai/open-astravia#208). The async forms call them from a background
+	// thread, so these take the handlers and hop to main themselves.
+	nonisolated func userNotificationCenter(
+		_ center: UNUserNotificationCenter,
+		didReceive response: UNNotificationResponse,
+		withCompletionHandler completionHandler: @escaping () -> Void
+	) {
+		let sessionId = response.notification.request.content.userInfo[Self.sessionKey] as? String
+		nonisolated(unsafe) let completionHandler = completionHandler
+		DispatchQueue.main.async {
+			if let sessionId { self.requestedSession = sessionId }
+			completionHandler()
+		}
 	}
 
 	/// In front the app shows the session itself; a notification that raced the return stays quiet.
-	nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
-		[]
+	nonisolated func userNotificationCenter(
+		_ center: UNUserNotificationCenter,
+		willPresent notification: UNNotification,
+		withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
+	) {
+		nonisolated(unsafe) let completionHandler = completionHandler
+		DispatchQueue.main.async { completionHandler([]) }
 	}
 }

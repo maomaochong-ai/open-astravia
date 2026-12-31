@@ -35,22 +35,21 @@ struct SessionView: View {
 		return max(20, ((width - CGFloat(AdaptiveLayout.contentMaxWidth)) / 2).rounded())
 	}
 
-	/// The desktop's id; a chat opened by New Session starts on a local one.
 	private var id: String { model.resolve(sessionId) }
 	/// The first prompt of a new session is still on its way to the desktop.
 	private var starting: Bool { model.isStarting(sessionId) }
 	/// Per-session observable box so streaming in another session never invalidates this view.
 	private var box: TranscriptBox { model.transcriptBox(id) }
-	/// New Session from here starts in this chat's project; `nil` is the conversations.
-	private var newSessionCwd: String? {
-		guard let cwd = model.session(id)?.projectCwd, cwd != model.conversationCwd else { return nil }
-		return cwd
+	/// New Session from here starts in this chat's project, or in its workspace's conversations.
+	private var newSessionTarget: SessionTarget {
+		guard let session = model.session(id) else { return .mainConversation }
+		if session.projectCwd != model.conversationCwd { return .project(session.projectCwd) }
+		return .conversation(spaceId: session.spaceId)
 	}
 
 	var body: some View {
 		let transcript = box.state
 		let active = transcript.sessionState.status.isActive
-		// Tool names the desktop draws with a plugin view.
 		let viewTools = model.pluginViews.toolNames
 		let built = displayCache.resolve(
 			items: transcript.items,
@@ -94,6 +93,10 @@ struct SessionView: View {
 					liveDetail: transcript.sessionState.detail,
 					horizontalInset: horizontalInset,
 					links: links,
+					justStarted: starting,
+					live: active,
+					hasSwarm: model.swarms[id] != nil,
+					openSwarm: { panel = .swarm },
 					scrollToBottomPending: $scrollToBottomPending,
 					openedTurns: $openedTurns,
 					fetchOlder: { await model.fetchOlder(id) },
@@ -143,9 +146,9 @@ struct SessionView: View {
 						)
 					}
 				}
-				.frame(maxWidth: CGFloat(AdaptiveLayout.contentMaxWidth))
-				.frame(maxWidth: .infinity)
 			}
+			.frame(maxWidth: CGFloat(AdaptiveLayout.contentMaxWidth))
+			.frame(maxWidth: .infinity)
 		}
 		.animation(.snappy, value: transcript.pendingQuestion?.requestId)
 		// The feed moves on even with reading off, so turning it on does not read out a backlog.
@@ -164,11 +167,11 @@ struct SessionView: View {
 			ToolbarItem(placement: .topBarLeading) { DrawerButton() }
 			// Beside the drawer button rather than centred, so a long title gets the width the buttons leave.
 			ToolbarItem(placement: .topBarLeading) {
-				ModelMenu(sessionId: id, busy: active || starting, pageWidth: effectivePageWidth)
+				ModelMenu(sessionId: id, busy: active || starting, pageWidth: effectivePageWidth, hasDrawerButton: true)
 			}
 			.sharedBackgroundVisibility(.hidden)
 			ToolbarItemGroup(placement: .topBarTrailing) {
-				Button { router.startNewSession(in: newSessionCwd) } label: {
+				Button { router.startNewSession(in: newSessionTarget) } label: {
 					Image(systemName: "square.and.pencil")
 				}
 				.accessibilityLabel(L10n.NewSession.title)
@@ -176,7 +179,7 @@ struct SessionView: View {
 				Menu {
 					// The desktop's activity panel tabs, one entry each as the phone gains them.
 					Section(L10n.Files.panels) {
-						ForEach(SessionPanel.allCases) { item in
+						ForEach(model.panels(for: id)) { item in
 							let available = model.isAvailable(item)
 							Button { panel = item } label: {
 								Label(item.title, systemImage: item.systemImage)
@@ -217,6 +220,7 @@ struct SessionView: View {
 			}
 			.presentationDetents([.large])
 			.presentationDragIndicator(.visible)
+			.presentationSizing(.page)
 		}
 		.alert(L10n.Session.renameTitle, isPresented: $renaming) {
 			TextField(L10n.Session.renameTitle, text: $newTitle)
@@ -237,7 +241,6 @@ struct SessionView: View {
 		if model.loadFailed.contains(id) { return L10n.Chat.loadFailed }
 		return model.online ? L10n.Chat.loadingHistory : L10n.Chat.waitingForLink
 	}
-
 
 	/// Computes the surviving top anchor row before prepending an older page so a turn
 	/// split across the page boundary keeps the viewport anchored in place.
@@ -283,16 +286,25 @@ private struct ChatTranscriptView: View {
 	let liveDetail: String?
 	let horizontalInset: CGFloat
 	let links: ReplyLinks
+	/// Opened by sending a new session's first message.
+	let justStarted: Bool
+	/// A reply is being written.
+	let live: Bool
+	/// The session has a swarm, whose card closes the chat.
+	let hasSwarm: Bool
+	let openSwarm: () -> Void
 	@Binding var scrollToBottomPending: Bool
 	@Binding var openedTurns: Set<String>
 	let fetchOlder: () async -> OlderPage?
 	let insertOlder: (OlderPage, String?) -> String?
 
-	/// Starts anchored at the bottom edge so entering a long session lays out from the
-	/// newest blocks upward without estimating or materializing earlier pages.
-	@State private var scrollPosition = ScrollPosition(idType: String.self, edge: .bottom)
-	/// Visible height of the scroll viewport (excluding bars), used to bottom-align short chats
-	/// without out-of-range scroll offsets that make the scroll view bounce.
+	/// Names the row at the top, for older history. Never set to an edge: SwiftUI then scrolls past
+	/// the end of a short chat, or of any chat when the bar below it grows, until it is touched.
+	@State private var scrollPosition = ScrollPosition(idType: String.self)
+	/// Keeps the chat at its end.
+	@State private var follower = ChatFollower()
+	/// Visible height of the scroll viewport (excluding bars). The chat is at least this tall, so
+	/// the bottom scroll position stays in range; out-of-range offsets bounce endlessly.
 	@State private var visibleHeight: CGFloat = 0
 	/// Far enough from the end to offer a jump there.
 	@State private var farFromEnd = false
@@ -304,9 +316,39 @@ private struct ChatTranscriptView: View {
 	@State private var loadingOlder = false
 	/// Read only by live streaming text so starting/stopping scroll touches zero settled rows.
 	@State private var scrollActivity = ScrollActivity()
+	/// The last row of the history the chat opened with; empty when it opened with none. Rows after
+	/// it are laid out for real, outside the lazy stack. The stack guesses the height of rows it has
+	/// not shown from those it has, and one tall reply being written throws the guess, and so the
+	/// end of the chat, off by many screens. In the stack plain fillers of a usual row's height
+	/// take up the same room.
+	@State private var historyEnd: String?
+	/// The height of the recent rows with the room kept below them.
+	@State private var recentHeight: CGFloat = 0
+	/// The usual height of a history row, from when the chat was opened.
+	@State private var fillerHeight: CGFloat = 60
+	/// Where the message last sent from here starts among the recent rows. The chat keeps a screen's room
+	/// from there on, so the message rises to the top and its reply fills the room below it.
+	@State private var sentTop: CGFloat?
+	/// How far below its place a new session's first message still is as it rises from the composer.
+	@State private var entrance: CGFloat = 0
+	@State private var entered = false
+	@Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+	/// The blank space above and below the rows.
+	private static let topPadding: CGFloat = 8
+	private static let bottomPadding: CGFloat = 16
+	private static let stackSpace = "chat.stack"
+	private static let recentSpace = "chat.recent"
+
+	/// The height the rows have on screen.
+	private var viewport: CGFloat { visibleHeight - Self.bottomPadding }
 
 	var body: some View {
+		let lastSent = ChatScroll.lastUserRow(in: rows)
 		let prefetch = ChatPagination.prefetchRowId(in: rows, hasOlder: hasOlder, depth: 10)
+		let recent = ChatScroll.recentStart(in: rows, historyEnd: historyEnd, live: live)
+		// The swarm's card always goes with the recent rows, so it stays in one place as the chat goes on.
+		let hasTail = recent < rows.count || hasSwarm
 		ScrollView {
 			LazyVStack(alignment: .leading, spacing: 0) {
 				if hasOlder {
@@ -314,27 +356,62 @@ private struct ChatTranscriptView: View {
 						.padding(.horizontal, horizontalInset)
 						.task(id: "\(oldestItemId) \(userScrolled) \(olderFailed)") { if userScrolled, !olderFailed { loadOlder() } }
 				}
-				ForEach(rows) { row in
-					chatRow(row)
-						.padding(.horizontal, horizontalInset)
-						.onAppear {
-							if row.id == prefetch, userScrolled { loadOlder() }
-						}
+				ForEach(rows[..<recent]) { placedRow($0, lastSent: lastSent, prefetch: prefetch) }
+				// Stands in for the recent rows, which are drawn over it.
+				if hasTail {
+					ForEach(Array(ChatScroll.fillers(height: recentHeight, rowHeight: fillerHeight).enumerated()), id: \.offset) { index, height in
+						Color.clear
+							.frame(height: height)
+							.anchorPreference(key: FillerAnchor.self, value: .top) { FillerAnchor.Filler(above: height * CGFloat(index), top: $0) }
+					}
 				}
 			}
 			.scrollTargetLayout()
-			// At least as tall as the viewport so short chats sit above the composer and the
-			// bottom scroll position stays in range; out-of-range offsets bounce endlessly.
-			.frame(minHeight: max(0, visibleHeight - 24), alignment: .bottom)
-			.padding(.top, 8)
-			.padding(.bottom, 16)
+			.onGeometryChange(for: CGFloat.self, of: \.size.height) { follower.rowsHeight = $0 }
+			.overlayPreferenceValue(FillerAnchor.self) { filler in
+				if hasTail {
+					GeometryReader { stack in
+						VStack(alignment: .leading, spacing: 0) {
+							VStack(alignment: .leading, spacing: 0) {
+								ForEach(rows[recent...]) { placedRow($0, lastSent: lastSent, prefetch: prefetch) }
+							}
+							// Without the card: the next message lands above it.
+							.onGeometryChange(for: CGFloat.self, of: \.size.height) { follower.recentHeight = $0 }
+							if hasSwarm {
+								SwarmCard(sessionId: sessionId, openPanel: openSwarm)
+									.padding(.horizontal, horizontalInset)
+							}
+						}
+						.coordinateSpace(.named(Self.recentSpace))
+						.frame(minHeight: sentTop.map { CGFloat(ChatScroll.minHeight(viewport: viewport, sentTop: $0)) }, alignment: .top)
+						.fixedSize(horizontal: false, vertical: true)
+						.onGeometryChange(for: CGRect.self, of: { $0.frame(in: .named(Self.stackSpace)) }) { frame in
+							if abs(frame.height - recentHeight) > 0.1 { recentHeight = frame.height }
+							follower.recentChanged(frame, bottomPadding: Self.bottomPadding)
+						}
+						// Measured from a filler on screen; fillers further on are guesses as well.
+						.offset(y: filler.map { stack[$0.top].y - $0.above } ?? stack.size.height - recentHeight)
+						// With no filler on screen its place is a guess, which could be over the history.
+						.opacity(filler == nil ? 0 : 1)
+					}
+				}
+			}
+			.coordinateSpace(.named(Self.stackSpace))
+			.frame(minHeight: max(0, viewport), alignment: .top)
+			.padding(.bottom, Self.bottomPadding)
 			.environment(\.scrollActivity, scrollActivity)
 			// Tapping the conversation puts the keyboard away; buttons inside keep their own taps.
 			.contentShape(Rectangle())
 			.onTapGesture { dismissKeyboard() }
+			.background { ScrollViewFinder { follower.attach($0) } }
 		}
-		// Opens on the newest line, while streaming never hijacks the user's scroll position.
+		// A chat opened from the list lays out from its newest blocks upward, without
+		// materializing earlier pages.
+		.defaultScrollAnchor(justStarted ? .top : .bottom, for: .initialOffset)
 		.scrollPosition($scrollPosition, anchor: .top)
+		// A margin rather than padding: SwiftUI rests rows on the margin's edge, and would nudge a
+		// chat with padding by its height on every change.
+		.contentMargins(.top, Self.topPadding, for: .scrollContent)
 		.onScrollGeometryChange(for: ScrollMetrics.self, of: { g in
 			ScrollMetrics(
 				offsetY: g.contentOffset.y,
@@ -344,59 +421,120 @@ private struct ChatTranscriptView: View {
 			)
 		}) { _, metrics in
 			if abs(metrics.visibleHeight - visibleHeight) > 0.5 { visibleHeight = metrics.visibleHeight }
+			enter()
+			follower.contentChanged()
 			// A flag, not the distance, so scrolling only touches view state when the threshold flips.
-			if metrics.farFromEnd != farFromEnd {
-				withAnimation(.snappy) { farFromEnd = metrics.farFromEnd }
-			}
+			if metrics.farFromEnd != farFromEnd { farFromEnd = metrics.farFromEnd }
 		}
 		.onScrollPhaseChange { _, phase in
 			let activeScroll = phase.isScrolling
 			if scrollActivity.scrolling != activeScroll {
 				scrollActivity.scrolling = activeScroll
 			}
-			if phase == .interacting, !userScrolled { userScrolled = true }
+			if phase == .interacting {
+				follower.release()
+				if !userScrolled { userScrolled = true }
+			} else if phase == .idle {
+				follower.resumeIfAtEnd()
+			}
 			if !activeScroll, let page = heldPage {
 				heldPage = nil
 				applyOlder(page)
 			}
 		}
 		.scrollDismissesKeyboard(.interactively)
+		// Drawn lower but laid out in place: SwiftUI scrolls to hold rows that move inside the
+		// chat where they were, and a chat laid out lower would lose its safe areas on the way.
+		.modifier(SlideEffect(y: entrance).ignoredByLayout())
+		.opacity(justStarted && !entered ? 0 : 1)
+		.task(id: "\(oldestItemId) \(needsBackfill) \(olderFailed)") { if needsBackfill, !olderFailed { loadOlder() } }
 		// Floats just above the composer, which the safe area already keeps clear.
 		.overlay(alignment: .bottom) {
-			if farFromEnd {
-				Button {
-					withAnimation(.smooth(duration: 0.3)) { scrollPosition.scrollTo(edge: .bottom) }
-				} label: {
-					Image(systemName: "arrow.down")
-						.font(.system(size: 17, weight: .semibold))
-						.frame(width: 44, height: 44)
-						.glassEffect(.regular.interactive(), in: .circle)
+			ZStack {
+				if farFromEnd {
+					Button {
+						follower.follow()
+					} label: {
+						Image(systemName: "arrow.down")
+							.font(.system(size: 17, weight: .semibold))
+							.frame(width: 44, height: 44)
+							.glassEffect(.regular.interactive(), in: .circle)
+					}
+					.buttonStyle(.plain)
+					.accessibilityLabel(L10n.Chat.scrollToBottom)
+					.accessibilityIdentifier("chat.scrollToBottom")
+					.padding(.bottom, 12)
+					.transition(.scale(scale: 0.6).combined(with: .opacity))
 				}
-				.buttonStyle(.plain)
-				.accessibilityLabel(L10n.Chat.scrollToBottom)
-				.accessibilityIdentifier("chat.scrollToBottom")
-				.padding(.bottom, 12)
-				.transition(.scale(scale: 0.6).combined(with: .opacity))
 			}
+			// Here rather than around the change, which would animate the rows laid out with it.
+			.animation(.snappy, value: farFromEnd)
 		}
 		// When live history replaces a cached snapshot before the user has scrolled away,
 		// keep the viewport anchored to the bottom instead of stranding it on stale offsets.
-		.onChange(of: historyGeneration) { _, _ in
+		.onChange(of: historyGeneration, initial: true) { _, _ in
+			markHistoryEnd()
 			guard !userScrolled else { return }
-			scrollPosition.scrollTo(edge: .bottom)
+			follower.follow(animated: false)
 		}
-		// The first few messages are in before the rest of the first page; fill it in on its own.
-		.task(id: "\(oldestItemId) \(needsBackfill) \(olderFailed)") {
-			if needsBackfill, !olderFailed { loadOlder() }
+		// A chat opened on its first live exchange has no history end yet; once the turn ends,
+		// that exchange can go into the lazy stack instead of staying in the overlay.
+		.onChange(of: live) { _, _ in markHistoryEnd() }
+		// A refetched history takes in the recent rows.
+		.onChange(of: recent == rows.count) { _, none in
+			if none { sentTop = nil }
 		}
-		// After sending a message, scroll smoothly to the bottom once the new row lands.
-		.onChange(of: rows.last?.id) { _, _ in
-			guard scrollToBottomPending else { return }
+		.onChange(of: hasTail) { _, hasTail in
+			guard !hasTail else { return }
+			recentHeight = 0
+			follower.clearRecent()
+		}
+		// Let go of the end until the new row lands, so the chat does not jump to it.
+		.onChange(of: scrollToBottomPending) { _, pending in
+			// Back to following when the send failed.
+			if pending { follower.hold() } else { follower.resumeIfAtEnd() }
+		}
+		.onChange(of: lastSent) { _, _ in
+			// The desktop's copy of a sent message, or one sent from the desktop, takes over its place.
+			guard scrollToBottomPending || (sentTop != nil && follower.following) else { return }
 			scrollToBottomPending = false
-			userScrolled = false
-			withAnimation(.smooth(duration: 0.25)) {
-				scrollPosition.scrollTo(edge: .bottom)
-			}
+			raiseSent()
+		}
+	}
+
+	/// Fixes where the history ends, so rows never move from one side to the other as the chat goes on.
+	private func markHistoryEnd() {
+		guard let fixed = ChatScroll.settledHistoryEnd(in: rows, previous: historyEnd, live: live), fixed != historyEnd else { return }
+		historyEnd = fixed
+		guard !fixed.isEmpty, follower.rowsHeight > 0 else { return }
+		fillerHeight = min(200, max(30, follower.rowsHeight / CGFloat(max(1, rows.count))))
+	}
+
+	/// Brings the message just sent up to the top.
+	private func raiseSent() {
+		userScrolled = false
+		if recentHeight == 0, follower.rowsHeight > 0 { fillerHeight = min(200, max(30, follower.rowsHeight / CGFloat(max(1, rows.count)))) }
+		// It lands where the recent rows ended until now; the probe corrects that once it is laid out.
+		sentTop = follower.recentHeight
+		follower.follow(animated: !reduceMotion)
+	}
+
+	/// Lets a new session's first message rise from the composer, once the chat's height is known.
+	private func enter() {
+		guard !entered, visibleHeight > 0 else { return }
+		entered = true
+		guard justStarted, !reduceMotion else { return }
+		entrance = max(0, visibleHeight - follower.rowsHeight - Self.bottomPadding)
+		Task { withAnimation(.smooth(duration: 0.5)) { entrance = 0 } }
+	}
+
+	private var sentRowProbe: some View {
+		let viewport = viewport
+		return Color.clear.onGeometryChange(for: CGFloat.self, of: { geometry in
+			let frame = geometry.frame(in: .named(Self.recentSpace))
+			return ChatScroll.sentTop(minY: frame.minY, maxY: frame.maxY, viewport: viewport)
+		}) { top in
+			if let sentTop, abs(top - sentTop) > 0.5 { self.sentTop = top }
 		}
 	}
 
@@ -414,9 +552,7 @@ private struct ChatTranscriptView: View {
 		guard userScrolled else {
 			// Still on the newest message, where the chat opened: stay there.
 			_ = insertOlder(page, nil)
-			var transaction = Transaction()
-			transaction.disablesAnimations = true
-			withTransaction(transaction) { scrollPosition.scrollTo(edge: .bottom) }
+			follower.follow(animated: false)
 			return
 		}
 		let boundTop = scrollPosition.viewID(type: String.self)
@@ -431,6 +567,17 @@ private struct ChatTranscriptView: View {
 				scrollPosition.scrollTo(id: surviving, anchor: .top)
 			}
 		}
+	}
+
+	private func placedRow(_ row: ChatDisplayRow, lastSent: String?, prefetch: String?) -> some View {
+		chatRow(row)
+			.padding(.horizontal, horizontalInset)
+			.background {
+				if row.id == lastSent, sentTop != nil { sentRowProbe }
+			}
+			.onAppear {
+				if row.id == prefetch, userScrolled { loadOlder() }
+			}
 	}
 
 	private func chatRow(_ row: ChatDisplayRow) -> some View {
@@ -536,7 +683,31 @@ private final class SessionDisplayCache {
 	}
 }
 
-/// Geometry values the chat updates from a single observer: viewport height for bottom-aligning
+/// Where one of the fillers on screen is, and how much of the recent rows' height is above it.
+private struct FillerAnchor: PreferenceKey {
+	struct Filler {
+		let above: CGFloat
+		let top: Anchor<CGPoint>
+	}
+
+	static var defaultValue: Filler? { nil }
+	static func reduce(value: inout Filler?, nextValue: () -> Filler?) { value = value ?? nextValue() }
+}
+
+/// Draws a view lower without moving it.
+private struct SlideEffect: GeometryEffect {
+	var y: CGFloat
+	var animatableData: CGFloat {
+		get { y }
+		set { y = newValue }
+	}
+
+	func effectValue(size: CGSize) -> ProjectionTransform {
+		ProjectionTransform(CGAffineTransform(translationX: 0, y: y))
+	}
+}
+
+/// Geometry values the chat updates from a single observer: viewport height for sizing
 /// short chats, and whether the end of the chat is out of reach. Offset and content height make
 /// every layout change a distinct value, so the observer never latches a transient reading.
 private struct ScrollMetrics: Equatable {
@@ -634,6 +805,7 @@ private struct ModelMenu: View {
 	let sessionId: String
 	var busy: Bool
 	var pageWidth: CGFloat
+	var hasDrawerButton: Bool
 	@Environment(AppModel.self) private var model
 	@State private var picking = false
 
@@ -644,7 +816,7 @@ private struct ModelMenu: View {
 		Button { picking = true } label: {
 			ModelTitle(title: title, detail: detail(state: state, current: current), online: model.online, picks: !options.isEmpty)
 			// A toolbar item only gets its ideal width; cap at 420pt so sidebar expand keeps this width constant.
-			.frame(width: CGFloat(AdaptiveLayout.toolbarTitleWidth(pageWidth: pageWidth, hasDrawerButton: true, trailingSlots: 2)), alignment: .leading)
+			.frame(width: CGFloat(AdaptiveLayout.toolbarTitleWidth(pageWidth: pageWidth, hasDrawerButton: hasDrawerButton, trailingSlots: 2)), alignment: .leading)
 		}
 		.buttonStyle(.plain)
 		// Switching mid-turn would change the model under a running reply.
@@ -680,5 +852,38 @@ private struct ModelMenu: View {
 		let name = current?.name ?? state.model ?? model.desktop?.desktopName ?? ""
 		guard let level = state.thinkingLevel, let current, !current.thinkingLevels.isEmpty else { return name }
 		return "\(name) · \(L10n.Chat.level(level))"
+	}
+}
+
+/// In place of a chat whose worktree was deleted on the desktop: the desktop can no longer
+/// open it, so the page says why and offers to delete it. Once it is gone the root moves on.
+struct RemovedWorktreeView: View {
+	let sessionId: String
+	@Environment(AppModel.self) private var model
+	@State private var deleting = false
+
+	var body: some View {
+		ContentUnavailableView {
+			Label(L10n.Session.worktreeRemoved, systemImage: "arrow.triangle.branch")
+		} description: {
+			Text(L10n.Session.worktreeRemovedMessage)
+		} actions: {
+			Button(L10n.Session.delete, role: .destructive) {
+				deleting = true
+				Task {
+					await model.deleteSession(sessionId)
+					deleting = false
+				}
+			}
+			.buttonStyle(.glass)
+			.disabled(deleting || !model.online)
+			.accessibilityIdentifier("chat.deleteRemovedWorktree")
+		}
+		.background(Theme.page)
+		.navigationTitle(model.session(sessionId)?.title ?? "")
+		.navigationBarTitleDisplayMode(.inline)
+		.toolbar {
+			ToolbarItem(placement: .topBarLeading) { DrawerButton() }
+		}
 	}
 }

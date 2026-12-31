@@ -52,6 +52,92 @@ import Testing
 		#expect(!ChatScroll.offersJump(below: 5000, viewport: 0), "nothing measured yet")
 	}
 
+	@Test func sentMessageKeepsAScreenOfRoomBelowIt() {
+		#expect(ChatScroll.minHeight(viewport: 600, sentTop: nil) == 600)
+		#expect(ChatScroll.minHeight(viewport: 600, sentTop: 1000) == 1600)
+		#expect(ChatScroll.minHeight(viewport: -24, sentTop: nil) == 0, "nothing measured yet")
+		#expect(ChatScroll.sentTop(minY: 1000, maxY: 1060, viewport: 600) == 1000)
+		#expect(ChatScroll.sentTop(minY: 1000, maxY: 1900, viewport: 600) == 1600, "a long message leaves half the screen to the reply")
+	}
+
+	@Test func lastUserRowIsTheLatestSentMessage() {
+		let rows = ChatDisplayRows.build([
+			.user(id: "u1", text: "查一下", at: 1),
+			reply("a1", text: "查到了"),
+			.user(id: "u2", text: "再查", at: 2),
+			reply("a2", text: "好"),
+		]).rows
+		#expect(ChatScroll.lastUserRow(in: rows) == "u2")
+		#expect(ChatScroll.lastUserRow(in: []) == nil)
+	}
+
+	@Test func rowsAfterTheOpenedHistoryAreRecent() {
+		let history: [TranscriptItem] = [.user(id: "u1", text: "查一下", at: 1), reply("a1", text: "查到了")]
+		let opened = ChatDisplayRows.build(history).rows
+		let end = opened.last?.id
+		#expect(ChatScroll.recentStart(in: opened, historyEnd: nil, live: false) == opened.count)
+		#expect(ChatScroll.recentStart(in: opened, historyEnd: "", live: false) == 0)
+		let sent = ChatDisplayRows.build(history + [.user(id: "u2", text: "再查", at: 2)], waiting: true).rows
+		#expect(ChatScroll.recentStart(in: sent, historyEnd: end, live: true) == opened.count)
+		let later = ChatDisplayRows.build(history + [.user(id: "u2", text: "再查", at: 2), reply("a2", text: "好"), .user(id: "u3", text: "谢谢", at: 3)]).rows
+		#expect(ChatScroll.recentStart(in: later, historyEnd: end, live: true) == opened.count, "later messages do not move it")
+		#expect(sent[ChatScroll.recentStart(in: sent, historyEnd: "gone", live: true)].id == "u2", "a chat opened mid-reply")
+	}
+
+	@Test func historyEndIsFixedOnlyOnceRowsExistAndRefixedWhenItWasEmpty() {
+		// Nothing rendered yet: nothing to fix.
+		#expect(ChatScroll.settledHistoryEnd(in: [], previous: nil, live: true) == nil)
+		// A chat opened on its first live exchange (the user message is the first row) keeps it
+		// all recent for now; that is what made long chats lose LazyVStack.
+		let firstTurn: [ChatDisplayRow] = [
+			.user(id: "u1", text: "一", attachments: []),
+			.head(id: "a1", startedAt: nil, streaming: true, empty: false, ends: false),
+			.liveText(id: "a1-text", text: "好", ends: true),
+		]
+		#expect(ChatScroll.settledHistoryEnd(in: firstTurn, previous: nil, live: true) == "")
+		// Once a newer exchange arrives, the first turn becomes history instead of staying recent.
+		let grown = firstTurn + [.user(id: "u2", text: "二", attachments: [])]
+		let fixed = ChatScroll.settledHistoryEnd(in: grown, previous: "", live: true)
+		#expect(fixed == "a1-text")
+		#expect(ChatScroll.recentStart(in: grown, historyEnd: fixed, live: true) == 3)
+		// A fixed end stays put while its row is there, and is recomputed if that row is gone.
+		#expect(ChatScroll.settledHistoryEnd(in: grown, previous: fixed, live: false) == fixed)
+		#expect(ChatScroll.settledHistoryEnd(in: firstTurn, previous: "gone", live: false) == "a1-text")
+	}
+
+	@Test func fillersAddUpToTheHeight() {
+		#expect(ChatScroll.fillers(height: 0, rowHeight: 60).isEmpty)
+		#expect(ChatScroll.fillers(height: 40, rowHeight: 60) == [40])
+		#expect(ChatScroll.fillers(height: 150, rowHeight: 60) == [75, 75])
+	}
+
+	@Test func growthMovesTheEndOnlyPastOneScreen() {
+		#expect(ChatScroll.endShift(end: -300, growth: 36, floor: -100) == 0, "a short chat stays still as lines arrive")
+		#expect(ChatScroll.endShift(end: -80, growth: 36, floor: -100) == 20, "only the part past the screen counts")
+		#expect(ChatScroll.endShift(end: 500, growth: 36, floor: -100) == 36)
+		#expect(ChatScroll.endShift(end: 500, growth: -8, floor: -100) == -8)
+		#expect(ChatScroll.endShift(end: -110, growth: -30, floor: -100) == -20)
+	}
+
+	@Test func glideSettlesWithoutOvershootingAtAnyFrameRate() {
+		for rate in [60.0, 120.0] {
+			var step = (distance: 500.0, velocity: 0.0)
+			for _ in 0 ..< Int(rate) {
+				let next = ChatScroll.glide(distance: step.distance, velocity: step.velocity, elapsed: 1 / rate)
+				#expect(next.distance >= 0 && next.distance <= step.distance)
+				step = next
+			}
+			#expect(step.distance < 0.3)
+		}
+	}
+
+	@Test func glideCarriesItsSpeedWhenTheEndMovesOn() {
+		let moving = ChatScroll.glide(distance: 100, velocity: 0, elapsed: 0.1)
+		let retargeted = ChatScroll.glide(distance: moving.distance + 40, velocity: moving.velocity, elapsed: 1.0 / 120)
+		let restarted = ChatScroll.glide(distance: moving.distance + 40, velocity: 0, elapsed: 1.0 / 120)
+		#expect(retargeted.distance < restarted.distance)
+	}
+
 	@Test func textBetweenToolRoundsClosesTheWorkGroup() {
 		let turn = turns(ChatTurns.build([
 			reply("a1", text: "我先跑测试", tools: [tool("t1")]),

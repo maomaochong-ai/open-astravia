@@ -1,6 +1,6 @@
 import Foundation
 
-/// Viewing the desktop's files from the phone: which reply links
+/// Viewing the desktop's files from the phone (ADR-0139): which reply links
 /// point at them, how a file is fetched in chunks, how it is shown, and the
 /// panels a chat's More menu offers.
 
@@ -160,7 +160,7 @@ public enum RemoteFileReader {
 	/// Bytes one chunk may carry on a channel, nil for the desktop's own size. A WebRTC
 	/// data channel drops any message over 256 KiB, and base64 twice over (the chunk,
 	/// then the sealed frame) makes a chunk 16/9 of its size on the wire.
-	public static func chunkBytes(on channel: LinkChannel?) -> Int? {
+	nonisolated public static func chunkBytes(on channel: LinkChannel?) -> Int? {
 		channel == .p2p ? 128 * 1024 : nil
 	}
 
@@ -239,18 +239,21 @@ public final class FileContentCache {
 /// activity panel tabs. New tabs are added here and given a view.
 public enum SessionPanel: String, CaseIterable, Identifiable, Sendable {
 	case files
+	case swarm
 
 	public var id: String { rawValue }
 
 	public var title: String {
 		switch self {
 		case .files: L10n.Files.title
+		case .swarm: L10n.Swarm.title
 		}
 	}
 
 	public var systemImage: String {
 		switch self {
 		case .files: "folder"
+		case .swarm: "hexagon"
 		}
 	}
 
@@ -258,6 +261,7 @@ public enum SessionPanel: String, CaseIterable, Identifiable, Sendable {
 	public func isAvailable(on desktop: RemoteDeviceStatus?) -> Bool {
 		switch self {
 		case .files: desktop?.fileRead == true
+		case .swarm: desktop?.swarmDetail == true
 		}
 	}
 }

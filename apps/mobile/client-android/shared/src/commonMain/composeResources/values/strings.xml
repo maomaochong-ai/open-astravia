@@ -3,20 +3,6 @@
     <string name="app_name">Astravia</string>
     <string name="appearance">Appearance</string>
     <string name="back">Back</string>
-    <string name="board_empty">Nothing needs you on this computer</string>
-    <string name="board_empty_description">Sessions waiting on you, still running, or just stopped show up here.</string>
-    <plurals name="board_more">
-        <item quantity="one">%1$d more</item>
-        <item quantity="other">%1$d more</item>
-    </plurals>
-    <string name="board_section_running">In progress</string>
-    <string name="board_section_running_empty">Nothing is running</string>
-    <string name="board_section_stopped">Just stopped</string>
-    <string name="board_section_stopped_empty">Nothing just stopped</string>
-    <string name="board_section_waiting">Waiting on you</string>
-    <string name="board_section_waiting_empty">Nothing is waiting on you</string>
-    <string name="board_stale">Showing the last synced state</string>
-    <string name="board_view_all">View all</string>
     <string name="camera_permission_required">Camera access is needed to scan</string>
     <string name="camera_unavailable">The camera isn’t available right now. Try again later</string>
     <string name="cancel">Cancel</string>
@@ -47,7 +33,7 @@
     <string name="chat_attach_skills">Skills</string>
     <string name="chat_attach_skills_hint">Use a skill or scene from your computer</string>
     <string name="space_all_sessions">All in this workspace</string>
-    <string name="space_main">Main workspace</string>
+    <string name="space_main">Main</string>
     <string name="skills_title">Skills</string>
     <string name="skills_search">Search skills</string>
     <string name="skills_loading">Loading skills…</string>
@@ -138,7 +124,6 @@
         <item quantity="one">%1$d session</item>
         <item quantity="other">%1$d sessions</item>
     </plurals>
-    <string name="home_task_board">Task Board</string>
     <string name="home_tasks">Tasks</string>
     <string name="home_updated">Updated %1$s</string>
     <plurals name="hours_ago">
@@ -256,7 +241,10 @@
     <string name="remote_control_not_allowed">This phone cannot control the computer desktop yet. In Astravia on your computer, open Settings → Remote access and click the computer icon beside this phone until its corner shows a green check.</string>
     <string name="remote_control_offline">Your computer’s screen shows here once it is online.</string>
     <string name="remote_screen_permission_denied">Your computer hasn’t let Astravia record its screen yet. On the Mac, open System Settings → Privacy &amp; Security → Screen Recording, turn on Astravia, then restart Astravia.</string>
+    <string name="remote_screen_unavailable">Your computer couldn’t share its screen. Close this page and open it again.</string>
+    <string name="remote_screen_update_desktop">Update Astravia on your computer to see its screen from this phone.</string>
     <string name="remote_input_permission_denied">View only: taps and typing won’t reach the computer until Astravia is allowed in System Settings → Privacy &amp; Security → Accessibility on the Mac.</string>
+    <string name="remote_input_unsupported">View only: this computer can’t be operated remotely.</string>
     <string name="remote_keyboard">Keyboard</string>
     <string name="remote_keyboard_hint">Types English letters, digits and spaces</string>
     <string name="remote_rotate">Rotate</string>
@@ -338,4 +326,26 @@
     <string name="work_unpaired_scan">Scan to Connect</string>
     <string name="work_unpaired_title">No Computer Connected</string>
     <string name="work_untitled">Untitled chat</string>
+    <string name="swarm_title">Swarm</string>
+    <string name="swarm_stop">Stop</string>
+    <string name="swarm_more">+%1$d</string>
+    <string name="swarm_retired_header">Retired (%1$d)</string>
+    <string name="swarm_state_working">Working</string>
+    <string name="swarm_state_waiting">Waiting</string>
+    <string name="swarm_state_idle">Idle</string>
+    <string name="swarm_state_queued">Queued</string>
+    <string name="swarm_state_blocked">Blocked</string>
+    <string name="swarm_state_retired">Retired</string>
+    <string name="swarm_state_paused">Paused</string>
+    <string name="swarm_detail_retry">Retry %1$d/%2$d</string>
+    <string name="swarm_detail_waiting">%1$s · %2$d min</string>
+    <string name="swarm_detail_waiting_browser">Browser · %1$d min</string>
+    <string name="swarm_detail_conflict">Sync conflict · %1$d files</string>
+    <string name="swarm_detail_request_failed">Request failed</string>
+    <string name="swarm_summary_busy">%1$d busy</string>
+    <string name="swarm_summary_blocked">%1$d blocked</string>
+    <string name="swarm_summary_workers">%1$d workers</string>
+    <string name="swarm_summary_paused">Paused · %1$d workers · all changes kept</string>
+    <string name="swarm_notice_ending">Unlanded changes need a decision. Continue on your computer.</string>
+    <string name="swarm_notice_restart">The swarm paused when the app restarted. Choose to continue or end it on your computer.</string>
 </resources>

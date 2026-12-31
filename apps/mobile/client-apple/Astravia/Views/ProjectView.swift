@@ -12,7 +12,7 @@ struct ProjectView: View {
 
 	init(cwd: String) {
 		self.cwd = cwd
-		_filter = State(initialValue: SessionFilter(kind: .project, projectCwd: cwd))
+		_filter = State(initialValue: SessionFilter(scope: .project(cwd)))
 	}
 
 	private var name: String {
@@ -56,7 +56,7 @@ struct ProjectView: View {
 		.navigationTitle(name)
 		.navigationBarTitleDisplayMode(.large)
 		.safeAreaBar(edge: .bottom) {
-			NewSessionButton { router.startNewSession(in: cwd) }
+			NewSessionButton { router.startNewSession(in: .project(cwd)) }
 		}
 	}
 }

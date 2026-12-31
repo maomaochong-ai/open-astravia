@@ -67,6 +67,46 @@ import Testing
 		#expect(digest == .idle)
 		#expect(!digest.busy)
 	}
+
+	@Test func digestListsTheNextSessionsQuestionsFirstAndCountsTheRest() {
+		let digest = SessionWatch().digest([
+			session("run1", .running, at: 5), session("ask1", .waitingInput, at: 1), session("run2", .thinking, at: 9),
+			session("ask2", .waitingInput, at: 3), session("done", .completed, at: 10),
+		])
+		#expect(digest.headline?.sessionId == "ask2")
+		#expect(digest.others == [.init(title: "ask1", waiting: true), .init(title: "run2", waiting: false)])
+		#expect(digest.hidden == 1)
+		#expect(SessionWatch().digest([session("a", .running)]).hidden == 0)
+	}
+
+	@Test func digestNamesTheProjectButNotForConversations() {
+		let sessions = [session("a", .running)]
+		#expect(SessionWatch().digest(sessions, conversationCwd: "/conv").headline?.project == nil)
+		#expect(SessionWatch().digest(sessions, conversationCwd: "/other").headline?.project == "对话")
+	}
+
+	@Test func digestCutsLongTitles() {
+		let digest = SessionWatch().digest([session("a", .running, title: String(repeating: "长", count: 500))])
+		#expect(digest.headline?.title.count == 80)
+	}
+
+	@Test(arguments: [
+		(RemoteSessionStatus.running, RemoteSessionStatus.completed, LiveDigest.Ended.Outcome.finished),
+		(.running, .idle, .finished),
+		(.running, .error, .failed),
+		(.running, .aborted, .stopped),
+		(.waitingInput, .idle, .stopped),
+	])
+	func digestTellsHowTheLastSessionEnded(from: RemoteSessionStatus, to: RemoteSessionStatus, outcome: LiveDigest.Ended.Outcome) {
+		var watch = SessionWatch()
+		_ = watch.update(from: [], to: [session("a", from, at: 1)], now: 1000)
+		_ = watch.update(from: [session("a", from, at: 1)], to: [session("a", to, at: 2)], now: 61000)
+		let ended = watch.digest([session("a", to, at: 2)]).ended
+		#expect(ended?.outcome == outcome)
+		#expect(ended?.took == 60000)
+		// Not while something else is still busy.
+		#expect(watch.digest([session("a", to), session("b", .running)]).ended == nil)
+	}
 }
 
 @Suite struct SessionLinkTests {

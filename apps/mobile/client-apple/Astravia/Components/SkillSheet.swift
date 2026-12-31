@@ -122,7 +122,8 @@ struct SkillSheet: View {
 			.foregroundStyle(.primary)
 			.contentShape(.rect)
 		}
-		.buttonStyle(.plain)
+		// The default style, so the list makes the whole cell the button: `.plain` leaves only
+		// the label tappable and a tap on the cell's top or bottom margin does nothing.
 		.disabled(added)
 		.opacity(added ? 0.5 : 1)
 		.accessibilityElement(children: .combine)
