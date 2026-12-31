@@ -13,10 +13,16 @@ const mocks = vi.hoisted(() => ({
 	t: (key: string) => key,
 	notesVisibility: { visible: true, show: () => undefined, toggle: () => undefined },
 	interactionProps: [] as { active: boolean }[],
+	layout: undefined as "docked" | "standalone" | "floating" | undefined,
+	setDockVisible: undefined as ((visible: boolean) => void) | undefined,
 }));
 
 vi.mock("@astravia-org/plugin-sdk", () => ({
-	useActivityTab: () => ({ cwd: "C:/project" }),
+	useActivityTab: () => ({
+		cwd: "C:/project",
+		layout: mocks.layout,
+		setConversationDockVisible: mocks.setDockVisible,
+	}),
 	useTranslation: () => ({ t: mocks.t }),
 }));
 
@@ -80,8 +86,8 @@ vi.mock("../src/canvas/cover-compose", () => ({ refreshCover: () => Promise.reso
 vi.mock("../src/canvas/bridge-client", () => ({ BridgeHub: class {} }));
 
 vi.mock("../src/canvas/DesignCanvas", () => ({
-	DesignCanvas: ({ titleSlot, modeToggle }: { titleSlot: ReactNode; modeToggle: ReactNode }) => (
-		<div data-testid="design-canvas">
+	DesignCanvas: ({ titleSlot, modeToggle, verticalToolbar }: { titleSlot: ReactNode; modeToggle: ReactNode; verticalToolbar?: boolean }) => (
+		<div data-testid="design-canvas" data-vertical-toolbar={String(verticalToolbar)}>
 			{titleSlot}
 			{modeToggle}
 		</div>
@@ -129,6 +135,8 @@ beforeEach(() => {
 	});
 	mocks.frames = [{ id: "index", title: "首页", x: 0, y: 0, width: 393, height: 852 }];
 	mocks.interactionProps = [];
+	mocks.layout = undefined;
+	mocks.setDockVisible = undefined;
 	host = document.createElement("div");
 	document.body.appendChild(host);
 	root = createRoot(host);
@@ -186,4 +194,29 @@ it("没有画框时「交互」置灰：空白设计里没有可点的东西", a
 	await act(async () => interaction.click());
 	await flush();
 	expect(host.querySelector('[data-testid="interaction-view"]')).toBeNull();
+});
+
+it("独立模式下画布启用竖排工具栏", async () => {
+	mocks.layout = "standalone";
+	await act(async () => root.render(<CanvasTab />));
+	await flush();
+	expect(host.querySelector<HTMLElement>('[data-testid="design-canvas"]')?.dataset.verticalToolbar).toBe("true");
+});
+
+it("交互模式隐藏悬浮输入框，切回画布恢复", async () => {
+	let dockVisible = true;
+	mocks.setDockVisible = (visible) => {
+		dockVisible = visible;
+	};
+	await act(async () => root.render(<CanvasTab />));
+	await flush();
+	expect(dockVisible).toBe(true);
+
+	await act(async () => toggle().interaction.click());
+	await flush();
+	expect(dockVisible).toBe(false);
+
+	await act(async () => toggle().design.click());
+	await flush();
+	expect(dockVisible).toBe(true);
 });

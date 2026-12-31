@@ -29,6 +29,8 @@ export interface VisionPlanInput {
 	previousSteps?: readonly string[];
 	/** 每解析出一条完整指令行立即回调，供调用方边到边执行。 */
 	onCommand?: (command: FarsightCommand) => void;
+	/** 模型流式输出：每次回调都是当前轮累计文本。 */
+	onText?: (text: string) => void;
 	fetchImpl?: typeof fetch;
 	signal?: AbortSignal;
 }
@@ -45,8 +47,9 @@ const OLLAMA_MODEL = "qwen2.5vl:7b";
 export const OLLAMA_TAGS_ENDPOINT = "http://127.0.0.1:11434/api/tags";
 const OLLAMA_VISION_MODEL_RE = /(?:vl|vision|llava|moondream|minicpm-v)/i;
 
-/** 看屏模型 spec → 本地 OpenAI 兼容端点（零云端）；`local-ollama:<model>` 可指定探测到的模型。 */
-export function resolveVisionEndpoint(visionModel: string): VisionEndpoint {
+/** 看屏模型 spec → 本地 OpenAI 兼容端点（零云端）；`local-ollama:<model>` 可指定探测到的模型。
+ * `host-agent` 等宿主模型 spec 不走本地端点，返回 null 交给宿主 Agent 规划器。 */
+export function resolveVisionEndpoint(visionModel: string): VisionEndpoint | null {
 	if (visionModel.startsWith("local-ollama")) {
 		const model = visionModel.startsWith("local-ollama:")
 			? visionModel.slice("local-ollama:".length).trim()
@@ -56,7 +59,11 @@ export function resolveVisionEndpoint(visionModel: string): VisionEndpoint {
 	if (visionModel.startsWith("builtin-local")) {
 		return { endpoint: BUILTIN_VLM_ENDPOINT, model: BUILTIN_VLM_MODEL };
 	}
-	return { endpoint: BUILTIN_VLM_ENDPOINT, model: BUILTIN_VLM_MODEL };
+	return null;
+}
+
+export function usesLocalVisionEndpoint(visionModel: string): boolean {
+	return visionModel.startsWith("local-ollama") || visionModel.startsWith("builtin-local");
 }
 
 /** 从 Ollama `/api/tags` 响应里挑出视觉模型名（去重、排序）。 */
@@ -125,7 +132,9 @@ export async function planWithLocalVision(input: VisionPlanInput): Promise<Farsi
 	if (!isDataImageUrl(input.screenshotDataUrl)) return null;
 	const fetchImpl = input.fetchImpl ?? globalThis.fetch;
 	if (typeof fetchImpl !== "function") return null;
-	const { endpoint, model } = resolveVisionEndpoint(input.visionModel);
+	const target = resolveVisionEndpoint(input.visionModel);
+	if (!target) return null;
+	const { endpoint, model } = target;
 	const systemPrompt = buildPlannerSystemPrompt(input.mode, input.locale);
 	const roundContext = formatPlannerRoundContext(input.round, input.previousSteps);
 	const userPrompt = `Goal: ${input.goal}${roundContext}\n\nVisible elements (0-1000 grid):\n${formatElementTable(input.elements)}`;
@@ -181,8 +190,11 @@ export async function planWithLocalVision(input: VisionPlanInput): Promise<Farsi
 		};
 		// 模型输出按行指令；跨 delta 累积到完整换行即派发，实现边到边执行。
 		let contentBuffer = "";
+		let fullText = "";
 		const pushContent = (content: string): void => {
 			contentBuffer += content;
+			fullText += content;
+			input.onText?.(fullText);
 			let newline = contentBuffer.indexOf("\n");
 			while (newline !== -1) {
 				dispatchLine(contentBuffer.slice(0, newline));

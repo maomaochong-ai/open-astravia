@@ -37,6 +37,8 @@ export type PluginSpeechEvent =
 export interface PluginSpeechApi {
 	getStatus(): Promise<PluginSpeechStatus>;
 	start(): Promise<{ sessionId: string }>;
+	/** 推送 16 kHz 单声道 PCM 音频块；插件负责采集麦克风并在结束后停止推送。 */
+	pushAudio(sessionId: string, samples: Float32Array): void;
 	stop(sessionId: string): Promise<void>;
 	cancel(sessionId: string): Promise<void>;
 	onEvent(listener: (event: PluginSpeechEvent) => void): Disposable;

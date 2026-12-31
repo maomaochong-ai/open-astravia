@@ -4,6 +4,11 @@ All notable changes to `@astravia-org/plugin-sdk` are documented in this file.
 
 ## [Unreleased]
 
+- `useActivityTab()` 新增 `layout`，需要 Plugin API `^2.26.0`：活动面板标签卡可以知道自己此刻是停靠在对话右侧（`docked`）、在独立模式里占满页面（`standalone`），还是被拖成了浮窗（`floating`），切换时组件原地重渲染、状态保留。独立模式下同一个面板既可能是右侧窄栏也可能是整页，此前插件只能靠量宽度去猜。旧宿主上这个字段是 `undefined`，按 `docked` 处理即可。
+- `ctx.ui.registerActivityTab` 新增 `conversationDock`，需要 Plugin API `^2.26.0`：声明 `true` 的标签卡在独立模式里占满页面时，宿主把当前会话的输入框浮在它底部，用户边看边和 agent 对话，不用切回「对话」标签。输入框、消息流、提问与审批都是宿主那一份，插件不用自己写。缺省不显示，旧宿主忽略。传对象可以调整位置、宽高、给自己工具条留的边距、默认展开还是收起、圆角、底色和气泡颜色。
+- `useActivityTab()` 新增 `setConversationDockVisible`，需要 Plugin API `^2.27.0`：面板切到不需要对话的模式时，传 `false` 临时隐藏用 `conversationDock` 声明的悬浮对话；agent 在等用户回答或授权时仍会露出来。旧宿主上是 `undefined`。
+
+- `ctx.speech.pushAudio(sessionId, samples)`，需要 Plugin API `^2.26.0`：插件可把自行采集的 16 kHz 单声道 PCM 音频块推给宿主流式语音识别会话，复用宿主的识别器与模型（Farsight 悬浮胶囊即通过它边说边出字）。此前 `ctx.speech` 只能驱动宿主麦克风采集，无法接自己的音频源。旧宿主没有这个方法，使用前判空，或把 `pluginApiVersion` 提高到 `^2.26.0`；不调用它的插件不受影响。
 - `ctx.ui.registerToolCallSlot` 新增可选的 `foldable`，需要 Plugin API `^2.24.0`：工具调用留在折叠的工作过程里，插件的视图就是其中那一行，没有再展开的一层，适合过程记录而不是交付物。这类工具不会多出 `md_intro` 参数，codemode 脚本仍可调用；手机端按普通工具行显示。缺省行为不变，旧宿主忽略这个选项。
 - `ctx.ui.openWorkspaceView(viewId, { params })`
 - 官方插件 `ctx.official.skills` 新增蜂巢技能的 `readSwarm` / `createSwarm` / `updateSwarm` / `deleteSwarm`，`list` 结果新增 `swarm: { color }` 标记；`ctx.official.mcp` 的读写接口新增可选配置落点 `PluginOfficialMcpTarget`（`scope`/`cwd`），可按全局或项目层管理。

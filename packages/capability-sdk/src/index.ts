@@ -47,6 +47,7 @@ export {
 	type CapabilitySchema,
 	type CapabilityTypeBoxSchemaOptions,
 	defineCapabilityInputSchema,
+	defineCapabilityNoInputSchema,
 	defineCapabilityNoOutputSchema,
 	defineCapabilityOutputSchema,
 } from "./schema.js";

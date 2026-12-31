@@ -44,6 +44,12 @@ describe("Legacy session format boundary", () => {
 			modifiedAt: 300,
 		});
 
+		expect(await catalog.describeSession(sessionPath, "C:\\workspace")).toEqual(sessions[0]);
+		expect(await catalog.describeSession(join(directory, "missing.jsonl"), "C:\\workspace")).toBeUndefined();
+		expect(
+			await catalog.describeSession(join(directory, "native.conversation.jsonl"), "C:\\workspace"),
+		).toBeUndefined();
+
 		await catalog.renameSession(sessionPath, "  renamed session  ");
 		expect((await catalog.listSessions("C:\\workspace", directory))[0]?.name).toBe("renamed session");
 		expect(existsSync(`${sessionPath}.lock`)).toBe(false);

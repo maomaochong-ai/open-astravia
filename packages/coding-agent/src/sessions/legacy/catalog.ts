@@ -60,6 +60,10 @@ export class LegacyRuntimeSessionCatalog implements RuntimeSessionCatalog {
 		return this.listLegacySessionsFromDirectory(sessionDir ?? this.resolveLegacySessionDirectory(cwd), cwd);
 	}
 
+	describeSession(sessionPath: string, fallbackCwd: string): Promise<SessionHistoryInfo | undefined> {
+		return this.buildLegacySessionHistoryInfo(sessionPath, fallbackCwd);
+	}
+
 	async renameSession(sessionPath: string, name: string): Promise<void> {
 		const leaseResult = this.host.acquireLease(sessionPath);
 		if (leaseResult.kind === "locked") {

@@ -56,7 +56,7 @@ import {
 	setFrameError,
 } from "./design-runtime";
 import { DesignSystemDialog } from "./DesignSystemDialog";
-import { BOTTOM_PANEL_LIFT, BottomPanel } from "./BottomPanel";
+import { BOTTOM_PANEL_LIFT, SIDE_PANEL_INSET, SIDE_PANEL_OFFSET, ToolPanel } from "./ToolPanel";
 import { CanvasCornerActions } from "./CanvasCornerActions";
 import type { MaterialAction, MaterialProgress } from "./ExportMenu";
 import { byCanvasOrder } from "./frame-order";
@@ -75,11 +75,11 @@ import type { HistoryCommit } from "../history/history-client";
 import { PeekBanner } from "../history/PeekBanner";
 import { enterPeek, exitPeek, type PeekState } from "../history/peek";
 import { restoreDesign } from "../history/restore";
-import { NOTES_PANEL_INSET, NotesDrawer } from "./NotesDrawer";
+import { NotesDrawer, notesPanelInset } from "./NotesDrawer";
 import { type NoteDraft, NotesLayer } from "./NotesLayer";
 import { resolveAskMode, selectionAfterHmr } from "./selection-ask";
 import { type FrameMenuItem, frameMenuIcons } from "./FrameMenu";
-import { CORNER_RESERVE, densityOf, useWidthLevel } from "./responsive";
+import { CORNER_RESERVE, densityOf, useSizeLevel, verticalDockDensityOf } from "./responsive";
 import { FrameSizePanel, sizeIcon } from "./FrameSizeUi";
 import { formatSize, placeNewFrame } from "../astravia-design/size-presets";
 import { NoteIntentIcon } from "./NoteSurface";
@@ -147,6 +147,10 @@ interface DesignCanvasProps {
 	titleSlot: ReactNode;
 	/** 右上角最右端的「设计 / 交互」开关（挂在角落按钮组的末尾）。 */
 	modeToggle?: ReactNode;
+	/** 独立模式：工具栏竖排在右侧，它的面板也从右侧展开；否则横排在底部。 */
+	verticalToolbar: boolean;
+	/** 「运行交互」：切到交互模式并直接进入这一帧。引用要稳定，它在 Frame Menu 的依赖里。 */
+	onRunInteraction(frameId: string): void;
 }
 
 interface Rect {
@@ -358,6 +362,8 @@ export const DesignCanvas = memo(function DesignCanvas({
 	onToggleNotes,
 	titleSlot,
 	modeToggle,
+	verticalToolbar,
+	onRunInteraction,
 }: DesignCanvasProps) {
 	const { t } = useTranslation();
 	/**
@@ -545,7 +551,8 @@ export const DesignCanvas = memo(function DesignCanvas({
 	});
 	const { viewport, viewportRef, containerRef, worldRef, sizeRef, toWorld } = view;
 	// 画布容器的宽度档位：底部工具栏、右上角按钮组、左上角标题据此收紧，免得窄时互相挤出视口。
-	const density = useWidthLevel(containerRef, densityOf, DEFAULT_DENSITY);
+	const density = useSizeLevel(containerRef, densityOf, DEFAULT_DENSITY);
+	const verticalDockDensity = useSizeLevel(containerRef, verticalDockDensityOf, "full", "height");
 
 	// 缩放、平移落定：都要按新的可见范围核对一次裁剪范围（尺寸变化由 onPaint 覆盖）。
 	useEffect(() => {
@@ -746,14 +753,15 @@ export const DesignCanvas = memo(function DesignCanvas({
 			const { width, height } = sizeRef.current;
 			const zoom = viewportRef.current.zoom;
 			// 定位只由面板里的条目发起，那时面板一定开着：按它让出的可见区域（面板右边
-			// 那块）居中，否则「居中」正好把气泡送到面板底下。
-			const visibleWidth = Math.max(width - NOTES_PANEL_INSET, width * 0.35);
-			view.commitViewport({ zoom, x: width - visibleWidth / 2 - pos.x * zoom, y: height / 2 - pos.y * zoom });
+			// 盖住的那块）居中，否则「居中」正好把气泡送到面板底下。
+			const visibleWidth = Math.max(width - notesPanelInset(verticalToolbar ? SIDE_PANEL_OFFSET : undefined), width * 0.35);
+			const centerX = verticalToolbar ? visibleWidth / 2 : width - visibleWidth / 2;
+			view.commitViewport({ zoom, x: centerX - pos.x * zoom, y: height / 2 - pos.y * zoom });
 			// 定位到一个被隐藏的气泡等于把视口挪到空白处：先把备注层拉回来。
 			showNotes();
 			setOpenNoteId(noteId);
 		},
-		[notes, view, sizeRef, viewportRef, showNotes],
+		[notes, view, sizeRef, viewportRef, showNotes, verticalToolbar],
 	);
 
 	/** 待处理备注数，挂在 ControlBar 备注按钮的角标上。 */
@@ -1873,6 +1881,13 @@ export const DesignCanvas = memo(function DesignCanvas({
 		const sizeFrame = storedManifest.frames.find((entry) => entry.id === menuFrameId);
 		if (sizeFrame) {
 			items.push({
+				key: "run",
+				icon: frameMenuIcons.run,
+				label: t("canvas.frame.menu.run"),
+				hint: t("canvas.frameMenu.runHint"),
+				onSelect: () => onRunInteraction(menuFrameId),
+			});
+			items.push({
 				key: "size",
 				icon: sizeIcon,
 				label: formatSize(sizeFrame),
@@ -1899,7 +1914,7 @@ export const DesignCanvas = memo(function DesignCanvas({
 			});
 		}
 		return items;
-	}, [menuFrameId, askInMenu, askMode, askOpen, tool, sizeTargetId, storedManifest.frames, expandAction, toggleExpanded, t]);
+	}, [menuFrameId, askInMenu, askMode, askOpen, tool, sizeTargetId, storedManifest.frames, expandAction, toggleExpanded, onRunInteraction, t]);
 
 	const sizeTarget = useMemo(() => {
 		if (sizeTargetId === null) return null;
@@ -1931,15 +1946,17 @@ export const DesignCanvas = memo(function DesignCanvas({
 		(size: { width: number; height: number }, radius: number): void => {
 			const bounds = containerRef.current?.getBoundingClientRect();
 			if (!bounds) return;
-			// 底部面板盖住了视口下沿，可见区域的中心要往上让一让。
-			const center = toWorld(bounds.left + bounds.width / 2, bounds.top + (bounds.height - BOTTOM_PANEL_LIFT) / 2);
+			// 面板盖住了视口的下沿或右侧，中心取剩下的可见区域。
+			const center = verticalToolbar
+				? toWorld(bounds.left + (bounds.width - SIDE_PANEL_INSET) / 2, bounds.top + bounds.height / 2)
+				: toWorld(bounds.left + bounds.width / 2, bounds.top + (bounds.height - BOTTOM_PANEL_LIFT) / 2);
 			const at = placeNewFrame(size, center, session.manifest.frames, FRAME_GAP);
 			setTool("select");
 			void session
 				.createFrame(t("canvas.newFrame.defaultTitle"), size.width, size.height, at.x, at.y, radius)
 				.then((id) => setSelection({ kind: "frames", ids: [id] }));
 		},
-		[containerRef, toWorld, session, t],
+		[containerRef, toWorld, session, t, verticalToolbar],
 	);
 
 	const handlePickSize = useCallback(
@@ -1950,7 +1967,15 @@ export const DesignCanvas = memo(function DesignCanvas({
 		[sizeTargetId, applySize, createFromPreset],
 	);
 
-	const handleToggleHistory = useCallback((): void => setHistoryOpen((open) => !open), []);
+	// 工具栏竖排在右侧时，版本历史与工具面板占同一块地方：后开的顶掉先开的。
+	const toolPanelOpen = tool === "frame" || tool === "note";
+	useEffect(() => {
+		if (verticalToolbar && toolPanelOpen) setHistoryOpen(false);
+	}, [verticalToolbar, toolPanelOpen]);
+	const handleToggleHistory = useCallback((): void => {
+		if (verticalToolbar && toolPanelOpen) setTool("select");
+		setHistoryOpen((open) => !open);
+	}, [verticalToolbar, toolPanelOpen]);
 	const handleZoomReset = useCallback((): void => {
 		view.commitViewport({ ...viewportRef.current, zoom: 1 });
 	}, [view.commitViewport, viewportRef]);
@@ -2177,6 +2202,10 @@ export const DesignCanvas = memo(function DesignCanvas({
 					key={`${menuAnchor.frameId}:${menuAnchor.x}:${menuAnchor.y}`}
 					anchor={menuAnchor}
 					canCopyFull={canCopyFull(menuAnchor.frameId)}
+					onRun={() => {
+						setMenuAnchor(null);
+						onRunInteraction(menuAnchor.frameId);
+					}}
 					onRename={() => startRename(menuAnchor.frameId)}
 					onCopyImage={(range) => copyFrameImage(menuAnchor.frameId, range)}
 					onExportMockup={() => {
@@ -2215,6 +2244,7 @@ export const DesignCanvas = memo(function DesignCanvas({
 					cwd={cwd}
 					onLocate={focusNote}
 					offsetTop={peek ? PEEK_BANNER_HEIGHT : 0}
+					right={verticalToolbar ? SIDE_PANEL_OFFSET : undefined}
 					onClose={() => setTool("select")}
 				/>
 			) : null}
@@ -2298,15 +2328,21 @@ export const DesignCanvas = memo(function DesignCanvas({
 					}}
 					onRestored={reloadAll}
 					offsetTop={peek ? PEEK_BANNER_HEIGHT : 0}
+					right={verticalToolbar ? SIDE_PANEL_OFFSET : undefined}
 					onClose={() => setHistoryOpen(false)}
 				/>
 			) : null}
 
 			{/* 底部面板：选中 Frame 工具时从底部伸起，列出常见设备 / 纸张尺寸。
 			    新建模式点一下在视口中心新建；改尺寸模式（从 Frame Menu 进来）点一下改选中的那个 frame。 */}
-			<BottomPanel open={tool === "frame"} label={t("canvas.size.panelLabel")}>
-				<FrameSizePanel target={sizeTarget} onPick={handlePickSize} />
-			</BottomPanel>
+			<ToolPanel
+				open={tool === "frame"}
+				side={verticalToolbar ? "right" : "bottom"}
+				offsetTop={peek ? PEEK_BANNER_HEIGHT : 0}
+				label={t("canvas.size.panelLabel")}
+			>
+				<FrameSizePanel target={sizeTarget} vertical={verticalToolbar} onPick={handlePickSize} />
+			</ToolPanel>
 
 			<ControlBar
 				tool={tool}
@@ -2314,7 +2350,8 @@ export const DesignCanvas = memo(function DesignCanvas({
 				designSystemsActive={designDialogOpen}
 				pendingNotes={pendingNoteCount}
 				lift={tool === "frame" ? BOTTOM_PANEL_LIFT : 0}
-				density={density.dock}
+				vertical={verticalToolbar}
+				density={verticalToolbar ? verticalDockDensity : density.dock}
 				history={controlBarHistory}
 				notesVisible={notesVisible}
 				onToggleNotes={onToggleNotes}

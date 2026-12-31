@@ -1,6 +1,6 @@
 import { useTranslation } from "@astravia-org/plugin-sdk";
 import { useEffect, useRef, useState } from "react";
-import { PANEL_NARROW_BELOW, useWidthLevel } from "./responsive";
+import { PANEL_NARROW_BELOW, useSizeLevel } from "./responsive";
 import {
 	formatSize,
 	type Orientation,
@@ -197,15 +197,18 @@ export function CategoryDropdown({ active, onChange }: { active: SizeCategoryId;
 }
 
 /**
- * Frame 工具的底部面板内容：顶部一排分类 tab（图标 + 文字），下面横向排着该分类的预设，
+ * Frame 工具的扩展面板内容。底部通栏：顶部一排分类 tab（图标 + 文字），下面横向排着该分类的预设，
  * 每张卡片是按比例缩小的外形 + 名称 + 像素；点一下就在画布中创建。
+ * 左侧竖排（vertical）：分类收成一行图标，预设排成两列、纵向滚动。
  */
 export function FrameSizePanel({
 	target,
+	vertical = false,
 	onPick,
 }: {
 	/** 非 null = 改尺寸模式：改的是这个 frame；null = 新建。 */
 	target: { name: string; size: Size } | null;
+	vertical?: boolean;
 	onPick(size: Size, radius: number, preset: SizePreset): void;
 }) {
 	const { t } = useTranslation();
@@ -214,7 +217,7 @@ export function FrameSizePanel({
 	const category = SIZE_CATEGORIES.find((entry) => entry.id === active) ?? SIZE_CATEGORIES[0];
 	// 面板窄了 tab 条会被挤扁：分类收成下拉，提示语让位。
 	const rootRef = useRef<HTMLDivElement | null>(null);
-	const narrow = useWidthLevel(rootRef, (width) => width < PANEL_NARROW_BELOW, false);
+	const narrow = useSizeLevel(rootRef, (width) => width < PANEL_NARROW_BELOW, false);
 
 	// 进入改尺寸模式时，直接翻到它现在所属的分类（iPad 横着的就切到横屏）；匹配不上就留在原处。
 	const targetWidth = target?.size.width;
@@ -228,42 +231,53 @@ export function FrameSizePanel({
 		if (found === "ipad") setOrientation(targetWidth > targetHeight ? "landscape" : "portrait");
 	}, [target === null, targetWidth, targetHeight]);
 
+	const hint = target ? t("canvas.size.panelHintResize", { name: target.name }) : t("canvas.size.panelHint");
+
 	return (
 		<div ref={rootRef} className="flex h-full flex-col">
-			<div className="flex shrink-0 items-center justify-between gap-3 border-b border-border/70 px-3 pt-2.5 pb-2">
-				{narrow ? (
+			<div
+				className={`flex shrink-0 gap-3 border-b border-border/70 px-3 pt-2.5 pb-2 ${
+					vertical ? "flex-col" : "items-center justify-between"
+				}`}
+			>
+				{narrow && !vertical ? (
 					<CategoryDropdown active={active} onChange={setActive} />
 				) : (
-					<div role="tablist" className="flex items-center gap-1">
+					<div role="tablist" className={`flex items-center gap-1 ${vertical ? "justify-between" : ""}`}>
 						{SIZE_CATEGORIES.map((entry) => (
 							<button
 								key={entry.id}
 								type="button"
 								role="tab"
 								aria-selected={active === entry.id}
+								title={vertical ? t(`canvas.size.category.${entry.id}`) : undefined}
+								aria-label={t(`canvas.size.category.${entry.id}`)}
 								onClick={() => setActive(entry.id)}
-								className={`flex h-8 items-center gap-1.5 rounded-full px-3 text-xs font-medium transition-colors ${
+								className={`flex h-8 items-center justify-center gap-1.5 rounded-full ${vertical ? "w-10" : "px-3"} text-xs font-medium transition-colors ${
 									active === entry.id
 										? "bg-primary text-primary-foreground"
 										: "text-muted-foreground hover:bg-accent hover:text-foreground"
 								}`}
 							>
 								{categoryIcons[entry.id]}
-								{t(`canvas.size.category.${entry.id}`)}
+								{vertical ? null : t(`canvas.size.category.${entry.id}`)}
 							</button>
 						))}
 					</div>
 				)}
-				<div className="flex min-w-0 items-center gap-3">
-					{narrow ? null : (
-						<span className="truncate text-[11px] text-muted-foreground">
-							{target ? t("canvas.size.panelHintResize", { name: target.name }) : t("canvas.size.panelHint")}
-						</span>
+				<div className={`flex min-w-0 items-center gap-3 ${vertical ? "min-h-6 justify-between" : ""}`}>
+					{vertical ? (
+						<span className="truncate text-xs font-medium text-foreground">{t(`canvas.size.category.${active}`)}</span>
+					) : narrow ? null : (
+						<span className="truncate text-[11px] text-muted-foreground">{hint}</span>
 					)}
 					{category.orientable ? <OrientationToggle value={orientation} onChange={setOrientation} /> : null}
 				</div>
+				{vertical ? <span className="text-[11px] leading-snug text-muted-foreground">{hint}</span> : null}
 			</div>
-			<div role="tabpanel" className="flex min-h-0 flex-1 items-stretch gap-2 overflow-x-auto px-3 py-3">
+			<div role="tabpanel" className={`min-h-0 flex-1 gap-2 px-3 py-3 ${
+					vertical ? "grid auto-rows-min grid-cols-2 overflow-y-auto" : "flex items-stretch overflow-x-auto"
+				}`}>
 				{category.presets.map((preset) => {
 					const size = presetSize(category, preset, orientation);
 					// 改尺寸模式下，与目标 frame 当前尺寸一致的那张卡标出来。
@@ -274,7 +288,7 @@ export function FrameSizePanel({
 							type="button"
 							onClick={() => onPick(size, preset.radius ?? 0, preset)}
 							title={`${preset.name} · ${formatSize(size)}`}
-							className={`group flex w-32 shrink-0 flex-col items-center justify-between gap-1 rounded-xl border px-2 py-2 transition-colors hover:border-primary/40 hover:bg-accent ${
+							className={`group flex shrink-0 flex-col items-center ${vertical ? "min-w-0" : "w-32"} justify-between gap-1 rounded-xl border px-2 py-2 transition-colors hover:border-primary/40 hover:bg-accent ${
 								current ? "border-primary/60 bg-primary/10" : "border-transparent bg-secondary/60"
 							}`}
 						>

@@ -728,12 +728,13 @@ page.url;                // 跟随重定向之后的最终地址
 
 ## 语音输入 ctx.speech
 
-`ctx.speech` 复用宿主的流式语音输入（与输入栏麦克风使用同一套识别器与模型），需要 `speech.input` 权限；缺权限时每个方法都抛 `Plugin permission denied: speech.input`。插件只驱动识别会话并订阅结果，不直接持有麦克风。旧宿主没有这个接口，兼容旧宿主时使用前判空。
+`ctx.speech` 复用宿主的流式语音输入（与输入栏麦克风使用同一套识别器与模型），需要 `speech.input` 权限；缺权限时每个方法都抛 `Plugin permission denied: speech.input`。插件只驱动识别会话并订阅结果，不直接持有麦克风。旧宿主没有这个接口，兼容旧宿主时使用前判空。`pushAudio()` 需要 Plugin API `^2.26.0`，旧宿主没有这个方法，使用它的插件必须声明对应下限，或调用前判空。
 
 ```ts
 interface PluginSpeechApi {
   getStatus(): Promise<PluginSpeechStatus>;
   start(): Promise<{ sessionId: string }>;
+  pushAudio(sessionId: string, samples: Float32Array): void;
   stop(sessionId: string): Promise<void>;
   cancel(sessionId: string): Promise<void>;
   onEvent(listener: (event: PluginSpeechEvent) => void): Disposable;
@@ -783,6 +784,7 @@ if (status.phase === "ready") {
 
 - `getStatus()`：返回宿主识别器的当前状态。`supported` 为 `false` 或 `phase` 是 `unsupported` / `unavailable` 时先按 `errorCode` 提示原因，不要继续开始；只有 `ready` 时才可 `start()`。`loading` / `listening` / `stopping` 是运行中的过渡状态。
 - `start()`：开始一次识别会话并返回 `sessionId`。同一时间只保留一个活动会话，已有会话时返回同一个 `sessionId`。模型未就绪或麦克风授权被拒时 reject；麦克风被拒等运行期失败还会通过状态与错误事件同步原因。
+- `pushAudio(sessionId, samples)`：把插件自行采集的音频块推给当前识别会话，样本为 16 kHz 单声道 PCM `Float32Array`。只在插件需要自己采集麦克风（例如悬浮胶囊或自定义录音入口）并复用宿主识别器时使用；不需要时不要调用，由宿主输入栏自己采集。传入的不是当前会话时忽略；`stop()` / `cancel()` 之后不要再推送。
 - `stop(sessionId)`：结束会话并冲刷尾段转写（有尾段时发出 `final`）；`cancel(sessionId)`：结束并丢弃未完成转写。传入的不是当前会话时为空操作。
 - `onEvent(listener)`：订阅 `status`、`partial`、`final`、`error` 事件；`partial` / `final` 带 `sessionId`，按它忽略不属于当前会话的结果。订阅返回 `Disposable`，组件卸载或 `activate()` 清理时调用 `dispose()`，宿主不会在插件停用时自动释放这个订阅。
 - 常见 `errorCode`：`unsupported-platform`（当前平台/架构不支持）、`bundled-model-missing` / `bundled-model-invalid`（随包模型缺失或校验失败）、`microphone-denied`（系统麦克风权限被拒）、`microphone-silent`（长时间收不到声音）、`recognizer-start-failed` / `recognizer-failed`（识别器启动或运行失败）。

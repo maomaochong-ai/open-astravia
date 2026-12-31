@@ -5,6 +5,7 @@ import {
 	planWithLocalVision,
 	probeOllamaVisionModels,
 	resolveVisionEndpoint,
+	usesLocalVisionEndpoint,
 } from "../src/vision-planner";
 
 const image = "data:image/jpeg;base64,AAAA";
@@ -72,6 +73,29 @@ describe("Ollama vision model detection", () => {
 			endpoint: "http://127.0.0.1:11434/v1/chat/completions",
 			model: "qwen2.5vl:7b",
 		});
+	});
+
+	it("routes host-agent and provider specs to the host planner instead of a local endpoint", async () => {
+		expect(resolveVisionEndpoint("host-agent")).toBeNull();
+		expect(resolveVisionEndpoint("provider:openai:gpt-4o")).toBeNull();
+		expect(usesLocalVisionEndpoint("host-agent")).toBe(false);
+		expect(usesLocalVisionEndpoint("builtin-local:qwen2.5-vl-7b")).toBe(true);
+		let called = false;
+		const fetchImpl = (async () => {
+			called = true;
+			throw new Error("must not call local vision");
+		}) as typeof fetch;
+		const commands = await planWithLocalVision({
+			screenshotDataUrl: image,
+			elements,
+			goal: "点发送",
+			mode: "drive",
+			locale: "zh",
+			visionModel: "host-agent",
+			fetchImpl,
+		});
+		expect(commands).toBeNull();
+		expect(called).toBe(false);
 	});
 });
 

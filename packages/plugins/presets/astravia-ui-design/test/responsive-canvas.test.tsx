@@ -15,7 +15,7 @@ import { createRoot } from "react-dom/client";
 import { CanvasCornerActions } from "../src/canvas/CanvasCornerActions";
 import { ControlBar } from "../src/canvas/ControlBar";
 import { CategoryDropdown } from "../src/canvas/FrameSizeUi";
-import { CORNER_RESERVE, densityOf } from "../src/canvas/responsive";
+import { CORNER_RESERVE, densityOf, verticalDockDensityOf } from "../src/canvas/responsive";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -130,4 +130,44 @@ it("corner actions keep their labels in full and lose history/export text in ico
 	expect(icons.host.querySelector("button[aria-label='controlbar.history']")).not.toBeNull();
 	expect(icons.host.querySelector("button[aria-label='canvas.export.label']")).not.toBeNull();
 	icons.cleanup();
+});
+
+it("vertical toolbar docks to the right, is capped by height and keeps the zoom readout one button wide", () => {
+	const view = mount(<ControlBar {...barProps} vertical lift={204} density="tight" />);
+	const wrapper = view.host.querySelector<HTMLElement>("[data-astravia-design-dock='right']");
+	expect(wrapper?.style.maxHeight).toBe("calc(100% - 120px)");
+	// 面板从旁边滑出，工具栏不跟着抬升。
+	expect(wrapper?.style.transform).toBe("translateY(-50%)");
+	expect(view.host.querySelector(".overflow-y-auto")).not.toBeNull();
+	expect(view.host.querySelector<HTMLElement>("button[aria-label='controlbar.zoomReset']")?.style.width).toBe("30px");
+	view.cleanup();
+
+	expect([600, 599, 440, 439].map(verticalDockDensityOf)).toEqual(["full", "compact", "compact", "tight"]);
+});
+
+it("vertical toolbar swaps the notes switch for an eye button whose name follows the visibility", () => {
+	let visible = true;
+	const bar = () => (
+		<ControlBar
+			{...barProps}
+			vertical
+			notesVisible={visible}
+			onToggleNotes={() => {
+				visible = !visible;
+			}}
+		/>
+	);
+	const before = mount(bar());
+	expect(before.host.querySelector("[role='switch']")).toBeNull();
+	act(() => before.host.querySelector<HTMLButtonElement>("button[aria-label='notes.visibility.hide']")?.click());
+	before.cleanup();
+	expect(visible).toBe(false);
+
+	const after = mount(bar());
+	expect(after.host.querySelector("button[aria-label='notes.visibility.show']")).not.toBeNull();
+	after.cleanup();
+
+	const horizontal = mount(<ControlBar {...barProps} />);
+	expect(horizontal.host.querySelector("[role='switch']")?.getAttribute("aria-checked")).toBe("true");
+	horizontal.cleanup();
 });

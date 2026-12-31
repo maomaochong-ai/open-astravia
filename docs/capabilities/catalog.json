@@ -4023,6 +4023,15 @@
             "maxLength": 200000,
             "type": "string"
           },
+          "images": {
+            "maxItems": 4,
+            "type": "array",
+            "items": {
+              "minLength": 1,
+              "maxLength": 12000000,
+              "type": "string"
+            }
+          },
           "temperature": {
             "minimum": 0,
             "maximum": 2,

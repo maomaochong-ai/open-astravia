@@ -9,15 +9,16 @@
 		"test": "bun ../../../../scripts/quality/run-vitest.mjs --run"
 	},
 	"devDependencies": {
+		"@astravia-org/plugin-sdk": "workspace:*",
+		"@astravia-org/plugin-vite": "workspace:*",
 		"@iconify-json/solar": "^1.2.5",
+		"@iconify-json/tabler": "1.2.54",
 		"@iconify/tailwind4": "^1.0.6",
 		"@tailwindcss/vite": "^4.1.12",
 		"@testing-library/react": "16.3.2",
 		"@types/node": "^22.10.5",
 		"@types/react": "^19.1.1",
 		"@types/react-dom": "^19.1.1",
-		"@astravia-org/plugin-sdk": "workspace:*",
-		"@astravia-org/plugin-vite": "workspace:*",
 		"jsdom": "26.1.0",
 		"react": "19.1.1",
 		"react-dom": "19.1.1",

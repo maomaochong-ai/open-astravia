@@ -1,5 +1,6 @@
-import { useTranslation } from "@astravia-org/plugin-sdk";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useFarsightTranslation } from "./i18n";
+import { SegmentedControl } from "@astravia-org/theme-ui/plugin-ui";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { JSX } from "react";
 import { clampCapsulePosition, parseCapsulePosition, type CapsulePoint } from "./capsule-position";
 import {
@@ -10,15 +11,18 @@ import {
 	startAmphionLiveSession,
 } from "./duplex-client";
 import { decideTurnComplete, mergeTranscript } from "./eou";
+import { type HostSpeechCapture, startHostSpeechCapture } from "./host-speech-capture";
 import { LocalUtteranceCapture, transcribeLocally } from "./local-stt";
 import { readFarsightPrefs, subscribeFarsightPrefs, writeFarsightPrefs } from "./preferences";
 import { getFarsightRuntime } from "./runtime";
-import { getHostSpeechInput, type HostSpeechInputEvent, type HostSpeechInputStatus } from "./speech";
+import { getHostSpeechInput, type HostSpeechInputApi, type HostSpeechInputEvent } from "./speech";
 import { stripConsumedPrefix, takeFinishedClauses } from "./transcript-clauses";
 import { appendLevel, levelsForDisplay } from "./voice-levels";
-import type { FarsightMode, FarsightPrefs } from "./model";
+import type { FarsightPrefs } from "./model";
 
-const POSITION_KEY = "astravia.farsight.orb-position";
+// v2 起保存绝对视口坐标；旧版本的 key 存的是相对右下角的 translate 偏移，语义不同，
+// 不能直接复用，否则升级后会被误读成左上角 (0,0)。
+const POSITION_KEY = "astravia.farsight.orb-position.v2";
 const DRAG_THRESHOLD_PX = 5;
 /** 拖动结束后短暂忽略随后的 click，避免拖拽松手被当成点击展开/切换。 */
 const DRAG_CLICK_GUARD_MS = 60;
@@ -30,46 +34,57 @@ function usePrefs(): FarsightPrefs {
 	return prefs;
 }
 
+const noop = (): void => undefined;
+
+/** 跟随当前全局运行时里的 store；热重载替换 store 后自动重新订阅。 */
+function subscribeActivityStore(onChange: () => void): () => void {
+	let store = getFarsightRuntime()?.store ?? null;
+	let unsubscribe = store?.subscribe(onChange) ?? noop;
+	const timer = window.setInterval(() => {
+		const next = getFarsightRuntime()?.store ?? null;
+		if (next === store) return;
+		unsubscribe();
+		store = next;
+		unsubscribe = store?.subscribe(onChange) ?? noop;
+		onChange();
+	}, 500);
+	return () => {
+		window.clearInterval(timer);
+		unsubscribe();
+	};
+}
+
+function readLastTranscript(): string {
+	const events = getFarsightRuntime()?.store.getState().events ?? [];
+	for (let index = events.length - 1; index >= 0; index -= 1) {
+		const event = events[index];
+		if (event?.type === "transcript") return event.text;
+	}
+	return "";
+}
+
+function readBusy(): boolean {
+	return getFarsightRuntime()?.companion.isBusy() ?? false;
+}
+
 function useActivityStatus(): {
 	listening: boolean;
 	partial: string;
 	lastText: string;
 	busy: boolean;
 } {
-	const runtime = getFarsightRuntime();
-	const [state, setState] = useState({
-		listening: false,
-		partial: "",
-		lastText: "",
-		busy: false,
-	});
+	const [partial, setPartial] = useState("");
+	const lastText = useSyncExternalStore(subscribeActivityStore, readLastTranscript, () => "");
+	const busy = useSyncExternalStore(subscribeActivityStore, readBusy, () => false);
 	useEffect(() => {
-		if (!runtime) return;
-		let withText = "";
-		const unsubscribe = runtime.store.subscribe((snapshot) => {
-			const transcripts = snapshot.events.filter((event) => event.type === "transcript");
-			const last = transcripts.at(-1);
-			const busy = runtime.companion.isBusy();
-			setState((prev) => {
-				const next = { ...prev, busy };
-				if (last && last.type === "transcript" && last.id !== withText) {
-					withText = last.id;
-					return { ...next, lastText: last.text, partial: "" };
-				}
-				return prev.busy === busy ? prev : next;
-			});
-		});
 		const onPartial = (event: Event): void => {
 			const detail = (event as CustomEvent<string>).detail;
-			setState((prev) => ({ ...prev, partial: typeof detail === "string" ? detail : prev.partial }));
+			setPartial((previous) => (typeof detail === "string" ? detail : previous));
 		};
 		window.addEventListener("astravia:farsight-partial", onPartial);
-		return () => {
-			unsubscribe();
-			window.removeEventListener("astravia:farsight-partial", onPartial);
-		};
-	}, [runtime]);
-	return state;
+		return () => window.removeEventListener("astravia:farsight-partial", onPartial);
+	}, []);
+	return { listening: false, partial, lastText, busy };
 }
 
 function readPosition(): CapsulePoint | null {
@@ -93,13 +108,27 @@ function speechErrorMessage(error: unknown): string {
 	return error instanceof Error ? error.message : String(error);
 }
 
+function friendlySpeechError(error: unknown, t: (key: string) => string): string {
+	const raw = speechErrorMessage(error)
+		.replace(/^Error invoking remote method '[^']+':\s*/, "")
+		.replace(/^CapabilityError:\s*/, "");
+	if (/reply was never sent|timed? ?out|timeout/i.test(raw)) return t("capsule.speechError.timeout");
+	if (/microphone access denied|microphone-denied|NotAllowedError/i.test(raw)) return t("capsule.speechError.micDenied");
+	if (/model is not ready|bundled-model|unavailable|recognizer-start-failed/i.test(raw)) return t("capsule.speechError.modelNotReady");
+	return raw || t("capsule.speechError.unknown");
+}
+
 export function FarsightCapsule(): JSX.Element | null {
-	const { t } = useTranslation();
+	const { t } = useFarsightTranslation();
 	const prefs = usePrefs();
 	const runtime = getFarsightRuntime();
 	const activity = useActivityStatus();
-	const [speechStatus, setSpeechStatus] = useState<HostSpeechInputStatus | null>(null);
 	const [sessionId, setSessionId] = useState<string | null>(null);
+	const hostSessionIdRef = useRef<string | null>(null);
+	const setHostSession = useCallback((id: string | null): void => {
+		hostSessionIdRef.current = id;
+		setSessionId(id);
+	}, []);
 	const [draft, setDraft] = useState("");
 	const [drawerOpen, setDrawerOpen] = useState(false);
 	const [position, setPosition] = useState<CapsulePoint | null>(readPosition);
@@ -112,6 +141,7 @@ export function FarsightCapsule(): JSX.Element | null {
 	const duplexRef = useRef<AmphionLiveHandle | null>(null);
 	const delegateQueueRef = useRef<DelegateQueue | null>(null);
 	const localCaptureRef = useRef<LocalUtteranceCapture | null>(null);
+	const hostCaptureRef = useRef<HostSpeechCapture | null>(null);
 	const pendingTranscriptRef = useRef("");
 	const consumedPartialRef = useRef("");
 	const incrementalChainRef = useRef<Promise<void>>(Promise.resolve());
@@ -119,9 +149,66 @@ export function FarsightCapsule(): JSX.Element | null {
 	const [localRecording, setLocalRecording] = useState(false);
 	const [localBusy, setLocalBusy] = useState(false);
 	const [levels, setLevels] = useState<number[]>([]);
+	const [liveTranscript, setLiveTranscript] = useState("");
+	const [voiceNotice, setVoiceNotice] = useState<string | null>(null);
+	const [permissions, setPermissions] = useState<{
+		microphone: boolean;
+		accessibility: boolean;
+		screenRecording: boolean;
+		supported: boolean;
+	} | null>(null);
+
+	const refreshPermissions = useCallback(async (): Promise<void> => {
+		const companion = getFarsightRuntime()?.companion;
+		if (!companion?.getPermissionStatus) return;
+		const status = await companion.getPermissionStatus().catch(() => null);
+		setPermissions(status ? { ...status } : null);
+	}, []);
+
+	useEffect(() => {
+		void refreshPermissions();
+		const onFocus = (): void => void refreshPermissions();
+		const timer = window.setInterval(onFocus, 3000);
+		window.addEventListener("focus", onFocus);
+		return () => {
+			window.clearInterval(timer);
+			window.removeEventListener("focus", onFocus);
+		};
+	}, [refreshPermissions, runtime, prefs.controlTarget]);
 
 	const pushServiceEvent = useCallback((text: string) => {
 		getFarsightRuntime()?.store.pushEvent({ type: "service", text });
+	}, []);
+
+	const pushHostSamples = useCallback((speech: HostSpeechInputApi, sessionId: string, samples: Float32Array) => {
+		speech.pushAudio(sessionId, samples);
+		let sum = 0;
+		for (let i = 0; i < samples.length; i += 1) sum += samples[i]! * samples[i]!;
+		const level = Math.min(100, Math.sqrt(sum / Math.max(1, samples.length)) * 420);
+		setLevels((prev) => appendLevel(prev, level));
+	}, []);
+
+	// 人工接管：执行中按 Esc 或点击胶囊之外的本窗口界面立即中止，避免自动化抢夺鼠标；
+	// 活动面板的确认/重试按钮属于正常协作入口，不触发接管。
+	useEffect(() => {
+		const companion = getFarsightRuntime()?.companion;
+		if (!companion) return;
+		const onKeyDown = (event: KeyboardEvent): void => {
+			if (event.key !== "Escape" || event.defaultPrevented) return;
+			if (companion.pauseForHuman()) event.preventDefault();
+		};
+		const onPointerDown = (event: PointerEvent): void => {
+			if (!event.isTrusted || !companion.isBusy() || companion.hasPendingConfirmation()) return;
+			const target = event.target as HTMLElement | null;
+			if (target?.closest("[data-farsight-capsule]") || target?.closest("[data-farsight-confirm]")) return;
+			companion.pauseForHuman();
+		};
+		window.addEventListener("keydown", onKeyDown, true);
+		window.addEventListener("pointerdown", onPointerDown, true);
+		return () => {
+			window.removeEventListener("keydown", onKeyDown, true);
+			window.removeEventListener("pointerdown", onPointerDown, true);
+		};
 	}, []);
 
 	const currentCapsuleSize = useCallback((): { width: number; height: number } => {
@@ -188,6 +275,7 @@ export function FarsightCapsule(): JSX.Element | null {
 				window.removeEventListener("pointermove", onMove);
 				window.removeEventListener("pointerup", onUp);
 				window.removeEventListener("pointercancel", onUp);
+				window.removeEventListener("blur", onUp);
 				if (!dragMovedRef.current) return;
 				writePosition(positionRef.current);
 				window.setTimeout(() => {
@@ -197,6 +285,8 @@ export function FarsightCapsule(): JSX.Element | null {
 			window.addEventListener("pointermove", onMove);
 			window.addEventListener("pointerup", onUp);
 			window.addEventListener("pointercancel", onUp);
+			// 窗口失焦时可能收不到 pointerup/pointercancel，必须在这里摘掉监听器。
+			window.addEventListener("blur", onUp);
 		},
 		[clampIntoViewport],
 	);
@@ -220,10 +310,18 @@ export function FarsightCapsule(): JSX.Element | null {
 
 	const reportSpeechError = useCallback(
 		(error: unknown) => {
-			pushServiceEvent(t("capsule.speechUnavailable", { reason: speechErrorMessage(error) }));
+			const message = t("capsule.speechUnavailable", { reason: friendlySpeechError(error, t) });
+			setVoiceNotice(message);
+			pushServiceEvent(message);
 		},
 		[pushServiceEvent, t],
 	);
+
+	const stopHostCapture = useCallback(async (): Promise<void> => {
+		const capture = hostCaptureRef.current;
+		hostCaptureRef.current = null;
+		if (capture) await capture.stop().catch(() => undefined);
+	}, []);
 
 	/** 结束本地整句录音：编码 WAV → SenseVoice/Whisper 转写；服务不可用时回退宿主流式识别。 */
 	const finishLocalCapture = useCallback(async () => {
@@ -231,6 +329,7 @@ export function FarsightCapsule(): JSX.Element | null {
 		if (!capture) return;
 		localCaptureRef.current = null;
 		setLocalRecording(false);
+		getFarsightRuntime()?.store.setListening(false);
 		setLevels([]);
 		const wav = await capture.stop().catch(() => null);
 		if (!wav) return;
@@ -239,6 +338,7 @@ export function FarsightCapsule(): JSX.Element | null {
 		setLocalBusy(false);
 		if (result) {
 			if (result.text) {
+				setLiveTranscript(result.text);
 				window.dispatchEvent(new CustomEvent("astravia:farsight-partial", { detail: result.text }));
 				await getFarsightRuntime()?.companion.handleTranscript(result.text, "local");
 			}
@@ -249,9 +349,21 @@ export function FarsightCapsule(): JSX.Element | null {
 		if (!speech) return;
 		try {
 			const started = await speech.start();
-			setSessionId(started.sessionId);
+			setHostSession(started.sessionId);
+			getFarsightRuntime()?.store.setListening(true);
+			try {
+				hostCaptureRef.current = await startHostSpeechCapture((samples) => {
+					pushHostSamples(speech, started.sessionId, samples);
+				});
+			} catch (error) {
+				await speech.cancel(started.sessionId).catch(() => undefined);
+				setHostSession(null);
+				getFarsightRuntime()?.store.setListening(false);
+				reportSpeechError(error);
+			}
 		} catch (error) {
-			setSessionId(null);
+			setHostSession(null);
+			getFarsightRuntime()?.store.setListening(false);
 			reportSpeechError(error);
 		}
 	}, [reportSpeechError, t]);
@@ -259,23 +371,43 @@ export function FarsightCapsule(): JSX.Element | null {
 	useEffect(() => {
 		const speech = getHostSpeechInput();
 		if (!speech) return;
-		void speech.getStatus().then(setSpeechStatus).catch(() => undefined);
+		const store = runtime?.store;
 		const onEvent = (event: HostSpeechInputEvent): void => {
+			const ownsSession = hostSessionIdRef.current !== null;
 			if (event.type === "status") {
-				setSpeechStatus(event.status);
-				if (event.status.phase !== "listening") setSessionId(null);
+				const transient =
+					event.status.phase === "loading" ||
+					event.status.phase === "listening" ||
+					event.status.phase === "stopping";
+				// 宿主输入框自己发起的听写不应驱动千里眼胶囊；只跟随本插件拥有的会话。
+				if (transient && !ownsSession) return;
+				if (!ownsSession) {
+					if (transient) return;
+					return;
+				}
+				getFarsightRuntime()?.store.setListening(event.status.phase === "listening");
+				if (event.status.phase !== "listening") {
+					if (event.status.phase !== "loading" && event.status.phase !== "stopping") void stopHostCapture();
+					setHostSession(null);
+					if (event.status.phase !== "loading" && event.status.phase !== "stopping") setLiveTranscript("");
+				}
 				if (event.status.phase === "error" || event.status.phase === "unavailable") {
-					getFarsightRuntime()?.store.pushEvent({
-						type: "service",
-						text: translateRef.current("capsule.speechUnavailable", {
-							reason: event.status.errorCode ?? event.status.phase,
-						}),
+					const message = translateRef.current("capsule.speechUnavailable", {
+						reason: event.status.errorCode ?? event.status.phase,
 					});
+					setVoiceNotice(message);
+					getFarsightRuntime()?.store.pushEvent({ type: "service", text: message });
 				}
 				return;
 			}
+			if (event.type === "partial" || event.type === "final") {
+				if (!ownsSession || event.sessionId !== hostSessionIdRef.current) return;
+			}
 			if (event.type === "partial") {
-				window.dispatchEvent(new CustomEvent("astravia:farsight-partial", { detail: event.text }));
+			setLiveTranscript(event.text);
+			getFarsightRuntime()?.store.setPartial(event.text);
+			setVoiceNotice(null);
+			window.dispatchEvent(new CustomEvent("astravia:farsight-partial", { detail: event.text }));
 				// 流式识别边说边执行：已以标点收尾的子句立即提交，剩余部分等最终转写。
 				const prefs = readFarsightPrefs();
 				if (prefs.sttEngine === "stream" && prefs.mode === "drive") {
@@ -297,6 +429,8 @@ export function FarsightCapsule(): JSX.Element | null {
 				const consumed = consumedPartialRef.current;
 				consumedPartialRef.current = "";
 				const finalText = consumed ? stripConsumedPrefix(event.text, consumed) : event.text;
+				setLiveTranscript("");
+				getFarsightRuntime()?.store.setPartial("");
 				if (!finalText.trim()) return;
 				const merged = mergeTranscript(pendingTranscriptRef.current, finalText);
 				void (async () => {
@@ -323,9 +457,14 @@ export function FarsightCapsule(): JSX.Element | null {
 			duplexRef.current = null;
 			localCaptureRef.current?.cancel();
 			localCaptureRef.current = null;
+			void stopHostCapture();
 			delegateQueueRef.current?.clear();
+			if (store && getFarsightRuntime()?.store === store) {
+				store.setListening(false);
+				store.setPartial("");
+			}
 		};
-	}, [runtime]);
+	}, [runtime, stopHostCapture]);
 
 	const toggleMic = useCallback(async () => {
 		if (localCaptureRef.current) {
@@ -338,47 +477,67 @@ export function FarsightCapsule(): JSX.Element | null {
 			duplexRef.current = null;
 			delegateQueueRef.current?.clear();
 			setDuplexOn(false);
+			getFarsightRuntime()?.store.setListening(false);
 			setLevels([]);
 			return;
 		}
 		if (sessionId) {
+			await stopHostCapture();
 			await speech?.stop(sessionId).catch(() => undefined);
 			pendingTranscriptRef.current = "";
 			consumedPartialRef.current = "";
-			setSessionId(null);
+			setHostSession(null);
+			getFarsightRuntime()?.store.setListening(false);
+			setLiveTranscript("");
 			return;
 		}
 		const prefs = readFarsightPrefs();
-		if (prefs.duplex) {
+		if (prefs.duplex || prefs.sttEngine === "duplex") {
+			setVoiceNotice(null);
 			try {
 				const handle = await startAmphionLiveSession({
 					wsUrl: AMPHION_LIVE_WS_URL,
 					locale: navigator.language || "zh-CN",
 					sceneInstructions: t("capsule.duplexScene"),
-					onReady: () => setDuplexOn(true),
+					onReady: () => {
+						setDuplexOn(true);
+						getFarsightRuntime()?.store.setListening(true);
+						setVoiceNotice(null);
+					},
 					onLevels: (next) =>
 						setLevels((prev) => next.reduce((acc, value) => appendLevel(acc, (value / 20) * 100), prev)),
 					onReplyText: (text, isFinal) => {
+						setLiveTranscript(text);
 						window.dispatchEvent(new CustomEvent("astravia:farsight-partial", { detail: text }));
 						if (isFinal && readFarsightPrefs().ttsOn) getFarsightRuntime()?.speak?.(text);
 					},
 					onDelegate: (text) => getDelegateQueue().enqueue(text),
 					onYield: () => undefined,
-					onFallback: () => {
+					onFallback: (reason) => {
 						duplexRef.current = null;
 						delegateQueueRef.current?.clear();
 						setDuplexOn(false);
+						getFarsightRuntime()?.store.setListening(false);
 						setLevels([]);
-						getFarsightRuntime()?.store.pushEvent({ type: "service", text: t("capsule.duplexFallback") });
+						setLiveTranscript("");
+						const message = t("capsule.duplexDisconnected", { reason: reason ?? "disconnected" });
+						setVoiceNotice(message);
+						getFarsightRuntime()?.store.pushEvent({ type: "service", text: message });
 					},
 				});
 				duplexRef.current = handle;
 				setDuplexOn(true);
 				return;
-			} catch {
+			} catch (error) {
 				duplexRef.current = null;
 				setDuplexOn(false);
-				getFarsightRuntime()?.store.pushEvent({ type: "service", text: t("capsule.duplexFallback") });
+				getFarsightRuntime()?.store.setListening(false);
+				setLevels([]);
+				setLiveTranscript("");
+				const message = t("capsule.duplexUnavailable", { reason: speechErrorMessage(error) });
+				setVoiceNotice(message);
+				getFarsightRuntime()?.store.pushEvent({ type: "service", text: message });
+				return;
 			}
 		}
 		if (prefs.sttEngine === "local") {
@@ -391,6 +550,7 @@ export function FarsightCapsule(): JSX.Element | null {
 				await capture.start();
 				localCaptureRef.current = capture;
 				setLocalRecording(true);
+				getFarsightRuntime()?.store.setListening(true);
 				return;
 			} catch (error) {
 				getFarsightRuntime()?.store.pushEvent({ type: "service", text: t("capsule.localFallback") });
@@ -405,12 +565,24 @@ export function FarsightCapsule(): JSX.Element | null {
 		consumedPartialRef.current = "";
 		try {
 			const started = await speech.start();
-			setSessionId(started.sessionId);
+			setHostSession(started.sessionId);
+			getFarsightRuntime()?.store.setListening(true);
+			try {
+				hostCaptureRef.current = await startHostSpeechCapture((samples) => {
+					pushHostSamples(speech, started.sessionId, samples);
+				});
+			} catch (error) {
+				await speech.cancel(started.sessionId).catch(() => undefined);
+				setHostSession(null);
+				getFarsightRuntime()?.store.setListening(false);
+				reportSpeechError(error);
+			}
 		} catch (error) {
-			setSessionId(null);
+			setHostSession(null);
+			getFarsightRuntime()?.store.setListening(false);
 			reportSpeechError(error);
 		}
-	}, [finishLocalCapture, getDelegateQueue, pushServiceEvent, reportSpeechError, sessionId, t]);
+	}, [finishLocalCapture, getDelegateQueue, pushServiceEvent, reportSpeechError, sessionId, stopHostCapture, t]);
 
 	const submitDraft = useCallback(async () => {
 		const text = draft.trim();
@@ -423,11 +595,34 @@ export function FarsightCapsule(): JSX.Element | null {
 		}
 	}, [draft, pushServiceEvent, runtime, t]);
 
-	const cycleMode = (): void => {
-		const order: FarsightMode[] = ["drive", "guide", "dry-run"];
-		const next = order[(order.indexOf(prefs.mode) + 1) % order.length];
-		writeFarsightPrefs({ mode: next });
-	};
+
+	const stopVoiceCapture = useCallback(async (): Promise<void> => {
+		if (duplexRef.current) {
+			duplexRef.current.stop();
+			duplexRef.current = null;
+			delegateQueueRef.current?.clear();
+			setDuplexOn(false);
+		}
+		if (localCaptureRef.current) {
+			localCaptureRef.current.cancel();
+			localCaptureRef.current = null;
+			setLocalRecording(false);
+		}
+		if (sessionId) {
+			await stopHostCapture();
+			await getHostSpeechInput()?.stop(sessionId).catch(() => undefined);
+			setHostSession(null);
+		}
+		pendingTranscriptRef.current = "";
+		consumedPartialRef.current = "";
+		setLevels([]);
+		setLiveTranscript("");
+	}, [sessionId, stopHostCapture]);
+
+	const stopAll = useCallback(async (): Promise<void> => {
+		getFarsightRuntime()?.companion.pauseForHuman?.();
+		await stopVoiceCapture();
+	}, [stopVoiceCapture]);
 
 	if (prefs.hidden) {
 		return (
@@ -435,21 +630,39 @@ export function FarsightCapsule(): JSX.Element | null {
 				type="button"
 				aria-label={t("capsule.show")}
 				onClick={() => writeFarsightPrefs({ hidden: false, collapsed: true })}
-				className="fixed right-3 bottom-3 z-[9999] flex h-6 w-6 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--card)]/90 text-[10px] text-[var(--muted-foreground)] shadow backdrop-blur transition-transform hover:scale-105"
+				className="no-drag fixed right-3 bottom-3 z-[9999] flex h-6 w-6 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--card)]/90 text-[10px] text-[var(--muted-foreground)] shadow backdrop-blur transition-transform hover:scale-105"
 			>
-				<span className="icon-[solar--eye-linear] h-3.5 w-3.5" />
+				<span className="icon-[tabler--eye-spark] h-3.5 w-3.5" />
 			</button>
 		);
 	}
 
-	const listening =
-		sessionId !== null || duplexOn || localRecording || localBusy || speechStatus?.phase === "listening";
+	const listening = sessionId !== null || duplexOn || localRecording || localBusy;
 	const busy = activity.busy || (runtime?.companion.isBusy() ?? false);
 	const displayLevels = levelsForDisplay(levels);
-	const subtitle = activity.partial || activity.lastText || t("capsule.hint");
+	const subtitle = liveTranscript || activity.partial || voiceNotice || activity.lastText || t("capsule.hint");
+	const missingPermissions = permissions?.supported
+		? [
+				...(permissions.microphone ? [] : [{ kind: "microphone" as const, label: t("capsule.permissions.mic") }]),
+				...(permissions.accessibility
+					? []
+					: [{ kind: "accessibility" as const, label: t("capsule.permissions.accessibility") }]),
+				...(permissions.screenRecording
+					? []
+					: [{ kind: "screenRecording" as const, label: t("capsule.permissions.screen") }]),
+			]
+		: [];
+	const grantPermission = async (kind: "microphone" | "accessibility" | "screenRecording"): Promise<void> => {
+		const companion = getFarsightRuntime()?.companion;
+		if (!companion?.requestPermission) return;
+		const granted = await companion.requestPermission(kind).catch(() => false);
+		await refreshPermissions();
+		if (!granted) getFarsightRuntime()?.openSettings?.();
+	};
 	const positionStyle = position ? { left: position.x, top: position.y } : undefined;
-	const expandedLayout = prefs.collapsed ? "" : "flex flex-col items-end gap-2";
-	const rootClassName = `fixed z-[9999] ${expandedLayout} ${
+	const expandedLayout = prefs.collapsed ? "" : "flex flex-col items-center gap-2";
+	// no-drag：胶囊可以落在标题栏拖拽区上，不加这个类时 Electron 会把点击吞成窗口拖动。
+	const rootClassName = `no-drag fixed z-[9999] ${expandedLayout} ${
 		position ? "" : prefs.collapsed ? "right-5 bottom-5" : "right-4 bottom-4"
 	}`;
 
@@ -466,13 +679,20 @@ export function FarsightCapsule(): JSX.Element | null {
 						writeFarsightPrefs({ collapsed: false });
 					}}
 					onDoubleClick={resetPosition}
-					className="farsight-orb flex h-11 w-11 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--card)]/90 text-[var(--foreground)] shadow-lg backdrop-blur transition-transform hover:scale-105 active:scale-95"
+					className={`farsight-mini-orb ${listening || busy ? "farsight-pill-active" : ""}`}
 				>
-					<span
-						className={`${busy ? "icon-[solar--eye-scan-linear]" : "icon-[solar--eye-linear]"} h-5 w-5 ${
-							listening ? "text-[var(--primary)]" : ""
-						}`}
-					/>
+					<span className={`farsight-orb farsight-orb-large ${listening ? "is-listening" : ""}`}>
+						<span className="farsight-orb-ambient" />
+						<span className="farsight-orb-shell">
+							<span className="farsight-orb-blob is-a" />
+							<span className="farsight-orb-blob is-b" />
+							<span className="farsight-orb-blob is-c" />
+							<span className="farsight-orb-specular" />
+							<span className="farsight-orb-caustic" />
+							<span className={`relative z-10 icon-[tabler--eye-spark] h-[22px] w-[22px] ${listening ? "text-[var(--primary-foreground)]" : "text-[var(--foreground)]"}`} />
+						</span>
+						<span className="farsight-orb-ring" />
+					</span>
 					{listening && <span className="farsight-orb-pulse" aria-hidden="true" />}
 				</button>
 			</div>
@@ -484,7 +704,7 @@ export function FarsightCapsule(): JSX.Element | null {
 			<div
 				onPointerDown={beginDrag}
 				onDoubleClick={resetPosition}
-				className={`farsight-pill flex h-12 max-w-[calc(100vw-24px)] items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--card)]/92 pr-2 pl-2 text-[var(--foreground)] shadow-xl backdrop-blur ${
+				className={`farsight-pill flex h-[52px] max-w-[calc(100vw-24px)] items-center gap-2 pr-2 pl-2 text-[var(--foreground)] ${
 					listening || busy ? "farsight-pill-active" : ""
 				}`}
 			>
@@ -496,21 +716,44 @@ export function FarsightCapsule(): JSX.Element | null {
 						if (wasDragging()) return;
 						setDrawerOpen((open) => !open);
 					}}
-					className="flex min-w-0 flex-1 cursor-grab items-center gap-2 rounded-full py-1 pr-1 pl-1 text-left active:cursor-grabbing"
+					className="farsight-pill-main flex min-w-0 flex-1 cursor-grab items-center gap-2 text-left active:cursor-grabbing"
 				>
-					<span className="farsight-orb relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--background)]/70">
-						<span
-							className={`${busy ? "icon-[solar--eye-scan-linear]" : "icon-[solar--eye-linear]"} h-4 w-4 ${
-								listening ? "text-[var(--primary)]" : "text-[var(--muted-foreground)]"
-							}`}
-						/>
+					<span className={`farsight-orb farsight-orb-large ${listening ? "is-listening" : busy ? "is-acting" : ""}`}>
+						<span className="farsight-orb-ambient" />
+						<span className="farsight-orb-shell">
+							<span className="farsight-orb-blob is-a" />
+							<span className="farsight-orb-blob is-b" />
+							<span className="farsight-orb-blob is-c" />
+							<span className="farsight-orb-specular" />
+							<span className="farsight-orb-caustic" />
+							<span className={`relative z-10 icon-[tabler--eye-spark] h-[18px] w-[18px] ${listening || busy ? "text-[var(--primary-foreground)]" : "text-[var(--foreground)]"}`} />
+						</span>
+						<span className="farsight-orb-ring" />
 					</span>
-					<span className="flex min-w-0 flex-col">
-						<span className="flex items-center gap-1.5">
-							<span className="truncate text-[13px] font-semibold">{t("tab.label")}</span>
-							<span className="rounded-full bg-[var(--muted)] px-1.5 py-0.5 text-[10px] text-[var(--muted-foreground)]">
+					<span className="flex min-w-0 flex-1 flex-col gap-0.5">
+						<span className="flex min-w-0 items-center gap-1.5">
+							<span className="shrink-0 text-[13px] font-semibold leading-none whitespace-nowrap">{t("tab.label")}</span>
+							<span
+								className={`shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-medium leading-none whitespace-nowrap ${
+									busy
+										? "bg-[var(--primary)]/18 text-[var(--primary)]"
+										: listening
+											? "bg-[#34d399]/15 text-[#34d399]"
+											: "bg-[var(--foreground)]/[0.07] text-[var(--muted-foreground)]"
+								}`}
+							>
 								{busy ? t("capsule.executing") : listening ? t("capsule.listening") : t("panel.idle")}
 							</span>
+							<span
+								aria-hidden="true"
+								title={prefs.screenControl ? t("capsule.screenControl") : t("overview.controlOff")}
+								className={`h-1.5 w-1.5 rounded-full ${prefs.screenControl ? "bg-[#34d399]" : "bg-[var(--muted-foreground)]/50"}`}
+							/>
+							<span
+								aria-hidden="true"
+								title={t(prefs.controlTarget === "frontmost" ? "capsule.targetFrontmost" : "capsule.targetOwn")}
+								className={`h-1.5 w-1.5 rounded-full ${prefs.controlTarget === "frontmost" ? "bg-[var(--primary)]" : "bg-[var(--muted-foreground)]/40"}`}
+							/>
 							{listening && displayLevels.length > 0 && (
 								<span data-farsight-levels="" aria-hidden="true" className="inline-flex h-3 items-end gap-[2px]">
 									{displayLevels.map((height, index) => (
@@ -523,25 +766,44 @@ export function FarsightCapsule(): JSX.Element | null {
 								</span>
 							)}
 						</span>
-						<span className="truncate text-[11px] text-[var(--muted-foreground)]">{subtitle}</span>
+						<span className="truncate text-[11px] leading-none text-[var(--muted-foreground)]" title={subtitle}>
+							{subtitle}
+						</span>
 					</span>
 				</button>
 
 				<div className="flex shrink-0 items-center gap-1" data-farsight-no-drag="">
+					{busy ? (
+						<button
+							type="button"
+							onClick={() => void stopAll()}
+							aria-label={t("capsule.stop")}
+							title={t("capsule.stop")}
+							className="farsight-circle-btn is-stop"
+						>
+							<span className="icon-[tabler--player-stop-filled] h-3.5 w-3.5" />
+						</button>
+					) : (
+						<button
+							type="button"
+							onClick={() => void toggleMic()}
+							aria-label={listening ? t("capsule.micStop") : t("capsule.micStart")}
+							title={listening ? t("capsule.micStop") : t("capsule.micStart")}
+							className={`farsight-circle-btn ${listening ? "is-stop" : "is-mic"}`}
+						>
+							<span
+								className={`${listening ? "icon-[tabler--player-stop-filled]" : "icon-[tabler--microphone]"} h-4 w-4`}
+							/>
+						</button>
+					)}
 					<button
 						type="button"
-						onClick={() => void toggleMic()}
-						aria-label={listening ? t("capsule.micStop") : t("capsule.micStart")}
-						title={listening ? t("capsule.micStop") : t("capsule.micStart")}
-						className={`flex h-8 w-8 items-center justify-center rounded-full transition-colors ${
-							listening
-								? "bg-[#f87171] text-white"
-								: "bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90"
-						}`}
+						aria-label={t("capsule.settings")}
+						title={t("capsule.settings")}
+						onClick={() => getFarsightRuntime()?.openSettings?.()}
+						className="farsight-circle-btn"
 					>
-						<span
-							className={`${listening ? "icon-[solar--stop-circle-linear]" : "icon-[solar--microphone-3-linear]"} h-4 w-4`}
-						/>
+						<span className="icon-[tabler--settings] h-4 w-4" />
 					</button>
 					<button
 						type="button"
@@ -551,9 +813,9 @@ export function FarsightCapsule(): JSX.Element | null {
 							setDrawerOpen(false);
 							writeFarsightPrefs({ collapsed: true });
 						}}
-						className="flex h-8 w-8 items-center justify-center rounded-full text-[var(--muted-foreground)] hover:bg-[var(--foreground)]/[0.07] hover:text-[var(--foreground)]"
+						className="farsight-circle-btn"
 					>
-						<span className="icon-[solar--minimize-square-minimalistic-linear] h-4 w-4" />
+						<span className="icon-[tabler--arrows-minimize] h-4 w-4" />
 					</button>
 					<button
 						type="button"
@@ -563,17 +825,46 @@ export function FarsightCapsule(): JSX.Element | null {
 							setDrawerOpen(false);
 							writeFarsightPrefs({ hidden: true });
 						}}
-						className="flex h-8 w-8 items-center justify-center rounded-full text-[var(--muted-foreground)] hover:bg-[var(--foreground)]/[0.07] hover:text-[var(--foreground)]"
+						className="farsight-circle-btn"
 					>
-						<span className="icon-[solar--close-circle-linear] h-4 w-4" />
+						<span className="icon-[tabler--x] h-4 w-4" />
 					</button>
 				</div>
 			</div>
 
+			{missingPermissions.length > 0 && (
+				<div className="farsight-popover mt-1.5 w-[320px] max-w-[calc(100vw-24px)] px-3 py-2 text-[11px] text-[var(--foreground)]">
+					<div className="flex items-center justify-between gap-2">
+						<span className="font-medium">{t("capsule.permissions.title")}</span>
+						<button
+							type="button"
+							onClick={() => getFarsightRuntime()?.openSettings?.()}
+							className="text-[var(--muted-foreground)] underline-offset-2 hover:text-[var(--foreground)] hover:underline"
+						>
+							{t("capsule.permissions.openSettings")}
+						</button>
+					</div>
+					<div className="mt-1.5 flex flex-col gap-1">
+						{missingPermissions.map((item) => (
+							<div key={item.kind} className="flex items-center justify-between gap-2">
+								<span className="text-[var(--muted-foreground)]">{item.label}</span>
+								<button
+									type="button"
+									onClick={() => void grantPermission(item.kind)}
+									className="rounded-full bg-[#fbbf24]/15 px-2 py-0.5 font-medium text-[#fbbf24]"
+								>
+									{t("capsule.permissions.grant")}
+								</button>
+							</div>
+						))}
+					</div>
+				</div>
+			)}
+
 			{drawerOpen && (
-				<div className="farsight-drawer w-[340px] max-w-[calc(100vw-24px)] rounded-2xl border border-[var(--border)] bg-[var(--card)]/95 p-3 text-[var(--foreground)] shadow-xl backdrop-blur">
-					<div className="min-h-[40px] rounded-lg bg-[var(--background)] px-3 py-2 text-[13px]">
-						{activity.partial || activity.lastText || (
+				<div className="farsight-drawer farsight-popover w-[344px] max-w-[calc(100vw-24px)] p-3 text-[var(--foreground)]">
+					<div className={`farsight-transcript min-h-[44px] rounded-xl px-3 py-2.5 text-[13px] leading-relaxed ${!liveTranscript && !activity.partial && voiceNotice ? "text-[#fbbf24]" : ""}`}>
+						{liveTranscript || activity.partial || voiceNotice || activity.lastText || (
 							<span className="text-[var(--muted-foreground)]">{t("capsule.hint")}</span>
 						)}
 					</div>
@@ -589,7 +880,8 @@ export function FarsightCapsule(): JSX.Element | null {
 								}
 							}}
 							placeholder={t("capsule.inputPlaceholder")}
-							className="h-8 min-w-0 flex-1 rounded-full bg-[var(--foreground)]/[0.05] px-3 text-[13px] outline-none placeholder:text-[var(--muted-foreground)]"
+							aria-label={t("capsule.inputPlaceholder")}
+							className="farsight-input h-9 min-w-0 flex-1 rounded-full px-3.5 text-[13px] outline-none placeholder:text-[var(--muted-foreground)]"
 						/>
 						<button
 							type="button"
@@ -597,21 +889,23 @@ export function FarsightCapsule(): JSX.Element | null {
 							disabled={draft.trim().length === 0}
 							aria-label={t("capsule.submit")}
 							title={t("capsule.submit")}
-							className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--primary)] text-[var(--primary-foreground)] disabled:opacity-40"
+							className="farsight-send-btn flex h-9 w-9 shrink-0 items-center justify-center rounded-full disabled:opacity-40"
 						>
-							<span className="icon-[solar--plain-2-linear] h-4 w-4" />
+							<span className="icon-[tabler--send-2] h-4 w-4" />
 						</button>
 					</div>
 
 					<div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-						<button
-							type="button"
-							onClick={cycleMode}
-							className="inline-flex h-7 items-center gap-1 rounded-full bg-[var(--foreground)]/[0.06] px-2.5 text-[12px]"
-						>
-							<span className="icon-[solar--widget-2-linear] h-3.5 w-3.5" />
-							{t(`capsule.mode.${prefs.mode === "dry-run" ? "dryRun" : prefs.mode}`)}
-						</button>
+						<SegmentedControl
+							value={prefs.mode}
+							onChange={(mode) => writeFarsightPrefs({ mode: mode as FarsightPrefs["mode"] })}
+							className="rounded-full"
+							items={[
+								{ key: "drive", label: t("capsule.mode.drive"), icon: "icon-[tabler--bolt]" },
+								{ key: "guide", label: t("capsule.mode.guide"), icon: "icon-[tabler--compass]" },
+								{ key: "dry-run", label: t("capsule.mode.dryRun"), icon: "icon-[tabler--flask]" },
+							]}
+						/>
 						<button
 							type="button"
 							aria-pressed={prefs.screenControl}
@@ -620,7 +914,7 @@ export function FarsightCapsule(): JSX.Element | null {
 								writeFarsightPrefs({ screenControl: next });
 								if (!next) runtime?.store.pushEvent({ type: "service", text: t("capsule.screenOff") });
 							}}
-							className={`inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-[12px] ${
+							className={`farsight-chip inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-[12px] ${
 								prefs.screenControl
 									? "bg-[var(--primary)]/15 text-[var(--primary)]"
 									: "bg-[var(--foreground)]/[0.06] text-[var(--muted-foreground)]"
@@ -638,7 +932,7 @@ export function FarsightCapsule(): JSX.Element | null {
 									controlTarget: prefs.controlTarget === "frontmost" ? "own-window" : "frontmost",
 								})
 							}
-							className={`inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-[12px] ${
+							className={`farsight-chip inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-[12px] ${
 								prefs.controlTarget === "frontmost"
 									? "bg-[var(--primary)]/15 text-[var(--primary)]"
 									: "bg-[var(--foreground)]/[0.06] text-[var(--muted-foreground)]"
@@ -653,7 +947,7 @@ export function FarsightCapsule(): JSX.Element | null {
 							onClick={() =>
 								writeFarsightPrefs({ duplex: !prefs.duplex, sttEngine: !prefs.duplex ? "duplex" : "stream" })
 							}
-							className={`inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-[12px] ${
+							className={`farsight-chip inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-[12px] ${
 								prefs.duplex
 									? "bg-[var(--primary)]/15 text-[var(--primary)]"
 									: "bg-[var(--foreground)]/[0.06] text-[var(--muted-foreground)]"
@@ -666,7 +960,7 @@ export function FarsightCapsule(): JSX.Element | null {
 							type="button"
 							aria-pressed={prefs.ttsOn}
 							onClick={() => writeFarsightPrefs({ ttsOn: !prefs.ttsOn })}
-							className={`inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-[12px] ${
+							className={`farsight-chip inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-[12px] ${
 								prefs.ttsOn
 									? "bg-[var(--primary)]/15 text-[var(--primary)]"
 									: "bg-[var(--foreground)]/[0.06] text-[var(--muted-foreground)]"

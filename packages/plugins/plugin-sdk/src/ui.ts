@@ -291,6 +291,31 @@ export interface PluginActivityTabMeta {
 export type PluginActivityTabMetaResult = PluginActivityTabMeta | null;
 
 
+/**
+ * 浮在标签卡上的对话的位置与外观。只调外框和配色，消息、工具卡片和流式动画始终由宿主绘制，
+ * 与「对话」标签一致。数值超出范围会在注册时报错。
+ */
+export interface PluginConversationDockOptions {
+	/** 水平位置，缺省 `"center"`。 */
+	readonly align?: "left" | "center" | "right";
+	/** 展开后面板的最大宽度（px，320–1600），缺省 800；放不下时自动收窄。 */
+	readonly width?: number;
+	/** 输入框的最大宽度（px，320–1600，含左右各 16 的边距），缺省 512；展开前后不变。 */
+	readonly composerWidth?: number;
+	/** 展开后的高度，占卡片的比例（0.3–1），缺省 0.8。 */
+	readonly height?: number;
+	/** 左右留给自己工具条的宽度（px，0–400），对话只在剩下的范围里摆放。 */
+	readonly inset?: { readonly left?: number; readonly right?: number };
+	/** 用户没动过时的样子：只有输入框（缺省）、展开对话、收成按钮。之后按标签卡记住用户的选择。 */
+	readonly defaultMode?: "composer" | "expanded" | "minimized";
+	/** 展开后上方两角的圆角（px，0–48），缺省 20。 */
+	readonly radius?: number;
+	/** 展开后的底色，CSS 颜色，可用主题变量（如 `var(--card)`）。缺省为应用背景色。 */
+	readonly background?: string;
+	/** 用户气泡的颜色，CSS 颜色。缺省沿用用户在设置里选的。 */
+	readonly bubble?: { readonly background: string; readonly foreground: string };
+}
+
 export interface PluginActivityTabContribution {
 	/**
 	 * 这张卡需要的面板宽度：像素值，或 `"max"`（跟随窗口拉满）。画布、预览这类宽内容卡声明它。
@@ -300,6 +325,14 @@ export interface PluginActivityTabContribution {
 	 * 双击分隔条回到这里声明的值。Plugin API `^2.14.0`；旧宿主忽略。
 	 */
 	defaultWidth?: number | "max";
+	/**
+	 * 独立模式下，这张卡在前台时，把当前会话的输入框浮在它底部（可展开完整对话，也可收成按钮），
+	 * 用户不用切回「对话」就能和 agent 交流。适合边看边让 agent 改的面板，如设计画布。
+	 *
+	 * 缺省 `false`。它会挡住卡片底部一段，自己的工具条要避开（见 `inset`）。分栏与浮窗里不起作用。
+	 * 传对象可以调整位置与外观。Plugin API `^2.26.0`；旧宿主忽略。
+	 */
+	conversationDock?: boolean | PluginConversationDockOptions;
 	/**
 	 * 标签栏上的默认相对位置，越小越靠前；缺省 100（排在全部内置标签卡之后）。
 	 *

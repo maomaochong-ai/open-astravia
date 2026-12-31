@@ -15,8 +15,27 @@ export interface LocalModelSpec {
 	hfRevision?: string;
 	hfFile?: string;
 	healthUrl?: string;
+	/** 仅能在该桌面平台运行（MLX 模型仅 Apple Silicon macOS）。 */
+	platform?: "darwin";
 	/** 随宿主分发，不需要下载。 */
 	bundled?: boolean;
+}
+
+function detectClientPlatform(): string {
+	if (typeof navigator === "undefined") return "unknown";
+	const hint = `${navigator.platform ?? ""} ${navigator.userAgent ?? ""}`;
+	if (/mac/i.test(hint)) return "darwin";
+	if (/win/i.test(hint)) return "win32";
+	if (/linux/i.test(hint)) return "linux";
+	return "unknown";
+}
+
+/** 不支持当前平台的模型（例如 Windows 上的 MLX 模型）不提供下载入口，避免下载数 GB 权重后无法运行。 */
+export function isModelSupportedOnPlatform(
+	spec: Pick<LocalModelSpec, "platform">,
+	platform: string = detectClientPlatform(),
+): boolean {
+	return !spec.platform || platform === "unknown" || platform === spec.platform;
 }
 
 export const LOCAL_MODEL_SPECS: readonly LocalModelSpec[] = [
@@ -56,6 +75,7 @@ export const LOCAL_MODEL_SPECS: readonly LocalModelSpec[] = [
 		expectedMb: 7580,
 		hfRepo: "AmphionLive/AmphionLive-1.0-9B-MLX-4bit",
 		healthUrl: "http://127.0.0.1:8769/healthz",
+		platform: "darwin",
 	},
 	{
 		id: "whisper-base",
@@ -93,6 +113,7 @@ export const LOCAL_MODEL_SPECS: readonly LocalModelSpec[] = [
 		expectedMb: 5392,
 		hfRepo: "mlx-community/Qwen2.5-VL-7B-Instruct-4bit",
 		healthUrl: "http://127.0.0.1:8086/v1/models",
+		platform: "darwin",
 	},
 	{
 		id: "dexter-0.8b",
@@ -105,6 +126,7 @@ export const LOCAL_MODEL_SPECS: readonly LocalModelSpec[] = [
 		expectedMb: 4250,
 		hfRepo: "SteelmanLabs/Dexter-1-0.8B",
 		healthUrl: "http://127.0.0.1:8084/",
+		platform: "darwin",
 	},
 ];
 
@@ -252,4 +274,9 @@ export async function probeModelService(
 	} finally {
 		clearTimeout(timer);
 	}
+}
+
+export function formatModelSizeMb(mb: number): string {
+	if (!Number.isFinite(mb) || mb <= 0) return "";
+	return mb >= 1024 ? `${(mb / 1024).toFixed(1)} GB` : `${Math.round(mb)} MB`;
 }

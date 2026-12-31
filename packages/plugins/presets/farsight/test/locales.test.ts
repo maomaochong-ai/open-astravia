@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import en from "../locales/en.json";
 import zh from "../locales/zh.json";
+import { translateFarsight } from "../src/i18n";
 
 describe("plugin locales", () => {
 	it("keeps zh and en catalogs aligned", () => {
@@ -40,5 +41,26 @@ describe("plugin locales", () => {
 			expect(zh).toHaveProperty(key);
 			expect(en).toHaveProperty(key);
 		}
+	});
+
+	it("uses double-brace placeholders consistently so no raw templates render", () => {
+		for (const catalog of [zh, en]) {
+			for (const [key, value] of Object.entries(catalog)) {
+				const withoutDouble = value.replace(/\{\{[^}]+\}\}/g, "");
+				expect(withoutDouble, key).not.toMatch(/\{[a-zA-Z_][a-zA-Z0-9_]*\}/);
+			}
+		}
+	});
+
+	it("resolves migrated companion and service keys per locale", () => {
+		expect(translateFarsight("companion.stop.done", "zh")).toBe("已执行。");
+		expect(translateFarsight("companion.stop.done", "en")).toBe("Done.");
+		expect(translateFarsight("companion.reply.screenControlOff", "en")).toBe("Screen control is off.");
+		expect(translateFarsight("localService.downloadFailed", "en", { status: 404 })).toBe(
+			"EOU runtime download failed (HTTP 404)",
+		);
+		expect(translateFarsight("service.openExternalFailed", "zh", { reason: "denied" })).toBe(
+			"无法打开链接：denied",
+		);
 	});
 });

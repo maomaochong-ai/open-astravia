@@ -143,6 +143,19 @@ describe("ModelLibraryView", () => {
 		const whisperCard = container.querySelector('[data-model-id="whisper-base"]') as HTMLElement;
 		fireEvent.click(within(whisperCard).getByRole("button", { name: "下载" }));
 
+vi.mock("@astravia-org/theme-ui/plugin-ui", () => ({
+	SegmentedControl: ({ items, value, onChange }: { items: readonly { key: string; label: string }[]; value: string; onChange: (key: string) => void }) => (
+		<div role="tablist">
+			{items.map((item) => (
+				<button key={item.key} type="button" aria-pressed={item.key === value} onClick={() => onChange(item.key)}>
+					{item.label}
+				</button>
+			))}
+		</div>
+	),
+}));
+
+
 		await waitFor(() => {
 			expect(JSON.parse(window.localStorage.getItem(MODEL_DOWNLOAD_ITEM_KEY) ?? "{}")).toEqual({
 				"whisper-base": ["dl-1"],
@@ -337,12 +350,13 @@ describe("ModelLibraryView", () => {
 });
 
 describe("activity panel model library entry", () => {
-	it("opens the local model library from the overview entry", () => {
+	it("keeps the overview free of the model library and opens it from its own tab", () => {
 		render(<FarsightActivityPanel />);
-		const entry = screen.getByRole("button", { name: /本地模型库/ });
+		expect(screen.queryByRole("button", { name: /本地模型库/ })).toBeNull();
 		expect(screen.queryByText("下载源")).toBeNull();
-		fireEvent.click(entry);
+		fireEvent.click(screen.getByRole("button", { name: "模型库" }));
 		expect(screen.getByText("下载源")).toBeTruthy();
 		expect(screen.getByText(/未提供下载管理器/)).toBeTruthy();
 	});
 });
+

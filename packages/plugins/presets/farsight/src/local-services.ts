@@ -1,9 +1,20 @@
-import type { PluginDownloadsApi, PluginNetworkApi, PluginServiceApi } from "@astravia-org/plugin-sdk";
+import type {
+	PluginDownloadsApi,
+	PluginNetworkApi,
+	PluginServiceApi,
+	PluginTranslate,
+} from "@astravia-org/plugin-sdk";
+import {
+	QWEN_PY_BASE64,
+	QWEN_SERVER_BASE64,
+} from "../service/qwen/runtime-archive";
 import { setLiveKitEouBaseUrl } from "./eou";
+import { translateFarsight } from "./i18n";
 import { modelDownloadDir } from "./model-library";
 
 export const EOU_SERVICE_ID = "livekit-eou";
 export const EOU_SERVICE_VERSION = "1.0.0";
+export const QWEN_SERVICE_ID = "qwen-vl";
 
 /** 运行时归档发布地址；构建脚本 `scripts/build-eou-runtime.mjs` 产出同名 zip 并回填 SHA。 */
 const EOU_RELEASE_BASE = "https://github.com/maomaochong-ai/open-astravia/releases/download/farsight-services-v1";
@@ -19,6 +30,12 @@ export interface FarsightServiceDeps {
 	services: PluginServiceApi;
 	network: PluginNetworkApi;
 	downloads: PluginDownloadsApi;
+	/** 插件 i18n 翻译器；缺省按随包 locales 回退。 */
+	t?: PluginTranslate;
+}
+
+function translateDeps(deps: FarsightServiceDeps, key: string, params?: Record<string, string | number>): string {
+	return deps.t ? deps.t(key, params) : translateFarsight(key, undefined, params);
 }
 
 let inflightEnsure: Promise<string | null> | null = null;
@@ -39,6 +56,17 @@ export function hasEouWeightsDownloaded(
 		completed("/tokenizer.json") &&
 		completed("/languages.json")
 	);
+}
+
+/** 当前平台随插件包内置运行时归档时直接使用，避免外部 release 资产未发布导致 404。 */
+async function loadEmbeddedEouRuntime(platformTag: string): Promise<string | null> {
+	if (platformTag !== "win32-x64") return null;
+	try {
+		const archive = await import("../service/eou/runtime-archive-win32-x64");
+		return archive.EOU_RUNTIME_WIN32_X64_BASE64;
+	} catch {
+		return null;
+	}
 }
 
 async function syncBaseUrl(deps: FarsightServiceDeps): Promise<string | null> {
@@ -78,18 +106,23 @@ export async function ensureEouService(deps: FarsightServiceDeps): Promise<strin
 		if (status.installed && status.phase === "ready") return syncBaseUrl(deps);
 		if (!status.installed) {
 			const platform = await deps.services.getPlatform();
-			const url = EOU_RUNTIME_URLS[platform.tag];
-			if (!url) throw new Error(`当前平台（${platform.tag}）没有可用的 EOU 运行时归档`);
-			const response = await deps.network.request<string>({
-				url,
-				method: "GET",
-				responseType: "base64",
-				timeoutMs: 180_000,
-			});
-			if (!response.ok || typeof response.body !== "string" || response.body.length === 0) {
-				throw new Error(`EOU 运行时下载失败（HTTP ${response.status}）`);
+			const embedded = await loadEmbeddedEouRuntime(platform.tag);
+			let payload = embedded;
+			if (!payload) {
+				const url = EOU_RUNTIME_URLS[platform.tag];
+				if (!url) throw new Error(translateDeps(deps, "localService.unsupportedPlatform", { platform: platform.tag }));
+				const response = await deps.network.request<string>({
+					url,
+					method: "GET",
+					responseType: "base64",
+					timeoutMs: 180_000,
+				});
+				if (!response.ok || typeof response.body !== "string" || response.body.length === 0) {
+					throw new Error(translateDeps(deps, "localService.downloadFailed", { status: response.status }));
+				}
+				payload = response.body;
 			}
-			await deps.services.install(EOU_SERVICE_ID, [{ destination: "eou", data: response.body }]);
+			await deps.services.install(EOU_SERVICE_ID, [{ destination: "eou", data: payload }]);
 		}
 		const baseDir = await deps.downloads.getDefaultDir();
 		await deps.services.writeDataFile(
@@ -97,9 +130,12 @@ export async function ensureEouService(deps: FarsightServiceDeps): Promise<strin
 			"config.json",
 			JSON.stringify({ modelDir: modelDownloadDir(baseDir, EOU_SERVICE_ID) }),
 		);
-		const latest = await deps.services.getStatus(EOU_SERVICE_ID);
+		let latest = await deps.services.getStatus(EOU_SERVICE_ID);
 		if (latest.phase !== "ready" && latest.phase !== "starting") {
-			await deps.services.start(EOU_SERVICE_ID);
+			latest = await deps.services.start(EOU_SERVICE_ID);
+		}
+		if (latest.phase === "failed") {
+			throw new Error(latest.message ?? translateDeps(deps, "models.startFailed"));
 		}
 		return syncBaseUrl(deps);
 	})();
@@ -117,6 +153,54 @@ export async function stopEouService(deps: FarsightServiceDeps): Promise<void> {
 }
 
 /** 激活时仅在权重已下载完整时才尝试安装/启动 EOU 服务，避免无谓网络请求。 */
+/**
+ * 首次启动本地 Qwen2.5-VL：安装随插件嵌入的小型 host-node 运行器（仅脚本，不含模型/依赖），
+ * 写入当前权重目录后交给宿主启动。运行器会按需创建 Python venv 并安装 mlx-vlm，
+ * 与参考项目一致，不把数百 MB 的运行时打进桌面安装包。
+ */
+export async function ensureQwenService(deps: FarsightServiceDeps, modelDir: string): Promise<void> {
+	// Windows/Linux 复用本机 Ollama：启动前先确认 qwen2.5vl 已拉取，避免健康检查长时间超时。
+	const isMac =
+		typeof window !== "undefined" &&
+		typeof navigator !== "undefined" &&
+		/mac/i.test(`${navigator.platform ?? ""} ${navigator.userAgent ?? ""}`);
+	if (typeof window !== "undefined" && !isMac) {
+		let names: string[] = [];
+		try {
+			const response = await fetch("http://127.0.0.1:11434/api/tags", {
+				signal: AbortSignal.timeout(1500),
+			});
+			if (response.ok) {
+				const payload = (await response.json()) as { models?: Array<{ name?: string; model?: string }> };
+				names = (payload.models ?? [])
+					.map((model) => (typeof model.name === "string" ? model.name : model.model ?? ""))
+					.filter(Boolean);
+			}
+		} catch {
+			// Ollama 未运行：按缺少模型处理，并给出安装/拉取指引。
+		}
+		if (!names.some((name) => /^qwen2\.5vl(?::|$)/i.test(name))) {
+			throw new Error(translateDeps(deps, "localService.ollamaModelMissing"));
+		}
+	}
+	const status = await deps.services.getStatus(QWEN_SERVICE_ID);
+	if (!status.installed) {
+		await deps.services.install(QWEN_SERVICE_ID, [
+			{ destination: "qv/server.mjs", data: QWEN_SERVER_BASE64 },
+			{ destination: "qv/mlx_vlm_server.py", data: QWEN_PY_BASE64 },
+		]);
+	}
+	await deps.services.writeDataFile(QWEN_SERVICE_ID, "config.json", JSON.stringify({ modelDir }));
+	const latest = await deps.services.getStatus(QWEN_SERVICE_ID);
+	if (latest.phase !== "ready" && latest.phase !== "starting") {
+		await deps.services.start(QWEN_SERVICE_ID);
+	}
+}
+
+export async function stopQwenService(deps: FarsightServiceDeps): Promise<void> {
+	await deps.services.stop(QWEN_SERVICE_ID);
+}
+
 export async function maybeEnsureEouService(deps: FarsightServiceDeps): Promise<string | null> {
 	try {
 		const items = await deps.downloads.list();

@@ -7,37 +7,287 @@
 @layer components {
 	.farsight-orb {
 		position: relative;
-		background:
-			radial-gradient(circle at 30% 25%, color-mix(in srgb, var(--primary) 34%, transparent), transparent 62%),
-			radial-gradient(circle at 72% 78%, color-mix(in srgb, var(--primary) 20%, transparent), transparent 58%),
-			var(--card);
+		display: inline-flex;
+		flex-shrink: 0;
+		width: 32px;
+		height: 32px;
+		align-items: center;
+		justify-content: center;
 	}
 
-	.farsight-orb-pulse {
-		position: absolute;
-		inset: -3px;
+	.farsight-orb-large {
+		width: 36px;
+		height: 36px;
+	}
+
+	.farsight-orb-ambient {
+		display: none;
+	}
+
+	.farsight-orb-shell {
+		position: relative;
+		display: flex;
+		width: 100%;
+		height: 100%;
+		overflow: hidden;
+		align-items: center;
+		justify-content: center;
 		border-radius: 9999px;
-		border: 1px solid color-mix(in srgb, var(--primary) 55%, transparent);
-		animation: farsight-ring-pulse 1.6s ease-out infinite;
+		border: 1px solid color-mix(in srgb, var(--foreground) 16%, var(--border));
+		background:
+			radial-gradient(circle at 28% 22%, color-mix(in srgb, var(--primary) 55%, transparent), transparent 58%),
+			linear-gradient(145deg, var(--card), color-mix(in srgb, var(--card) 80%, black));
+		box-shadow:
+			inset 0 1px 0 color-mix(in srgb, white 22%, transparent),
+			inset 0 -6px 12px color-mix(in srgb, black 22%, transparent);
+	}
+
+	.farsight-orb-blob {
+		position: absolute;
+		border-radius: 9999px;
+		filter: blur(5px);
 		pointer-events: none;
 	}
 
+	.farsight-orb-blob.is-a {
+		inset: 12%;
+		background: color-mix(in srgb, var(--primary) 70%, white 12%);
+		opacity: 0.7;
+		animation: farsight-orb-drift-a 5.6s ease-in-out infinite;
+	}
+
+	.farsight-orb-blob.is-b {
+		inset: 24% 8% 12% 26%;
+		background: color-mix(in srgb, var(--primary) 45%, #fb923c);
+		opacity: 0.45;
+		animation: farsight-orb-drift-b 6.8s ease-in-out infinite;
+	}
+
+	.farsight-orb-blob.is-c {
+		inset: 8% 26% 42% 12%;
+		background: color-mix(in srgb, var(--primary) 35%, white);
+		opacity: 0.35;
+	}
+
+	.farsight-orb-specular {
+		position: absolute;
+		top: 8%;
+		left: 14%;
+		right: 14%;
+		height: 34%;
+		border-radius: 9999px;
+		background: color-mix(in srgb, white 34%, transparent);
+		opacity: 0.45;
+		filter: blur(2px);
+	}
+
+	.farsight-orb-caustic {
+		position: absolute;
+		inset: 0;
+		border-radius: 9999px;
+		border: 1px solid color-mix(in srgb, white 14%, transparent);
+	}
+
+	.farsight-orb-ring {
+		position: absolute;
+		inset: -2px;
+		border-radius: 9999px;
+		border: 1px solid transparent;
+		pointer-events: none;
+	}
+
+	.farsight-orb.is-listening .farsight-orb-ring,
+	.farsight-orb.is-acting .farsight-orb-ring {
+		border-color: color-mix(in srgb, var(--foreground) 22%, transparent);
+	}
+
+	.farsight-mini-orb {
+		display: flex;
+		width: 52px;
+		height: 52px;
+		align-items: center;
+		justify-content: center;
+		border-radius: 9999px;
+		border: 1px solid color-mix(in srgb, var(--foreground) 14%, var(--border));
+		background: color-mix(in srgb, var(--card) 88%, transparent);
+		box-shadow:
+			0 8px 20px color-mix(in srgb, black 28%, transparent),
+			inset 0 1px 0 color-mix(in srgb, white 10%, transparent);
+		backdrop-filter: blur(20px);
+		transition: transform 160ms ease, border-color 160ms ease, box-shadow 160ms ease;
+		cursor: grab;
+	}
+
+	.farsight-mini-orb:hover {
+		transform: scale(1.06);
+		border-color: color-mix(in srgb, var(--primary) 48%, var(--border));
+	}
+
+	.farsight-mini-orb:active {
+		transform: scale(0.95);
+		cursor: grabbing;
+	}
+
+	.farsight-orb-pulse {
+		display: none;
+	}
+
 	.farsight-pill {
-		transition: border-color 150ms ease, box-shadow 150ms ease;
+		width: min(344px, calc(100vw - 24px));
+		max-width: calc(100vw - 24px);
+		border-radius: 9999px;
+		border: 1px solid color-mix(in srgb, var(--foreground) 14%, var(--border));
+		background:
+			linear-gradient(180deg, color-mix(in srgb, white 7%, var(--card)) 0%, color-mix(in srgb, var(--card) 90%, transparent) 100%);
+		box-shadow:
+			0 8px 22px color-mix(in srgb, black 30%, transparent),
+			0 1px 3px color-mix(in srgb, black 18%, transparent),
+			inset 0 1px 0 color-mix(in srgb, white 10%, transparent);
+		backdrop-filter: blur(20px) saturate(1.25);
+		transition: border-color 160ms ease, box-shadow 160ms ease, transform 160ms ease;
+		user-select: none;
 	}
 
 	.farsight-pill-active {
-		border-color: color-mix(in srgb, var(--primary) 45%, var(--border));
-		box-shadow: 0 12px 32px color-mix(in srgb, var(--primary) 18%, transparent);
+		border-color: color-mix(in srgb, var(--primary) 38%, var(--border));
+	}
+
+	.farsight-pill-main {
+		height: 100%;
+		border: 0;
+		background: transparent;
+		outline: none;
+	}
+
+	.farsight-pill-main:focus-visible {
+		outline: 1px solid color-mix(in srgb, var(--primary) 50%, transparent);
+		outline-offset: 1px;
+	}
+
+	.farsight-circle-btn {
+		display: flex;
+		width: 32px;
+		height: 32px;
+		flex-shrink: 0;
+		align-items: center;
+		justify-content: center;
+		border-radius: 9999px;
+		border: 1px solid transparent;
+		color: var(--muted-foreground);
+		transition: background-color 140ms ease, color 140ms ease, transform 140ms ease, border-color 140ms ease;
+	}
+
+	.farsight-circle-btn:hover {
+		background: color-mix(in srgb, var(--foreground) 8%, transparent);
+		color: var(--foreground);
+	}
+
+	.farsight-circle-btn:active {
+		transform: scale(0.92);
+	}
+
+	.farsight-circle-btn.is-mic {
+		border-color: color-mix(in srgb, var(--primary) 45%, transparent);
+		background: linear-gradient(145deg, color-mix(in srgb, var(--primary) 92%, white), var(--primary));
+		color: var(--primary-foreground);
+		box-shadow:
+			0 6px 16px color-mix(in srgb, var(--primary) 34%, transparent),
+			inset 0 1px 0 color-mix(in srgb, white 28%, transparent);
+	}
+
+	.farsight-circle-btn.is-mic:hover {
+		background: linear-gradient(145deg, color-mix(in srgb, var(--primary) 90%, white), var(--primary));
+		color: var(--primary-foreground);
+		transform: translateY(-1px);
+	}
+
+	.farsight-circle-btn.is-stop {
+		border-color: color-mix(in srgb, #f87171 45%, transparent);
+		background: #f87171;
+		color: white;
+		box-shadow: 0 6px 16px color-mix(in srgb, #f87171 30%, transparent);
+	}
+
+	.farsight-popover {
+		border-radius: 18px;
+		border: 1px solid color-mix(in srgb, var(--foreground) 14%, var(--border));
+		background:
+			linear-gradient(180deg, color-mix(in srgb, white 6%, var(--card)) 0%, color-mix(in srgb, var(--card) 94%, transparent) 100%);
+		box-shadow:
+			0 10px 28px color-mix(in srgb, black 34%, transparent),
+			0 1px 4px color-mix(in srgb, black 20%, transparent),
+			inset 0 1px 0 color-mix(in srgb, white 10%, transparent);
+		backdrop-filter: blur(22px) saturate(1.2);
+	}
+
+	.farsight-transcript {
+		border: 1px solid color-mix(in srgb, var(--foreground) 8%, transparent);
+		background: color-mix(in srgb, var(--background) 72%, transparent);
+	}
+
+	.farsight-input {
+		border: 1px solid color-mix(in srgb, var(--foreground) 10%, transparent);
+		background: color-mix(in srgb, var(--foreground) 6%, transparent);
+		transition: border-color 150ms ease, background-color 150ms ease;
+	}
+
+	.farsight-input:focus {
+		border-color: color-mix(in srgb, var(--primary) 50%, var(--border));
+		background: color-mix(in srgb, var(--foreground) 8%, transparent);
+	}
+
+	.farsight-send-btn {
+		border: 1px solid color-mix(in srgb, var(--primary) 45%, transparent);
+		background: linear-gradient(145deg, color-mix(in srgb, var(--primary) 92%, white), var(--primary));
+		color: var(--primary-foreground);
+		box-shadow: 0 6px 14px color-mix(in srgb, var(--primary) 28%, transparent);
+		transition: transform 140ms ease, opacity 140ms ease;
+	}
+
+	.farsight-send-btn:not(:disabled):hover {
+		transform: translateY(-1px);
+	}
+
+	.farsight-chip {
+		border: 1px solid transparent;
+		transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+	}
+
+	.farsight-chip[aria-pressed="true"] {
+		border-color: color-mix(in srgb, var(--primary) 35%, transparent);
+	}
+
+	.farsight-chip:hover {
+		background: color-mix(in srgb, var(--foreground) 8%, transparent);
 	}
 
 	.farsight-drawer {
-		animation: farsight-drawer-in 140ms ease-out;
+		animation: farsight-drawer-in 150ms cubic-bezier(0.22, 0.61, 0.36, 1);
+	}
+
+	@keyframes farsight-orb-drift-a {
+		0%,
+		100% {
+			transform: translate(0, 0) scale(1);
+		}
+		50% {
+			transform: translate(10%, -8%) scale(1.12);
+		}
+	}
+
+	@keyframes farsight-orb-drift-b {
+		0%,
+		100% {
+			transform: translate(0, 0) scale(1);
+		}
+		50% {
+			transform: translate(-8%, 10%) scale(1.1);
+		}
 	}
 
 	@keyframes farsight-ring-pulse {
 		from {
-			transform: scale(0.9);
+			transform: scale(0.92);
 			opacity: 0.85;
 		}
 		to {

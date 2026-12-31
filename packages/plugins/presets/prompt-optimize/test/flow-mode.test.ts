@@ -117,6 +117,26 @@ describe("优化方式的运行时分派", () => {
 		expect(getFlowState().phase).toBe("idle");
 	});
 
+	it("失败时给出可读原因并把流程复位，原稿保持不变", async () => {
+		const { notify, insertText } = installRuntime();
+		const runtime = getRuntimeOrThrow();
+		(runtime.ctx.ai as unknown as { stream: () => Promise<never> }).stream = async () => {
+			throw new Error(
+				"Error invoking remote method 'astravia:plugins:capabilities:ai:stream': CapabilityError: Insufficient Balance (request_id: e306)",
+			);
+		};
+
+		startOptimize("原文");
+		await vi.waitFor(() =>
+			expect(notify).toHaveBeenCalledWith({
+				message: "notice.failed Insufficient Balance (request_id: e306)",
+				variant: "error",
+			}),
+		);
+		expect(insertText).not.toHaveBeenCalled();
+		expect(getFlowState().phase).toBe("idle");
+	});
+
 	it("空草稿：提示先输入内容，不发起请求", () => {
 		const { notify } = installRuntime();
 

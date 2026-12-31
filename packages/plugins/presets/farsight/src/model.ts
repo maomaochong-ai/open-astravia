@@ -49,6 +49,16 @@ export interface OperationStep {
 	guide?: "point" | "box" | "step" | "target";
 }
 
+export interface FarsightTraceEntry {
+	id: string;
+	/** model：模型规划/思考的流式输出；reply：最终回复。 */
+	kind: "model" | "reply";
+	text: string;
+	status?: "streaming" | "done" | "failed";
+	/** 模型规划所属轮次（1 起）。 */
+	round?: number;
+}
+
 export interface FarsightExecutionRecord {
 	id: string;
 	/** 本次语音指令的目标（用户原话）。 */
@@ -60,6 +70,10 @@ export interface FarsightExecutionRecord {
 	steps: OperationStep[];
 	/** Agent 的具体回复（执行历史回放的正文）。 */
 	agentReply?: string;
+	/** 模型流式思考/规划快照与最终回复，按时间顺序供历史详情回放。 */
+	trace?: FarsightTraceEntry[];
+	/** 交给宿主 Agent 执行时创建的独立会话记录路径。 */
+	agentSessionPath?: string;
 }
 
 export type FarsightActivityEvent =
@@ -107,4 +121,5 @@ export interface ActiveExecution {
 	target: "own-window" | "frontmost";
 	steps: OperationStep[];
 	agentReply?: string;
+	trace?: FarsightTraceEntry[];
 }

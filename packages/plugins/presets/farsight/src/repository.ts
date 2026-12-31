@@ -13,9 +13,15 @@ export interface FarsightRepository {
 	list(): Promise<FarsightExecutionRecord[]>;
 	save(record: FarsightExecutionRecord): Promise<void>;
 	read(id: string): Promise<FarsightExecutionRecord | null>;
+	/** 执行记录落盘变化通知；活动面板据此刷新历史。 */
+	subscribe?(listener: () => void): () => void;
 }
 
 export function createFarsightRepository(storage: PluginStorageApi): FarsightRepository {
+	const listeners = new Set<() => void>();
+	const notify = (): void => {
+		for (const listener of listeners) listener();
+	};
 	return {
 		async list() {
 			const keys = (await storage.list("executions")).filter((key) => key.endsWith(".json"));
@@ -26,9 +32,14 @@ export function createFarsightRepository(storage: PluginStorageApi): FarsightRep
 		},
 		async save(record) {
 			await writeJsonFile(storage, recordKey(record.id), record);
+			notify();
 		},
 		async read(id) {
 			return readJsonFile<FarsightExecutionRecord>(storage, recordKey(id));
+		},
+		subscribe(listener) {
+			listeners.add(listener);
+			return () => listeners.delete(listener);
 		},
 	};
 }
@@ -42,4 +53,8 @@ export function setFarsightRepository(repository: FarsightRepository | null): vo
 
 export function getFarsightRepository(): FarsightRepository | null {
 	return currentRepository;
+}
+
+export function releaseFarsightRepository(repository: FarsightRepository): void {
+	if (currentRepository === repository) currentRepository = null;
 }

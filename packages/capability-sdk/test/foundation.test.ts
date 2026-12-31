@@ -137,6 +137,14 @@ describe("network and namespaced storage foundation capabilities", () => {
 		).toThrowError(expect.objectContaining({ code: CAPABILITY_ERROR_CODES.INVALID_INPUT }));
 	});
 
+	it("rejects input to a no-input query with an INVALID_INPUT error", () => {
+		const capability = FOUNDATION_DESKTOP_CONTROL_CAPABILITIES.PERMISSION_STATUS;
+		expect(capability.parseInput(undefined)).toBeUndefined();
+		expect(() => capability.parseInput({})).toThrowError(
+			expect.objectContaining({ code: CAPABILITY_ERROR_CODES.INVALID_INPUT }),
+		);
+	});
+
 	it("validates structured browser sessions and actions without exposing engine arguments", () => {
 		expect(
 			FOUNDATION_BROWSER_CAPABILITIES.SESSION_CREATE.parseInput({

@@ -176,6 +176,18 @@ export function openSettings(): void {
 	getRuntime()?.ctx.ui.openWorkspaceView("settings");
 }
 
+function failureReason(error: unknown): string | undefined {
+	const message = error instanceof Error ? error.message : typeof error === "string" ? error : undefined;
+	if (!message) return undefined;
+	return (
+		message
+			// Electron 的 invoke 包装对用户没有意义，只保留真正原因（如 Insufficient Balance）。
+			.replace(/^Error invoking remote method '[^']+':\s*/u, "")
+			.replace(/^CapabilityError:\s*/u, "")
+			.trim() || undefined
+	);
+}
+
 function apply(text: string): void {
 	const runtime = getRuntime();
 	store().context = null;
@@ -251,7 +263,7 @@ async function generate(draft: string, instruction: string): Promise<void> {
 	);
 	const firstDone = candidates.findIndex((candidate) => candidate.status === "done");
 	if (firstDone < 0) {
-		const reason = firstError instanceof Error ? firstError.message : undefined;
+		const reason = failureReason(firstError);
 		runtime.ctx.ui.notify({
 			message: reason ? `${runtime.ctx.i18n.t("notice.failed")} ${reason}` : runtime.ctx.i18n.t("notice.failed"),
 			variant: "error",

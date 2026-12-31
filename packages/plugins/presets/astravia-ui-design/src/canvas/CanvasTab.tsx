@@ -1,6 +1,6 @@
 import { useActivityTab, useTranslation } from "@astravia-org/plugin-sdk";
 import { ButtonGroup, ButtonGroupItem, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@astravia-org/ui";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
 	type EngineProgress,
 	startDesignServer,
@@ -12,7 +12,7 @@ import { NotesStore } from "../notes/notes-store";
 import { useNotesVisibility } from "../notes/notes-visibility";
 import { getPluginCtx, notify } from "../plugin-context";
 import { PluginScope } from "../plugin-portal";
-import { InteractionView } from "../interaction/InteractionView";
+import { type InteractionEntry, InteractionView } from "../interaction/InteractionView";
 import { DesignSession } from "../astravia-design/design-session";
 import { noteCanvasOpened } from "../astravia-design/design-target";
 import { findAstraviaDesignFiles } from "../astravia-design/discover";
@@ -46,7 +46,7 @@ function storageKey(cwd: string): string {
 }
 
 export function CanvasTab() {
-	const { cwd, active } = useActivityTab();
+	const { cwd, active, layout, setConversationDockVisible } = useActivityTab();
 	// 「打开画布」turn 卡据此隐藏：画布已在用户眼前就不必再引导。
 	useEffect(() => {
 		setCanvasVisibility(cwd, active);
@@ -78,6 +78,8 @@ export function CanvasTab() {
 	 * 之后常驻：路径、滚动位置和表单输入都留着，画布也一直挂着，切回来缩放平移选中原样。
 	 */
 	const [interacting, setInteracting] = useState(false);
+	// 交互模式是在试用设计，悬浮的输入框会挡住页面底部；只在画布上显示。旧宿主没有这个方法。
+	useLayoutEffect(() => setConversationDockVisible?.(!interacting), [interacting, setConversationDockVisible]);
 	const [interactionMounted, setInteractionMounted] = useState(false);
 	const enterInteraction = useCallback((): void => {
 		setInteractionMounted(true);
@@ -86,6 +88,27 @@ export function CanvasTab() {
 	const exitInteraction = useCallback((): void => {
 		setInteracting(false);
 	}, []);
+	/**
+	 * 设计里有没有画框，决定「交互」能不能点。画布常在空设计刚建好时就打开，画框是之后才写进来的。
+	 * 快照只取布尔值：拖动、改尺寸也会发 frames 事件，但只有「从无到有 / 从有到无」才重渲染这一层。
+	 */
+	const subscribeSession = useCallback(
+		(onChange: () => void): (() => void) => {
+			const handle = session?.on(onChange);
+			return () => handle?.dispose();
+		},
+		[session],
+	);
+	const hasFrames = useSyncExternalStore(subscribeSession, () => (session?.manifest.frames.length ?? 0) > 0);
+	/** 从画布某个 frame 进交互时的目标帧；走右上角开关则不动它，回到上次离开的页面。 */
+	const [interactionEntry, setInteractionEntry] = useState<InteractionEntry | null>(null);
+	const runInteraction = useCallback(
+		(frameId: string): void => {
+			setInteractionEntry({ frameId });
+			enterInteraction();
+		},
+		[enterInteraction],
+	);
 	/** 同 captureRef：astravia_design_notes 的锚点保鲜入口，画布挂载后填入。 */
 	const resolveNoteElementsRef = useRef<
 		((frameId: string, queries: ElementQuery[]) => Promise<(SelectedElementPayload | null)[]>) | null
@@ -96,6 +119,7 @@ export function CanvasTab() {
 		void session;
 		setInteracting(false);
 		setInteractionMounted(false);
+		setInteractionEntry(null);
 	}, [session]);
 
 	const refreshFiles = useCallback(async (): Promise<string[]> => {
@@ -344,7 +368,7 @@ export function CanvasTab() {
 								key={entry}
 								active={selected}
 								aria-pressed={selected}
-								disabled={entry === "interaction" && session.manifest.frames.length === 0}
+								disabled={entry === "interaction" && !hasFrames}
 								label={t(`interaction.toggle.${entry}`)}
 								onClick={entry === "interaction" ? enterInteraction : exitInteraction}
 							/>
@@ -352,7 +376,7 @@ export function CanvasTab() {
 					})}
 				</ButtonGroup>
 			) : null,
-		[isReady, session, interacting, enterInteraction, exitInteraction, t],
+		[isReady, session, hasFrames, interacting, enterInteraction, exitInteraction, t],
 	);
 
 	/**
@@ -483,10 +507,18 @@ export function CanvasTab() {
 								onToggleNotes={notesVisibility.toggle}
 								titleSlot={titleSlot}
 								modeToggle={modeToggle}
+								verticalToolbar={layout === "standalone"}
+								onRunInteraction={runInteraction}
 							/>
 						</div>
 						{interactionMounted ? (
-							<InteractionView port={phase.port} session={session} active={interacting} trailingSlot={modeToggle} />
+							<InteractionView
+								port={phase.port}
+								session={session}
+								active={interacting}
+								entry={interactionEntry}
+								trailingSlot={modeToggle}
+							/>
 						) : null}
 					</>
 				) : null}

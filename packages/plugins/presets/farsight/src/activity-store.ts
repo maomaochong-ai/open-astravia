@@ -14,6 +14,10 @@ export interface FarsightActivityState {
 	annotations: readonly OperationStep[];
 	/** Guide 模式下屏幕上保留的解答卡片文本。 */
 	answer: string | null;
+	/** 胶囊是否正在聆听语音，活动面板据此实时显示状态。 */
+	listening: boolean;
+	/** 聆听中的实时部分转写。 */
+	partial: string;
 }
 
 type Listener = (state: FarsightActivityState) => void;
@@ -31,6 +35,8 @@ export class FarsightActivityStore {
 		events: [],
 		annotations: [],
 		answer: null,
+		listening: false,
+		partial: "",
 	};
 	private readonly listeners = new Set<Listener>();
 
@@ -55,6 +61,7 @@ export class FarsightActivityStore {
 			startedAt: Date.now(),
 			round: 1,
 			steps: [...execution.steps],
+			trace: execution.trace ? [...execution.trace] : [],
 		};
 		this.set({ ...this.state, active, annotations: [], answer: null });
 		return active;
@@ -91,6 +98,16 @@ export class FarsightActivityStore {
 		this.set({ ...this.state, annotations: [], answer: null });
 	}
 
+	setListening(listening: boolean): void {
+		if (this.state.listening === listening) return;
+		this.set({ ...this.state, listening, ...(listening ? {} : { partial: "" }) });
+	}
+
+	setPartial(partial: string): void {
+		if (this.state.partial === partial) return;
+		this.set({ ...this.state, partial });
+	}
+
 	pushEvent(event: FarsightActivityEventInput): FarsightActivityEvent {
 		const next = { ...event, id: createId("evt"), at: new Date().toISOString() } as FarsightActivityEvent;
 		const events = [...this.state.events, next].slice(-MAX_EVENTS);
@@ -107,4 +124,8 @@ export function setFarsightActivityStore(store: FarsightActivityStore | null): v
 
 export function getFarsightActivityStore(): FarsightActivityStore | null {
 	return currentStore;
+}
+
+export function releaseFarsightActivityStore(store: FarsightActivityStore): void {
+	if (currentStore === store) currentStore = null;
 }

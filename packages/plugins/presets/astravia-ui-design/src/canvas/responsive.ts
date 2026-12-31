@@ -8,7 +8,7 @@ import { type RefObject, useEffect, useState } from "react";
  * 档位是离散的：宽度连续变化时只有跨过阈值才会重渲染，拖分栏不会让整张画布每帧重渲。
  */
 
-/** 底部工具栏：full 带放大和缩放加减；compact 收掉加减、关放大；tight 再窄就横向可滚动。 */
+/** 底部工具栏：full 带缩放加减；compact 收掉加减；tight 再窄就可滚动。 */
 export type DockDensity = "full" | "compact" | "tight";
 /** 右上角按钮组：full 带文字；icons 版本历史和导出只留图标；minimal 连运行也只留图标。 */
 export type CornerDensity = "full" | "icons" | "minimal";
@@ -18,7 +18,7 @@ export interface CanvasDensity {
 	corner: CornerDensity;
 }
 
-/** 完整底部工具栏（含放大余量）大约 490px 宽，再加两侧各 12px 的边距。 */
+/** 完整底部工具栏大约 490px 宽，再加两侧各 12px 的边距。 */
 const DOCK_FULL_MIN = 560;
 /** 紧凑档（无缩放加减、图标 30px）约 370px。 */
 const DOCK_COMPACT_MIN = 400;
@@ -31,6 +31,15 @@ export function densityOf(width: number): CanvasDensity {
 		dock: width >= DOCK_FULL_MIN ? "full" : width >= DOCK_COMPACT_MIN ? "compact" : "tight",
 		corner: width >= CORNER_FULL_MIN ? "full" : width >= CORNER_ICONS_MIN ? "icons" : "minimal",
 	};
+}
+
+/** 竖排在右侧时看的是画布高度：完整一列约 470px，上下各让出 60px 给标题和边距。 */
+const VERTICAL_DOCK_FULL_MIN = 600;
+/** 紧凑一列约 310px，同样让出上下。 */
+const VERTICAL_DOCK_COMPACT_MIN = 440;
+
+export function verticalDockDensityOf(height: number): DockDensity {
+	return height >= VERTICAL_DOCK_FULL_MIN ? "full" : height >= VERTICAL_DOCK_COMPACT_MIN ? "compact" : "tight";
 }
 
 /** 右上角按钮组（含最右端的设计 / 交互开关）在各档下的大致占宽（px），左上角标题据此留出让位的空间。 */
@@ -54,27 +63,32 @@ function shallowEqual<T>(a: T, b: T): boolean {
 }
 
 /**
- * 订阅元素宽度并换算成档位：`pick` 把像素映射成离散值，只有档位变了才触发重渲染。
+ * 订阅元素宽度（或高度）并换算成档位：`pick` 把像素映射成离散值，只有档位变了才触发重渲染。
  * 没有 ResizeObserver 的环境（测试）一直用 `initial`。
  */
-export function useWidthLevel<T>(ref: RefObject<HTMLElement | null>, pick: (width: number) => T, initial: T): T {
+export function useSizeLevel<T>(
+	ref: RefObject<HTMLElement | null>,
+	pick: (size: number) => T,
+	initial: T,
+	axis: "width" | "height" = "width",
+): T {
 	const [level, setLevel] = useState<T>(initial);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: pick 是模块级纯函数，换引用不该重建观察者
 	useEffect(() => {
 		const element = ref.current;
 		if (!element || typeof ResizeObserver === "undefined") return;
-		const apply = (width: number): void => {
-			if (width <= 0) return;
-			const next = pick(width);
+		const apply = (size: number): void => {
+			if (size <= 0) return;
+			const next = pick(size);
 			setLevel((current) => (shallowEqual(current, next) ? current : next));
 		};
-		apply(element.getBoundingClientRect().width);
+		apply(element.getBoundingClientRect()[axis]);
 		const observer = new ResizeObserver((entries) => {
 			const entry = entries[0];
-			if (entry) apply(entry.contentRect.width);
+			if (entry) apply(entry.contentRect[axis]);
 		});
 		observer.observe(element);
 		return () => observer.disconnect();
-	}, [ref]);
+	}, [ref, axis]);
 	return level;
 }

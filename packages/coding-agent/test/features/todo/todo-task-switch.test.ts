@@ -100,7 +100,7 @@ describe("Todo 列表随任务切换更新", () => {
 		expect(contexts[switchRequest]?.systemPrompt).not.toContain("<todo_list>");
 	});
 
-	it("未完成的计划保留，并作为当前清单出现在系统提示里，模型可以据此换任务", async () => {
+	it("未完成的旧计划在新用户回合开始前自动清空，可直接建立新计划", async () => {
 		const todoRuntime = new TodoRuntime();
 		const { session, contexts, responses } = await createSession(todoRuntime);
 		responses.push(
@@ -116,16 +116,13 @@ describe("Todo 列表随任务切换更新", () => {
 
 		const switchRequest = contexts.length;
 		responses.push(
-			toolResponse("todo", { description: "Drop the stale plan", action: "clear" }),
 			toolResponse("todo", { description: "Plan task B", action: "create", items: ["Task B step 1"] }),
 			textResponse("Task B started."),
 		);
 		await session.prompt({ text: "Actually do task B" });
 
 		const systemPrompt = contexts[switchRequest]?.systemPrompt ?? "";
-		expect(systemPrompt).toContain("# Current todo list");
-		expect(systemPrompt).toContain("[x] #1 Task A step 1");
-		expect(systemPrompt).toContain("[ ] #2 Task A step 2");
+		expect(systemPrompt).not.toContain("Task A");
 		expect(await session.invokeExtension(CODING_AGENT_TODO_READ, undefined)).toEqual([
 			{ id: 1, content: "Task B step 1", status: "pending" },
 		]);

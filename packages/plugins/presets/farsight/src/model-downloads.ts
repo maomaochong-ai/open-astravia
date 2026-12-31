@@ -75,8 +75,10 @@ export interface HostDownloadsApi {
 }
 
 let hostDownloadsApi: HostDownloadsApi | null = null;
+let hostDownloadsSource: PluginDownloadsApi | HostDownloadsApi | null = null;
 
 export function setHostDownloadsHost(api: PluginDownloadsApi | HostDownloadsApi | null): void {
+	hostDownloadsSource = api;
 	if (!api) {
 		hostDownloadsApi = null;
 		return;
@@ -102,6 +104,14 @@ export function setHostDownloadsHost(api: PluginDownloadsApi | HostDownloadsApi 
 
 export function getHostDownloads(): HostDownloadsApi | null {
 	return hostDownloadsApi;
+}
+
+/** 只释放仍由本次激活注入的宿主桥；旧激活迟到的清理不得抹掉新激活的桥。 */
+export function releaseHostDownloadsHost(api: PluginDownloadsApi | HostDownloadsApi): void {
+	if (hostDownloadsSource === api) {
+		hostDownloadsSource = null;
+		hostDownloadsApi = null;
+	}
 }
 
 function readJson(key: string): unknown {

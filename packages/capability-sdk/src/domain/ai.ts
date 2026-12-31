@@ -33,6 +33,8 @@ const aiCompleteInputType = Type.Object(
 		modelKey: Type.Optional(Type.String({ pattern: "\\S" })),
 		systemPrompt: Type.Optional(Type.String({ maxLength: 200_000 })),
 		prompt: Type.String({ minLength: 1, maxLength: 200_000 }),
+		/** Optional screenshot data URLs (data:image/png|jpeg|webp;base64,...) for multimodal models. */
+		images: Type.Optional(Type.Array(Type.String({ minLength: 1, maxLength: 12_000_000 }), { maxItems: 4 })),
 		temperature: Type.Optional(Type.Number({ minimum: 0, maximum: 2 })),
 		maxTokens: Type.Optional(Type.Integer({ minimum: 1 })),
 		reasoning: Type.Optional(Type.String({ pattern: "\\S", maxLength: 64 })),

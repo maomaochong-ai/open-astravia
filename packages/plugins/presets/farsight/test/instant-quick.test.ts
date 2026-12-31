@@ -19,9 +19,9 @@ describe("matchInstantCommand", () => {
 		expect(matchInstantCommand("往下翻", "drive", "zh")).toMatchObject({
 			commands: [{ verb: "scroll", dy: 420 }],
 		});
-		expect(matchInstantCommand("open finder", "drive", "en")).toMatchObject({
-			commands: [{ verb: "open_os", target: "finder" }],
-		});
+		// 打开应用等语义指令不再走硬编码快速路径，交由模型规划器执行。
+		expect(matchInstantCommand("打开计算器", "drive", "zh")).toBeNull();
+		expect(matchInstantCommand("open finder", "drive", "en")).toBeNull();
 	});
 
 	it("rejects multi-clause tasks and guide mode", () => {
@@ -49,10 +49,9 @@ describe("matchInstantCommand", () => {
 });
 
 describe("matchQuickRule", () => {
-	it("maps search phrases to an external URL", () => {
-		const match = matchQuickRule("搜索 Astravia 文档", elements, "zh");
-		expect(match?.openUrl).toContain("bing.com/search?q=");
-		expect(match?.commands[0]?.verb).toBe("open_os");
+	it("leaves search and open-link phrasing to the planner", () => {
+		expect(matchQuickRule("搜索 Astravia 文档", elements, "zh")).toBeNull();
+		expect(matchQuickRule("打开 https://example.com/news", elements, "zh")).toBeNull();
 	});
 
 	it("clicks Astravia elements by visible name", () => {
@@ -123,10 +122,8 @@ describe("matchQuickRule", () => {
 		]);
 	});
 
-	it("keeps single-clause behavior intact, including punctuation inside queries", () => {
-		const search = matchQuickRule("搜索 Astravia，文档", elements, "zh");
-		expect(search?.openUrl).toContain("bing.com/search?q=");
-		expect(search?.commands).toHaveLength(1);
+	it("keeps single-clause behavior intact and does not split search queries into rules", () => {
+		expect(matchQuickRule("搜索 Astravia，文档", elements, "zh")).toBeNull();
 		expect(matchQuickRule("发送消息", elements, "zh")?.commands).toHaveLength(1);
 		expect(matchQuickRule("打开设置，然后不存在的事情", elements, "zh")).toBeNull();
 	});

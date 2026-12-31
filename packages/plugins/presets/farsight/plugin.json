@@ -3,7 +3,7 @@
 	"name": "%plugin.name%",
 	"icon": "icon.svg",
 	"version": "0.1.0",
-	"pluginApiVersion": "^2.0.0",
+	"pluginApiVersion": "^2.26.0",
 	"entry": "dist/mf-manifest.json",
 	"moduleFederation": {
 		"remoteName": "farsight",
@@ -23,8 +23,10 @@
 		"speech.input",
 		"downloads.manage",
 		"network.fetch",
+		"shell.openExternal",
 		"ai.complete",
-		"agent.session.write"
+		"agent.session.write",
+		"agent.session.read"
 	],
 	"network": {
 		"allowedHosts": [
@@ -105,6 +107,103 @@
 				"health": {
 					"path": "/health",
 					"timeoutMs": 45000
+				}
+			},
+			{
+				"id": "qwen-vl",
+				"runtime": {
+					"kind": "host-node",
+					"version": "1.0.0",
+					"entry": "qv/server.mjs",
+					"platforms": {
+						"win32-x64": {
+							"executable": "qv/server.mjs",
+							"artifacts": [
+								{
+									"destination": "qv/server.mjs",
+									"sha256": "4f15c1559ff788fc3997ad282906999c98710ecc4d743c7d867e62bc519c50aa",
+									"archive": "file"
+								},
+								{
+									"destination": "qv/mlx_vlm_server.py",
+									"sha256": "c76944950f0be90970799bdce01e40c4d31330a505a3ee3b42f54b0eabc9d0f0",
+									"archive": "file"
+								}
+							]
+						},
+						"win32-arm64": {
+							"executable": "qv/server.mjs",
+							"artifacts": [
+								{
+									"destination": "qv/server.mjs",
+									"sha256": "4f15c1559ff788fc3997ad282906999c98710ecc4d743c7d867e62bc519c50aa",
+									"archive": "file"
+								},
+								{
+									"destination": "qv/mlx_vlm_server.py",
+									"sha256": "c76944950f0be90970799bdce01e40c4d31330a505a3ee3b42f54b0eabc9d0f0",
+									"archive": "file"
+								}
+							]
+						},
+						"darwin-arm64": {
+							"executable": "qv/server.mjs",
+							"artifacts": [
+								{
+									"destination": "qv/server.mjs",
+									"sha256": "4f15c1559ff788fc3997ad282906999c98710ecc4d743c7d867e62bc519c50aa",
+									"archive": "file"
+								},
+								{
+									"destination": "qv/mlx_vlm_server.py",
+									"sha256": "c76944950f0be90970799bdce01e40c4d31330a505a3ee3b42f54b0eabc9d0f0",
+									"archive": "file"
+								}
+							]
+						},
+						"linux-x64": {
+							"executable": "qv/server.mjs",
+							"artifacts": [
+								{
+									"destination": "qv/server.mjs",
+									"sha256": "4f15c1559ff788fc3997ad282906999c98710ecc4d743c7d867e62bc519c50aa",
+									"archive": "file"
+								},
+								{
+									"destination": "qv/mlx_vlm_server.py",
+									"sha256": "c76944950f0be90970799bdce01e40c4d31330a505a3ee3b42f54b0eabc9d0f0",
+									"archive": "file"
+								}
+							]
+						},
+						"linux-arm64": {
+							"executable": "qv/server.mjs",
+							"artifacts": [
+								{
+									"destination": "qv/server.mjs",
+									"sha256": "4f15c1559ff788fc3997ad282906999c98710ecc4d743c7d867e62bc519c50aa",
+									"archive": "file"
+								},
+								{
+									"destination": "qv/mlx_vlm_server.py",
+									"sha256": "c76944950f0be90970799bdce01e40c4d31330a505a3ee3b42f54b0eabc9d0f0",
+									"archive": "file"
+								}
+							]
+						}
+					}
+				},
+				"process": {
+					"args": [
+						"--data-dir",
+						"${ASTRAVIA_SERVICE_DATA_DIR}",
+						"--port",
+						"${ASTRAVIA_SERVICE_PORT}"
+					]
+				},
+				"health": {
+					"path": "/health",
+					"timeoutMs": 120000
 				}
 			}
 		]

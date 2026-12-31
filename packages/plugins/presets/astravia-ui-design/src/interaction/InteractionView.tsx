@@ -21,11 +21,18 @@ import {
 import { useNavBridge } from "./nav-bridge";
 import { fitScale, stageGlow, themeStagePrimary, toolbarLevel } from "./stage";
 
+/** 从画布某个 frame「运行交互」进来。每次点击都是新对象，同一帧点两次也各算一次。 */
+export interface InteractionEntry {
+	readonly frameId: string;
+}
+
 interface InteractionViewProps {
 	port: number;
 	session: DesignSession;
 	/** 当前是否在交互模式。不在时整块隐藏但保持挂载，iframe 的路径和滚动位置都留着。 */
 	active: boolean;
+	/** 指定从哪一帧进入；null 即首页（或停在上次离开的页面）。 */
+	entry?: InteractionEntry | null;
 	/** 右上角最右端的「设计 / 交互」开关；交互里没有设计稿切换。 */
 	trailingSlot: ReactNode;
 }
@@ -77,7 +84,7 @@ function useThemePrimary(session: DesignSession, revision: number): string | nul
  * 由 frame 源码里的 `<Link to>` 完成，走引擎的真实路由。视口始终是首页画框的设计尺寸，
  * 放不下就整体等比缩小，页面布局不会因面板窄而变形。
  */
-export function InteractionView({ port, session, active, trailingSlot }: InteractionViewProps) {
+export function InteractionView({ port, session, active, entry = null, trailingSlot }: InteractionViewProps) {
 	const { t } = useTranslation();
 	const revision = useSessionRevision(session);
 	const iframeRef = useRef<HTMLIFrameElement | null>(null);
@@ -104,11 +111,26 @@ export function InteractionView({ port, session, active, trailingSlot }: Interac
 	 * iframe 的 src 不能随换页变：换页走客户端路由，重设 src 会整页重载。它只在外观类别
 	 * 切换（外壳换了一棵树，iframe 必然重挂）时按当前路径重算，这样切换后停在原页面。
 	 */
-	const pathRef = useRef("/");
+	const pathRef = useRef(entry ? pathOfFrame(entry.frameId) : "/");
 	pathRef.current = nav?.path ?? pathRef.current;
 	const hasFrames = homeId !== null;
 	// biome-ignore lint/correctness/useExhaustiveDependencies: 只在外观类别变化时重算，路径读 ref
 	const src = useMemo(() => (hasFrames ? `http://127.0.0.1:${port}${pathRef.current}` : null), [hasFrames, port, chromeKind]);
+	/**
+	 * 视图常驻，再次从某帧进来时 iframe 早已加载好，靠客户端路由换过去。首次进入由 src 直接带到；
+	 * iframe 还没回报过地址时先记着，等它就绪再核对，否则消息会发进空窗口丢掉。
+	 */
+	const pendingEntryRef = useRef<InteractionEntry | null>(null);
+	useEffect(() => {
+		pendingEntryRef.current = entry;
+	}, [entry]);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: entry 是触发器，值读 ref
+	useEffect(() => {
+		const pending = pendingEntryRef.current;
+		if (!pending || !nav) return;
+		pendingEntryRef.current = null;
+		if (nav.frameId !== pending.frameId) navigateTo(pathOfFrame(pending.frameId));
+	}, [entry, nav, navigateTo]);
 
 	// 移动端按设备走（可能与稿子尺寸不同）；桌面端和其他就是稿子本身的尺寸。
 	// 选的预设与当前设备类型对不上（用户手动切了类型）就先忽略，切回来还在。
@@ -146,8 +168,8 @@ export function InteractionView({ port, session, active, trailingSlot }: Interac
 		setRadius(radius);
 	}, [configure, setRadius, touch, hideCutout, radius, pathKey]);
 
-	const currentFrameId = nav ? nav.frameId : homeId;
-	const path = nav?.path ?? "/";
+	const currentFrameId = nav ? nav.frameId : (entry?.frameId ?? homeId);
+	const path = nav?.path ?? pathRef.current;
 
 	const openExternal = useCallback((): void => {
 		void getPluginCtx()

@@ -87,12 +87,25 @@ describe("swarm tool input schemas", () => {
 		).toBe(false);
 	});
 
-	it("tolerates empty optional spawn fields and extra root or task fields while keeping workers closed", () => {
+	it("rejects unknown root or task fields while keeping the historical empty optional spawn fields", () => {
 		expect(
 			Value.Check(SwarmSpawnInputSchema, {
 				goal: "ship",
-				notes: "ignored by the tool",
+				notes: "unknown top-level field",
+				workers: [{ name: "builder", brief: "build", kind: "general" }],
+			}),
+		).toBe(false);
+		expect(
+			Value.Check(SwarmSpawnInputSchema, {
+				goal: "ship",
 				tasks: [{ title: "build", worker: "builder", id: "task:1", status: "pending" }],
+				workers: [{ name: "builder", brief: "build", kind: "general" }],
+			}),
+		).toBe(false);
+		// d0ec73c5c1「修复空可选字段校验」：模型传空字符串/空数组时仍须可用。
+		expect(
+			Value.Check(SwarmSpawnInputSchema, {
+				goal: "ship",
 				workers: [
 					{
 						name: "builder",
@@ -101,6 +114,22 @@ describe("swarm tool input schemas", () => {
 						title: "",
 						model: "",
 						paths: [],
+						todos: [],
+					},
+				],
+			}),
+		).toBe(true);
+		expect(
+			Value.Check(SwarmSpawnInputSchema, {
+				goal: "ship",
+				workers: [
+					{
+						name: "builder",
+						brief: "build",
+						kind: "general",
+						title: "构建",
+						model: "provider/model",
+						paths: ["src"],
 						todos: [],
 					},
 				],

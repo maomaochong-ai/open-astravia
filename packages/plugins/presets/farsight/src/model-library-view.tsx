@@ -1,4 +1,4 @@
-import { useTranslation } from "@astravia-org/plugin-sdk";
+import { useFarsightTranslation } from "./i18n";
 import { useEffect, useRef, useState } from "react";
 import type { JSX } from "react";
 import {
@@ -24,7 +24,14 @@ import {
 	writeModelDownloadStates,
 } from "./model-downloads";
 import { EOU_SERVICE_ID } from "./local-services";
-import { LOCAL_MODEL_SPECS, type LocalModelSpec, probeModelService } from "./model-library";
+import {
+	formatModelSizeMb,
+	isModelSupportedOnPlatform,
+	LOCAL_MODEL_SPECS,
+	type LocalModelSpec,
+	modelDownloadDir,
+	probeModelService,
+} from "./model-library";
 import { getFarsightRuntime } from "./runtime";
 
 const KNOWN_STATES = new Set(["bundled", "idle", "downloading", "paused", "downloaded", "failed", "canceled"]);
@@ -37,6 +44,8 @@ const STATE_TEXT: Record<string, string> = {
 	downloaded: "text-[#34d399]",
 	failed: "text-[#f87171]",
 	canceled: "text-[var(--muted-foreground)]",
+	unsupported: "text-[var(--muted-foreground)]",
+	ollama: "text-[#60a5fa]",
 };
 
 const MIRROR_OPTIONS: readonly { key: MirrorMode; labelKey: string }[] = [
@@ -79,7 +88,7 @@ function ProgressText({
 
 /** 概览页的本地模型库第二入口，点击切到模型库视图。 */
 export function ModelLibraryEntry({ onOpen }: { onOpen: () => void }): JSX.Element {
-	const { t } = useTranslation();
+	const { t } = useFarsightTranslation();
 	return (
 		<button
 			type="button"
@@ -98,7 +107,7 @@ export function ModelLibraryEntry({ onOpen }: { onOpen: () => void }): JSX.Eleme
 
 /** 活动面板的本地模型库：目录、运行徽标、下载状态与下载管理操作。 */
 export function ModelLibraryView(): JSX.Element {
-	const { t } = useTranslation();
+	const { t } = useFarsightTranslation();
 	const [states, setStates] = useState<Record<string, string>>(() => readModelDownloadStates());
 	const [health, setHealth] = useState<Record<string, boolean>>({});
 	const [progress, setProgress] = useState<Record<string, ModelDownloadProgress>>({});
@@ -256,10 +265,21 @@ export function ModelLibraryView(): JSX.Element {
 	const startService = async (spec: LocalModelSpec): Promise<void> => {
 		setServiceBusy(spec.id);
 		try {
-			await getFarsightRuntime()?.eouService?.ensure();
+			const runtime = getFarsightRuntime();
+			if (spec.id === "qwen2.5-vl-7b") {
+				const host = getHostDownloads();
+				if (!host) throw new Error("download manager unavailable");
+				const dir = modelDownloadDir(await host.getDefaultDir(), spec.id);
+				await runtime?.qwenService?.ensure(dir);
+			} else {
+				await runtime?.eouService?.ensure();
+			}
 			await refreshHealth(spec);
-		} catch {
-			// 启动失败保留未运行状态，由用户重试。
+		} catch (error) {
+			getFarsightRuntime()?.store.pushEvent({
+				type: "service",
+				text: t("models.startFailed", { reason: error instanceof Error ? error.message : String(error) }),
+			});
 		} finally {
 			setServiceBusy(null);
 		}
@@ -268,7 +288,9 @@ export function ModelLibraryView(): JSX.Element {
 	const stopService = async (spec: LocalModelSpec): Promise<void> => {
 		setServiceBusy(spec.id);
 		try {
-			await getFarsightRuntime()?.eouService?.stop?.();
+			const runtime = getFarsightRuntime();
+			if (spec.id === "qwen2.5-vl-7b") await runtime?.qwenService?.stop?.();
+			else await runtime?.eouService?.stop?.();
 			await refreshHealth(spec);
 		} catch {
 			// 停止失败保留原健康状态。
@@ -315,135 +337,159 @@ export function ModelLibraryView(): JSX.Element {
 					{t("models.hostUnavailable")}
 				</p>
 			)}
-			{LOCAL_MODEL_SPECS.map((spec) => {
-				const state = spec.bundled ? "bundled" : statusOf(states[spec.id] ?? "idle");
-				const downloadable = !spec.bundled;
-				const modelProgress = progress[spec.id];
-				const busy = busyModel === spec.id;
-				const actionsDisabled = !hostAvailable || busy;
-				return (
-					<div key={spec.id} data-model-id={spec.id} className="rounded-lg bg-[var(--card)] px-3 py-2.5">
-						<div className="flex items-start justify-between gap-2">
-							<div className="min-w-0 flex-1">
-								<div className="flex flex-wrap items-center gap-1.5">
-									<span className="truncate text-[13px] font-medium">
-										{spec.nameKey ? t(spec.nameKey) : spec.name}
-									</span>
-									{health[spec.id] && (
-										<span className="rounded-full bg-[#34d399]/10 px-2 py-0.5 text-[11px] font-medium text-[#34d399]">
-											{t("models.running")}
-										</span>
-									)}
-								</div>
-								<div className="mt-0.5 text-[11px] text-[var(--muted-foreground)]">
-									{spec.roleKey ? t(spec.roleKey) : spec.role}
-								</div>
-								<div className="mt-0.5 text-[11px] text-[var(--muted-foreground)]">
-									{spec.format} · {t("models.size", { mb: spec.expectedMb })}
-								</div>
-							</div>
-							<span className={`shrink-0 text-[11px] font-medium ${STATE_TEXT[state] ?? ""}`}>
-								{t(`models.state.${state}`)}
-							</span>
-						</div>
-						<div className="mt-2 flex flex-wrap items-center justify-end gap-1.5">
-							{(state === "downloading" || state === "paused") && (
-								<ProgressText progress={modelProgress} speed={speeds[spec.id]} />
-							)}
-							{downloadable && (state === "idle" || state === "failed" || state === "canceled") && (
-								<button
-									type="button"
-									disabled={actionsDisabled}
-									onClick={() => void downloadModel(spec)}
-									className={primaryButton}
-								>
-									{t("models.download")}
-								</button>
-							)}
-							{downloadable && state === "downloading" && (
-								<>
-									<button
-										type="button"
-										disabled={actionsDisabled}
-										onClick={() => void pauseModel(spec.id)}
-										className={secondaryButton}
-									>
-										{t("models.pause")}
-									</button>
-									<button
-										type="button"
-										disabled={actionsDisabled}
-										onClick={() => void cancelModel(spec.id)}
-										className={secondaryButton}
-									>
-										{t("models.cancel")}
-									</button>
-								</>
-							)}
-							{downloadable && state === "paused" && (
-								<>
-									<button
-										type="button"
-										disabled={actionsDisabled}
-										onClick={() => void resumeModel(spec.id)}
-										className={primaryButton}
-									>
-										{t("models.resume")}
-									</button>
-									<button
-										type="button"
-										disabled={actionsDisabled}
-										onClick={() => void cancelModel(spec.id)}
-										className={secondaryButton}
-									>
-										{t("models.cancel")}
-									</button>
-								</>
-							)}
-							{downloadable && state === "downloaded" && (
-								<>
-									{spec.id === EOU_SERVICE_ID &&
-										(health[spec.id] ? (
-											<button
-												type="button"
-												disabled={serviceBusy === spec.id}
-												onClick={() => void stopService(spec)}
-												className={secondaryButton}
-											>
-												{t("models.stop")}
-											</button>
-										) : (
-											<button
-												type="button"
-												disabled={serviceBusy === spec.id}
-												onClick={() => void startService(spec)}
-												className={primaryButton}
-											>
-												{t("models.start")}
-											</button>
-										))}
-									<button
-										type="button"
-										disabled={actionsDisabled}
-										onClick={() => void revealModel(spec.id)}
-										className={secondaryButton}
-									>
-										{t("models.reveal")}
-									</button>
-									<button
-										type="button"
-										disabled={actionsDisabled}
-										onClick={() => void removeModel(spec.id)}
-										className={dangerButton}
-									>
-										{t("models.remove")}
-									</button>
-								</>
-							)}
+			{[
+				{ key: "voice", ids: ["streaming-asr", "sensevoice", "amphion-live", "whisper-base"] },
+				{ key: "turn", ids: ["livekit-eou"] },
+				{ key: "vision", ids: ["qwen2.5-vl-7b", "dexter-0.8b"] },
+			].map((group) => (
+				<div key={group.key} className="flex flex-col gap-1.5">
+					<div className="pt-1">
+						<div className="text-[12px] font-medium text-[var(--foreground)]">{t(`models.group.${group.key}`)}</div>
+						<div className="mt-0.5 text-[11px] leading-relaxed text-[var(--muted-foreground)]">
+							{t(`models.group.${group.key}Hint`)}
 						</div>
 					</div>
-				);
-			})}
+					{group.ids
+						.map((id) => LOCAL_MODEL_SPECS.find((spec) => spec.id === id))
+						.filter((spec) => Boolean(spec))
+						.map((spec) => {
+							const model = spec!;
+							const supported = isModelSupportedOnPlatform(model);
+							const usesOllama = model.id === "qwen2.5-vl-7b" && !supported;
+							const state = model.bundled ? "bundled" : usesOllama ? "ollama" : statusOf(states[model.id] ?? "idle");
+							const downloadable = !model.bundled && !usesOllama;
+							const modelProgress = progress[model.id];
+							const busy = busyModel === model.id;
+							const actionsDisabled = !hostAvailable || busy;
+							const canManageService =
+								(model.id === EOU_SERVICE_ID && state === "downloaded") ||
+								(model.id === "qwen2.5-vl-7b" && (usesOllama || state === "downloaded"));
+							return (
+								<div key={model.id} data-model-id={model.id} className="rounded-lg bg-[var(--card)] px-3 py-2.5">
+									<div className="flex items-start justify-between gap-2">
+										<div className="min-w-0 flex-1">
+											<div className="flex flex-wrap items-center gap-1.5">
+												<span className="truncate text-[13px] font-medium">
+													{model.nameKey ? t(model.nameKey) : model.name}
+												</span>
+												{health[model.id] && (
+													<span className="rounded-full bg-[#34d399]/10 px-2 py-0.5 text-[11px] font-medium text-[#34d399]">
+														{t("models.running")}
+													</span>
+												)}
+											</div>
+											<div className="mt-0.5 text-[11px] leading-relaxed text-[var(--muted-foreground)]">
+												{model.roleKey ? t(model.roleKey) : model.role}
+											</div>
+											<div className="mt-0.5 text-[11px] text-[var(--muted-foreground)]">
+												{model.format} · {formatModelSizeMb(model.expectedMb)}
+												{usesOllama ? ` · ${t("models.ollamaHint")}` : !supported ? ` · ${t("models.platformOnly")}` : ""}
+											</div>
+										</div>
+										<span className={`shrink-0 text-[11px] font-medium ${STATE_TEXT[state] ?? ""}`}>
+											{usesOllama ? t("models.ollamaMode") : t(`models.state.${state}`)}
+										</span>
+									</div>
+									<div className="mt-2 flex flex-wrap items-center justify-end gap-1.5">
+										{downloadable && (state === "downloading" || state === "paused") && (
+											<ProgressText progress={modelProgress} speed={speeds[model.id]} />
+										)}
+										{downloadable && (state === "idle" || state === "failed" || state === "canceled") && (
+											<button
+												type="button"
+												disabled={actionsDisabled}
+												onClick={() => void downloadModel(model)}
+												className={primaryButton}
+											>
+												{t("models.download")}
+											</button>
+										)}
+										{downloadable && state === "downloading" && (
+											<>
+												<button
+													type="button"
+													disabled={actionsDisabled}
+													onClick={() => void pauseModel(model.id)}
+													className={secondaryButton}
+												>
+													{t("models.pause")}
+												</button>
+												<button
+													type="button"
+													disabled={actionsDisabled}
+													onClick={() => void cancelModel(model.id)}
+													className={secondaryButton}
+												>
+													{t("models.cancel")}
+												</button>
+											</>
+										)}
+										{downloadable && state === "paused" && (
+											<>
+												<button
+													type="button"
+													disabled={actionsDisabled}
+													onClick={() => void resumeModel(model.id)}
+													className={primaryButton}
+												>
+													{t("models.resume")}
+												</button>
+												<button
+													type="button"
+													disabled={actionsDisabled}
+													onClick={() => void cancelModel(model.id)}
+													className={secondaryButton}
+												>
+													{t("models.cancel")}
+												</button>
+											</>
+										)}
+										{canManageService &&
+											(health[model.id] ? (
+												<button
+													type="button"
+													disabled={serviceBusy === model.id}
+													onClick={() => void stopService(model)}
+													className={secondaryButton}
+												>
+													{t("models.stop")}
+												</button>
+											) : (
+												<button
+													type="button"
+													disabled={serviceBusy === model.id}
+													onClick={() => void startService(model)}
+													className={primaryButton}
+												>
+													{t("models.start")}
+												</button>
+											))}
+										{downloadable && state === "downloaded" && (
+											<>
+												<button
+													type="button"
+													disabled={actionsDisabled}
+													onClick={() => void revealModel(model.id)}
+													className={secondaryButton}
+												>
+													{t("models.reveal")}
+												</button>
+												<button
+													type="button"
+													disabled={actionsDisabled}
+													onClick={() => void removeModel(model.id)}
+													className={dangerButton}
+												>
+													{t("models.remove")}
+												</button>
+											</>
+										)}
+									</div>
+								</div>
+							);
+						})}
+				</div>
+			))}
 		</div>
 	);
 }

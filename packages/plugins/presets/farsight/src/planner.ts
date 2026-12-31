@@ -1,4 +1,9 @@
-import type { PluginAiApi, PluginDesktopElement as DesktopElement } from "@astravia-org/plugin-sdk";
+import type {
+	PluginAiApi,
+	PluginAiCompleteRequest,
+	PluginAiCompleteResult,
+	PluginDesktopElement as DesktopElement,
+} from "@astravia-org/plugin-sdk";
 import {
 	buildPlannerSystemPrompt,
 	formatElementTable,
@@ -20,6 +25,10 @@ export interface PlannerInput {
 	round?: number;
 	/** 之前各轮已执行的动作描述。 */
 	previousSteps?: readonly string[];
+	/** 当前窗口截图；宿主模型支持图片时随请求发送，不支持则自动退回元素表。 */
+	screenshotDataUrl?: string;
+	/** 模型流式输出：每次回调都是当前轮累计文本。 */
+	onModelText?: (text: string) => void;
 	signal?: AbortSignal;
 }
 
@@ -37,7 +46,31 @@ export async function planWithAgent(ai: PluginAiApi, input: PlannerInput): Promi
 		formatElementTable(input.elements),
 	].join("\n");
 	try {
-		const result = await ai.complete({ systemPrompt, prompt, temperature: 0.1, maxTokens: 400 });
+		const baseRequest: PluginAiCompleteRequest = { systemPrompt, prompt, temperature: 0.1, maxTokens: 400 };
+		let result: PluginAiCompleteResult;
+		let streamedText = false;
+		const runOnce = async (request: PluginAiCompleteRequest): Promise<PluginAiCompleteResult> => {
+			if (typeof ai.stream === "function") {
+				return ai.stream(request, {
+					signal: input.signal,
+					onTextDelta: (event) => {
+						streamedText = true;
+						input.onModelText?.(event.text);
+					},
+				});
+			}
+			return ai.complete(request);
+		};
+		try {
+			result = await runOnce(
+				input.screenshotDataUrl ? { ...baseRequest, images: [input.screenshotDataUrl] } : baseRequest,
+			);
+		} catch (error) {
+			// 当前 Agent 模型可能是纯文本模型：保留元素表规划能力，退回无图请求。
+			if (!input.screenshotDataUrl) throw error;
+			result = await runOnce(baseRequest);
+		}
+		if (!streamedText && result.text) input.onModelText?.(result.text);
 		const commands: FarsightCommand[] = [];
 		for (const line of result.text.split(/\r?\n/)) {
 			const command = parseCommandLine(line, input.mode);

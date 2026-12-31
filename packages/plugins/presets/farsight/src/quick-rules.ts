@@ -6,8 +6,6 @@ import type { FarsightMode } from "./model";
 export interface QuickRuleMatch {
 	commands: FarsightCommand[];
 	reply: string;
-	/** 外部链接打开（不经过桌面动作）。 */
-	openUrl?: string;
 }
 
 /** 子句连接词：中英文顺序连接词与分句标点。 */
@@ -35,9 +33,14 @@ export function splitQuickClauses(rawText: string): string[] {
 
 function findElement(elements: readonly DesktopElement[], names: readonly string[]): DesktopElement | undefined {
 	const lowercase = names.map((name) => name.toLowerCase());
+	const exact = elements.find((element) => {
+		const label = (element.name ?? "").trim().toLowerCase();
+		return label.length > 0 && lowercase.some((name) => label === name);
+	});
+	if (exact) return exact;
 	return elements.find((element) => {
 		const label = (element.name ?? "").trim().toLowerCase();
-		return label.length > 0 && lowercase.some((name) => label === name || label.includes(name));
+		return label.length > 0 && lowercase.some((name) => label.includes(name));
 	});
 }
 
@@ -121,30 +124,6 @@ function matchClause(
 				reply: zh ? "已发给 Agent 开始执行。" : "Sent to the agent.",
 			};
 		}
-	}
-
-	const search = text.match(/^(?:搜索|搜一下|百度一下|search(?:\s+for)?)\s+(.+)$/i);
-	if (search) {
-		if (mode === "guide") return null;
-		const query = search[1].trim();
-		if (!query) return null;
-		const url = `https://www.bing.com/search?q=${encodeURIComponent(query)}`;
-		return {
-			commands: [{ verb: "open_os", target: url, raw: `open "${url}"`, label: zh ? `搜索 ${query}` : `Search ${query}` }],
-			reply: zh ? `正在搜索「${query}」。` : `Searching for "${query}".`,
-			openUrl: url,
-		};
-	}
-
-	const openUrl = text.match(/^(?:打开|访问|open)\s+(https?:\/\/\S+)$/i);
-	if (openUrl) {
-		if (mode === "guide") return null;
-		const url = openUrl[1];
-		return {
-			commands: [{ verb: "open_os", target: url, raw: `open "${url}"`, label: zh ? "打开链接" : "Open link" }],
-			reply: zh ? "正在打开链接。" : "Opening the link.",
-			openUrl: url,
-		};
 	}
 
 	for (const rule of CLICK_RULES) {

@@ -116,7 +116,6 @@ export function GitPanel(): JSX.Element {
 		// 仓库刚被初始化：标签卡要从未上栏的「+」池挪到栏上，探测结论必须重算。
 		invalidateGitTabProbe(cwd);
 		await load();
-		await load();
 	}, [cwd, load]);
 
 	const switchView = useCallback((next: ViewTab) => {

@@ -253,6 +253,19 @@ export function defineCapabilityOutputSchema<Schema extends TSchema>(
 	);
 }
 
+/** Represents a query or command that takes no JSON input payload. */
+export function defineCapabilityNoInputSchema(): CapabilitySchema<undefined> {
+	return Object.freeze({
+		jsonSchema: false,
+		parse: (value: unknown): undefined => {
+			if (value !== undefined) {
+				throw new CapabilityError(CAPABILITY_ERROR_CODES.INVALID_INPUT, "Capability input must be undefined");
+			}
+			return undefined;
+		},
+	});
+}
+
 /** Represents a command that returns no JSON result payload. */
 export function defineCapabilityNoOutputSchema(): CapabilitySchema<undefined> {
 	return Object.freeze({

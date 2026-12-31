@@ -12,6 +12,8 @@ const coordinator = Type.Object(
 	{ additionalProperties: false },
 );
 const treeSnapshot = Type.Object({ files: Type.Record(Type.String(), Type.String()) }, { additionalProperties: false });
+/** 旧版超大内联快照在读取时会被替换为 null，避免解析出上 GB 的对象图。 */
+const storedTreeSnapshot = Type.Union([treeSnapshot, Type.Null()]);
 const worker = Type.Object(
 	{
 		id,
@@ -20,7 +22,7 @@ const worker = Type.Object(
 		sessionPath: Type.Optional(Type.String({ minLength: 1, maxLength: 4_096 })),
 		workingCopyPath: Type.Optional(Type.String({ minLength: 1, maxLength: 4_096 })),
 		workingCopyKind: Type.Optional(Type.Union([Type.Literal("worktree"), Type.Literal("clone")])),
-		baseSnapshot: Type.Optional(treeSnapshot),
+		baseSnapshot: Type.Optional(storedTreeSnapshot),
 		baseSnapshotRef: Type.Optional(Type.String({ minLength: 1, maxLength: 256 })),
 		kind: Type.Optional(Type.Union([Type.Literal("general"), Type.Literal("readonly"), Type.Literal("verifier")])),
 		model: Type.Optional(Type.String({ minLength: 1, maxLength: 256 })),
@@ -174,9 +176,9 @@ export const SwarmSessionDocumentSchema = Type.Object(
 							Type.Literal("discarded"),
 							Type.Literal("restored"),
 						]),
-						undoSnapshot: Type.Optional(treeSnapshot),
+						undoSnapshot: Type.Optional(storedTreeSnapshot),
 						undoSnapshotRef: Type.Optional(Type.String({ minLength: 1, maxLength: 256 })),
-						discardSnapshot: Type.Optional(treeSnapshot),
+						discardSnapshot: Type.Optional(storedTreeSnapshot),
 						discardSnapshotRef: Type.Optional(Type.String({ minLength: 1, maxLength: 256 })),
 						verified: Type.Optional(Type.Boolean()),
 						verdictOutdated: Type.Optional(Type.Boolean()),
@@ -197,8 +199,22 @@ type ParsedSwarmSessionDocument = Static<typeof SwarmSessionDocumentSchema>;
 export function parseSwarmSessionDocument(value: unknown): SwarmSessionDocument {
 	if (!Value.Check(SwarmSessionDocumentSchema, value)) throw new Error("Invalid swarm session document");
 	const session: ParsedSwarmSessionDocument = value;
-	assertSwarmSessionInvariants(session);
-	return session;
+	assertSwarmSessionInvariants(session as unknown as SwarmSessionDocument);
+	// 读取时剥掉旧版内联快照的 null 占位，恢复成可选字段缺省的文档形状。
+	for (const worker of session.workers) {
+		if ((worker as { baseSnapshot?: unknown }).baseSnapshot === null) {
+			delete (worker as { baseSnapshot?: unknown }).baseSnapshot;
+		}
+	}
+	for (const landing of session.landings ?? []) {
+		if ((landing as { undoSnapshot?: unknown }).undoSnapshot === null) {
+			delete (landing as { undoSnapshot?: unknown }).undoSnapshot;
+		}
+		if ((landing as { discardSnapshot?: unknown }).discardSnapshot === null) {
+			delete (landing as { discardSnapshot?: unknown }).discardSnapshot;
+		}
+	}
+	return session as unknown as SwarmSessionDocument;
 }
 
 export function isSwarmSessionStateRecord(value: unknown): value is SwarmSessionStateRecord {

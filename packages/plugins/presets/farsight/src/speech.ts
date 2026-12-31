@@ -7,6 +7,7 @@ export type HostSpeechInputEvent = PluginSpeechEvent;
 export interface HostSpeechInputApi {
 	getStatus(): Promise<HostSpeechInputStatus>;
 	start(): Promise<{ sessionId: string }>;
+	pushAudio(sessionId: string, samples: Float32Array): void;
 	stop(sessionId: string): Promise<void>;
 	cancel(sessionId: string): Promise<void>;
 	onEvent(handler: (event: HostSpeechInputEvent) => void): () => void;
@@ -18,12 +19,18 @@ export function setHostSpeechInput(api: PluginSpeechApi | null): void {
 	hostSpeech = api;
 }
 
+/** 释放桥接时核对 owner，避免旧激活的清理抹掉新激活注入的宿主能力。 */
+export function releaseHostSpeechInput(api: PluginSpeechApi): void {
+	if (hostSpeech === api) hostSpeech = null;
+}
+
 export function getHostSpeechInput(): HostSpeechInputApi | null {
 	const api = hostSpeech;
 	if (!api) return null;
 	return {
 		getStatus: () => api.getStatus(),
 		start: () => api.start(),
+		pushAudio: (sessionId, samples) => api.pushAudio(sessionId, samples),
 		stop: (sessionId) => api.stop(sessionId),
 		cancel: (sessionId) => api.cancel(sessionId),
 		onEvent: (handler) => {

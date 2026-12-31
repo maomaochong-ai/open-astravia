@@ -20,7 +20,7 @@ const KEY = {
 export const FARSIGHT_PREFS_EVENT = "astravia:farsight-prefs-changed";
 
 export const DEFAULT_FARSIGHT_PREFS: FarsightPrefs = {
-	visionModel: "builtin-local:qwen2.5-vl-7b",
+	visionModel: "host-agent",
 	mode: "drive",
 	sttEngine: "stream",
 	ttsOn: true,

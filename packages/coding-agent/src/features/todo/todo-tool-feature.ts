@@ -45,7 +45,7 @@ export function createCodingAgentTodoRuntimeFeature(
 				if (!turnBound) {
 					turnBound = true;
 					// 只有带用户消息的 Turn 才算「新的一轮」；续跑与自动继续没有 input。
-					if (context.input) clearCompletedPlan(runtime);
+					if (context.input) clearStalePlan(runtime);
 				}
 				const items = runtime.readItems();
 				return {
@@ -81,15 +81,12 @@ export function createCodingAgentTodoRuntimeFeature(
 }
 
 /**
- * 上一份计划若已全部完成，在新用户回合开始时清空：面板与模型都不该在换任务时
- * 还看到一份做完的旧清单。
+ * 新用户回合开始时清空上一轮遗留的普通清单：全部完成、进行到一半或被取消的旧计划
+ * 都不该继续挂在输入框下方，否则新任务会看起来仍在执行旧待办。
  *
- * 仍有未完成项的清单一律保留——用户说「继续」时它仍然有效，Runtime 无法替用户
- * 判断任务是否换向；这种情况交给「清单可见 + 模型自行 clear/create」处理，
- * 而不是自动丢弃。
+ * 场景锁定的清单由 runtime.clear() 拒绝，仍由宿主维护并按原规则保留。
  */
-function clearCompletedPlan(runtime: CodingAgentTodoRuntime): void {
-	const items = runtime.readItems();
-	if (items.length === 0 || items.some((item) => item.status !== "done")) return;
+function clearStalePlan(runtime: CodingAgentTodoRuntime): void {
+	if (runtime.readItems().length === 0) return;
 	runtime.clear();
 }

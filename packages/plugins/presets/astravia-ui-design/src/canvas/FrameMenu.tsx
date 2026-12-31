@@ -102,6 +102,11 @@ const iconProps = {
 } as const;
 
 export const frameMenuIcons = {
+	run: (
+		<svg {...iconProps}>
+			<path d="M7 4.5v15l12-7.5z" />
+		</svg>
+	),
 	expand: (
 		<svg {...iconProps}>
 			<path d="m7 15 5 5 5-5M7 9l5-5 5 5" />

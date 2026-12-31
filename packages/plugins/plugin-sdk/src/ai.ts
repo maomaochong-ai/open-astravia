@@ -19,6 +19,8 @@ export interface PluginAiCompleteRequest {
 	modelKey?: string;
 	systemPrompt?: string;
 	prompt: string;
+	/** Optional screenshot data URLs attached to the user message for vision-capable models. */
+	images?: string[];
 	temperature?: number;
 	maxTokens?: number;
 	reasoning?: string;

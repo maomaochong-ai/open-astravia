@@ -148,63 +148,71 @@ const workerNameSchema = Type.String({
 	description: "Unique worker name inside the swarm; coordinator, all and user are reserved.",
 });
 
-export const SwarmSpawnInputSchema = Type.Object({
-	goal: Type.String({ minLength: 1, maxLength: 16_000 }),
-	tasks: Type.Optional(
-		Type.Array(
-			Type.Object({
-				title: Type.String({
-					minLength: 1,
-					maxLength: 16_000,
-					description: "Short one-line task title, in the user's language.",
-				}),
-				worker: Type.Optional(workerNameSchema),
-			}),
-			{
-				maxItems: 128,
-				description:
-					"Tasks that make up the goal, appended to the task table. Optional worker names this or an earlier worker.",
-			},
-		),
-	),
-	workspace: Type.Optional(Type.Union([Type.Literal("copy"), Type.Literal("shared")])),
-	workers: Type.Array(
-		Type.Object(
-			{
-				name: workerNameSchema,
-				brief: Type.String({ minLength: 1, maxLength: 16_000 }),
-				kind: Type.Union([Type.Literal("general"), Type.Literal("readonly"), Type.Literal("verifier")], {
+export const SwarmSpawnInputSchema = Type.Object(
+	{
+		goal: Type.String({ minLength: 1, maxLength: 16_000 }),
+		tasks: Type.Optional(
+			Type.Array(
+				Type.Object(
+					{
+						title: Type.String({
+							minLength: 1,
+							maxLength: 16_000,
+							description: "Short one-line task title, in the user's language.",
+						}),
+						worker: Type.Optional(workerNameSchema),
+					},
+					{ additionalProperties: false },
+				),
+				{
+					maxItems: 128,
 					description:
-						"general writes files in a working copy; readonly only reads and reports; verifier checks another worker's result and runs checks.",
-				}),
-				title: Type.Optional(Type.String({ maxLength: 256 })),
-				model: Type.Optional(
-					Type.String({
-						maxLength: 256,
-						description:
-							"Model key provider/id. Defaults to the swarm worker default model, then the coordinator session model.",
-					}),
-				),
-				paths: Type.Optional(
-					Type.Array(Type.String({ minLength: 1, maxLength: 4_096 }), {
-						maxItems: 256,
-						description: "Files or directories owned by this general worker in shared workspace mode.",
-					}),
-				),
-				todos: Type.Optional(
-					Type.Array(Type.String({ minLength: 1, maxLength: 512 }), {
-						maxItems: 64,
-						description: "Optional todo items prefilled into the worker's own todo list.",
-					}),
-				),
-			},
-			// A field the tool does not know fails the call instead of being dropped, so a stale instruction
-			// (such as the retired `agentProfile`) is noticed rather than silently ignored.
-			{ additionalProperties: false },
+						"Tasks that make up the goal, appended to the task table. Optional worker names this or an earlier worker.",
+				},
+			),
 		),
-		{ minItems: 1, maxItems: 8 },
-	),
-});
+		workspace: Type.Optional(Type.Union([Type.Literal("copy"), Type.Literal("shared")])),
+		workers: Type.Array(
+			Type.Object(
+				{
+					name: workerNameSchema,
+					brief: Type.String({ minLength: 1, maxLength: 16_000 }),
+					kind: Type.Union([Type.Literal("general"), Type.Literal("readonly"), Type.Literal("verifier")], {
+						description:
+							"general writes files in a working copy; readonly only reads and reports; verifier checks another worker's result and runs checks.",
+					}),
+					// title/model/paths 保留 d0ec73c5c1 的刻意放宽：模型常把可选字段传成空字符串/空数组，
+					// 这里不收紧 minLength/minItems，避免再次破坏该兼容行为。
+					title: Type.Optional(Type.String({ maxLength: 256 })),
+					model: Type.Optional(
+						Type.String({
+							maxLength: 256,
+							description:
+								"Model key provider/id. Defaults to the swarm worker default model, then the coordinator session model.",
+						}),
+					),
+					paths: Type.Optional(
+						Type.Array(Type.String({ minLength: 1, maxLength: 4_096 }), {
+							maxItems: 256,
+							description: "Files or directories owned by this general worker in shared workspace mode.",
+						}),
+					),
+					todos: Type.Optional(
+						Type.Array(Type.String({ minLength: 1, maxLength: 512 }), {
+							maxItems: 64,
+							description: "Optional todo items prefilled into the worker's own todo list.",
+						}),
+					),
+				},
+				// A field the tool does not know fails the call instead of being dropped, so a stale instruction
+				// (such as the retired `agentProfile`) is noticed rather than silently ignored.
+				{ additionalProperties: false },
+			),
+			{ minItems: 1, maxItems: 8 },
+		),
+	},
+	{ additionalProperties: false },
+);
 export type SwarmSpawnInput = Static<typeof SwarmSpawnInputSchema>;
 
 export const SwarmTasksInputSchema = Type.Object(

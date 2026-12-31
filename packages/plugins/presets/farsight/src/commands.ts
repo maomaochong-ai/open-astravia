@@ -27,6 +27,7 @@ export type FarsightVerb =
 	| "agent_stop"
 	| "agent_send"
 	| "agent_restart"
+	| "agent_task"
 	| "next"
 	| "clear";
 
@@ -80,6 +81,7 @@ export const MUTATING_VERBS: ReadonlySet<FarsightVerb> = new Set<FarsightVerb>([
 	"open_os",
 	"agent_send",
 	"agent_restart",
+	"agent_task",
 ]);
 
 const RISKY_LABEL_RE =
@@ -143,6 +145,9 @@ export function parseCommandLine(rawLine: string, mode: FarsightMode): FarsightC
 	} else if (verb === "answer") {
 		const text = unquote(rest);
 		if (text) cmd = { verb: "answer", text, raw: line, label: "解答卡片" };
+	} else if (verb === "delegate" || verb === "agent" || verb === "agent_task") {
+		const text = unquote(rest);
+		if (text && mode !== "guide") cmd = { verb: "agent_task", text, raw: line, label: "交给 Agent" };
 	} else if (verb === "open") {
 		const target = unquote(rest);
 		if (target) cmd = { verb: "open_os", target, raw: line, label: `打开 ${target.slice(0, 14)}` };
@@ -534,8 +539,11 @@ open "AppName or https://..."
 wait MS
 next
 done "brief completion summary"
+delegate "complete task instruction for the host Agent"
 How to work:
-- Start with the most useful action or a short say line immediately.
+- Delegate to the host Agent with a single delegate line whenever the task needs web research/search, reading multiple pages, writing code/a program, creating a new conversation to build something, writing a document/report (including Markdown), or any multi-step reasoning/content work beyond a few direct UI actions. Put the full task in the delegate text, including language, output format, and must-have requirements. Do not manually click through research/authoring tasks.
+- Use open only to launch an app or open one known URL; keep app names exactly as the user wrote them in their language. Do not use it to browse/search on the user's behalf. For simple UI actions, start with the most useful action or a short say line immediately.
+- In auto mode your commands execute immediately; never ask the user to confirm in prose.
 - Prefer element commands (press #N, type #N "...") whenever the target is in the element list.
 - If the target is not in the element list, prefer point "english visual description" X Y: the host resolves the click with the local Dexter pointer model and falls back to X Y. Use click X Y only when the coordinates are already exact.
 - Emit at most 5 confident lines. When an action opens a new view and the goal is not complete yet, end with next so the host re-snapshots and continues (up to 4 rounds). When the goal is complete, end with done "summary". Never emit both.

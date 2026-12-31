@@ -3,6 +3,7 @@ import {
 	buildModelDownloadUrl,
 	DEFAULT_HF_MIRROR,
 	DIRECT_HF_ENDPOINT,
+	isModelSupportedOnPlatform,
 	LOCAL_MODEL_SPECS,
 	modelDownloadDir,
 	parseHfTree,
@@ -32,6 +33,14 @@ describe("model library catalog", () => {
 			expect(spec.nameKey).toBeTruthy();
 			expect(spec.roleKey).toBeTruthy();
 		}
+	});
+
+	it("marks MLX models as macOS-only so other platforms do not download unusable weights", () => {
+		expect(isModelSupportedOnPlatform(vlm!, "darwin")).toBe(true);
+		expect(isModelSupportedOnPlatform(vlm!, "win32")).toBe(false);
+		expect(isModelSupportedOnPlatform(vlm!, "linux")).toBe(false);
+		expect(isModelSupportedOnPlatform(whisper!, "win32")).toBe(true);
+		expect(isModelSupportedOnPlatform(eou!, "linux")).toBe(true);
 	});
 
 	it("builds resolve URLs for single-file models and repo URLs otherwise", () => {

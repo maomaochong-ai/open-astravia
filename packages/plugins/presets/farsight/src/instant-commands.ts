@@ -4,58 +4,6 @@ import type { FarsightMode } from "./model";
 const REPEAT_WINDOW_MS = 15_000;
 const TASKY_RE = /(?:然后|并且|接着|顺便|但是|不过|如果|把|让|给|[,，;；!?！？])/;
 
-const APP_NAMES = [
-	"飞书",
-	"lark",
-	"feishu",
-	"chrome",
-	"谷歌浏览器",
-	"google chrome",
-	"edge",
-	"firefox",
-	"safari",
-	"finder",
-	"访达",
-	"备忘录",
-	"notes",
-	"终端",
-	"terminal",
-	"微信",
-	"wechat",
-	"企业微信",
-	"钉钉",
-	"dingtalk",
-	"qq",
-	"剪映",
-	"capcut",
-	"系统设置",
-	"system settings",
-	"settings",
-	"计算器",
-	"calculator",
-	"日历",
-	"calendar",
-	"邮件",
-	"mail",
-	"提醒事项",
-	"reminders",
-	"音乐",
-	"music",
-	"照片",
-	"photos",
-	"预览",
-	"preview",
-	"活动监视器",
-	"activity monitor",
-	"vscode",
-	"visual studio code",
-	"obsidian",
-	"notion",
-	"figma",
-	"postman",
-	"spotify",
-];
-
 export interface InstantMatch {
 	commands: FarsightCommand[];
 	reply: string;
@@ -123,15 +71,6 @@ export function matchInstantCommand(
 		return record(
 			[{ verb: "agent_stop", raw: "agent stop", label: zh ? "中止 Agent" : "Stop agent" }],
 			zh ? "已请求中止当前 Agent。" : "Asked the agent to stop.",
-		);
-	}
-	const appPattern = new RegExp(`^(?:打开|启动|切到|open)\\s*(${APP_NAMES.join("|")})$`, "i");
-	const openApp = text.match(appPattern);
-	if (openApp) {
-		const appName = openApp[1].trim();
-		return record(
-			[{ verb: "open_os", target: appName, raw: `open "${appName}"`, label: zh ? `打开 ${appName}` : `Open ${appName}` }],
-			zh ? `正在打开「${appName}」。` : `Opening ${appName}.`,
 		);
 	}
 	if (/^(?:再来一次|再来一下|再多一点|继续|again|once\s+more|more)$/i.test(text)) {

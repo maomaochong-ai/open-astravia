@@ -26,6 +26,15 @@ describe("parseSwarmSessionDocument", () => {
 		expect(parseSwarmSessionDocument(valid()).id).toBe("swarm-1");
 	});
 
+	it("accepts null legacy snapshot placeholders and strips them", () => {
+		const parsed = parseSwarmSessionDocument({
+			...valid(),
+			workers: [{ ...valid().workers[0], baseSnapshot: null, baseSnapshotRef: "ref-base" }],
+		});
+		expect(parsed.workers[0]).toMatchObject({ id: "w1", baseSnapshotRef: "ref-base" });
+		expect(parsed.workers[0]).not.toHaveProperty("baseSnapshot");
+	});
+
 	it("accepts a task with a short summary title", () => {
 		const doc = parseSwarmSessionDocument(
 			valid({

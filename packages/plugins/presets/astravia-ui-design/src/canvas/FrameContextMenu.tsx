@@ -8,6 +8,7 @@ import {
 } from "@astravia-org/ui";
 import { useEffect, useState } from "react";
 import type { CopyRange } from "../materials/copy-frame-image";
+import { frameMenuIcons } from "./FrameMenu";
 
 /** 右键菜单的锚点：frameId + 视口坐标。 */
 export interface FrameMenuAnchor {
@@ -20,6 +21,7 @@ interface FrameContextMenuProps {
 	anchor: FrameMenuAnchor;
 	/** 视口外还有（或可能有）内容：多给一项「复制完整长图」。只看菜单打开那一刻的值。 */
 	canCopyFull: boolean;
+	onRun(): void;
 	onRename(): void;
 	onCopyImage(range: CopyRange): void;
 	onExportMockup(): void;
@@ -65,6 +67,7 @@ const icons = {
 export function FrameContextMenu({
 	anchor,
 	canCopyFull,
+	onRun,
 	onRename,
 	onCopyImage,
 	onExportMockup,
@@ -115,6 +118,10 @@ export function FrameContextMenu({
 					onCloseAutoFocus={(event) => event.preventDefault()}
 					onContextMenu={(event) => event.preventDefault()}
 				>
+					<DropdownMenuItem onSelect={onRun}>
+						{frameMenuIcons.run}
+						<span className="min-w-0 flex-1 truncate">{t("canvas.frame.menu.run")}</span>
+					</DropdownMenuItem>
 					<DropdownMenuItem onSelect={onRename}>
 						{icons.rename}
 						<span className="min-w-0 flex-1 truncate">{t("canvas.frame.menu.rename")}</span>

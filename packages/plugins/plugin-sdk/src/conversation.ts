@@ -92,6 +92,16 @@ export interface PluginConversationApi {
 	createSession(cwd: string, options?: CreateSessionOptions): Promise<ConversationState>;
 	/** Fill the input bar without sending; the user can edit and send. */
 	insertText(text: string): void;
+	/**
+	 * Open a persisted session record in the host conversation viewer, like a swarm worker record.
+	 * Requires `agent.session.read`. Plugin API `^2.27.0`; check before calling on older hosts.
+	 */
+	openSessionRecord?(path: string, title?: string): void;
+	/**
+	 * Best available workspace directory for background work: active session, current route
+	 * workspace, or the default project. Requires `agent.session.write`.
+	 */
+	getWorkspaceCwd?(): string | null;
 	/** Abort the active conversation's current turn. */
 	abort(): Promise<void>;
 	/**

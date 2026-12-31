@@ -189,6 +189,8 @@ export default definePlugin({
 			// 画布很吃宽度：这张卡默认拉满。宽度按标签卡记，用户在画布上拖过就以用户为准，
 			// 也不会带到待办这类普通卡上（所以不能在挂载时调 setActivityPanelWidth 强行拉满）。
 			defaultWidth: "max",
+			// 右侧留给竖排的画布工具栏。
+			conversationDock: { inset: { right: 60 } },
 		});
 		// 会话顶栏的「打开画布」：cwd 里有 .astd 才出现，一份直接开、多份列出来选。
 		// 声明 `pin: "prefer"`：有设计稿的会话里，进画布是最主要的动作，藏在收纳托盘

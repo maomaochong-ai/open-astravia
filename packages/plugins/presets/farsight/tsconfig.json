@@ -8,6 +8,7 @@
 		"skipLibCheck": true,
 		"forceConsistentCasingInFileNames": true,
 		"moduleResolution": "bundler",
+		"resolveJsonModule": true,
 		"baseUrl": ".",
 		"paths": {
 			"@astravia-org/plugin-sdk": ["../../plugin-sdk/src/index.ts"],

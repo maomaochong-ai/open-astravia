@@ -23,6 +23,9 @@ import type {
 	CodingAgentPluginMcpToolComposer,
 } from "../../runtime-contracts/index.js";
 
+/** 插件 MCP 仅同步等待这么久，避免慢服务器/挂死握手拖住新会话创建。 */
+const MCP_RECONFIGURE_WAIT_MS = 2_000;
+
 export interface CodingAgentPluginMcpRuntimeOptions {
 	/** Ownership transfers to the plugin runtime, which shuts the supervisor down on dispose. */
 	readonly supervisor: McpServerSupervisor;
@@ -69,10 +72,30 @@ export class CodingAgentPluginMcpRuntime implements CodingAgentPluginMcpRuntimeP
 		}
 
 		const signature = fingerprintPluginMcpServers(servers);
-		const serversChanged = await this.source.replaceDynamicServers({ servers, signature });
-		await this.synchronizer.refresh();
-		this.logServerOutcomes();
-		return serversChanged;
+		const work = (async () => {
+			const serversChanged = await this.source.replaceDynamicServers({ servers, signature });
+			await this.synchronizer.refresh();
+			this.logServerOutcomes();
+			return serversChanged;
+		})();
+		// 插件 MCP 的握手/工具枚举可能卡很久（启动慢、需要鉴权、服务挂住）；会话创建不能被它拖死。
+		// 超时后先让会话建立，服务器就绪后后续 refresh 会把工具推上来。
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		const timedOut = new Promise<boolean>((resolve) => {
+			timer = setTimeout(() => {
+				this.log("Plugin MCP reconfigure is taking too long; continuing in background");
+				resolve(false);
+			}, MCP_RECONFIGURE_WAIT_MS);
+		});
+		try {
+			return await Promise.race([work, timedOut]);
+		} catch (error) {
+			this.log(`Plugin MCP reconfigure failed: ${error instanceof Error ? error.message : String(error)}`);
+			return false;
+		} finally {
+			if (timer) clearTimeout(timer);
+			void work.catch(() => undefined);
+		}
 	}
 
 	refresh(): Promise<McpRuntimeToolSnapshot> {

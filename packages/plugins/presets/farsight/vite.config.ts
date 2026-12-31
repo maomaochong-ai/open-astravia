@@ -9,6 +9,7 @@ export default defineConfig({
 			name: "farsight",
 			entry: "./src/index.tsx",
 			hostUi: true,
+			hostThemeUi: true,
 		}),
 	],
 	esbuild: {

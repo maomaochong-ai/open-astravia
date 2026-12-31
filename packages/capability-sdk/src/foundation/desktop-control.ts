@@ -3,6 +3,7 @@ import { createCapabilityCatalog } from "../catalog.js";
 import { CAPABILITY_LAYERS, defineCapability } from "../contracts.js";
 import {
 	defineCapabilityInputSchema,
+	defineCapabilityNoInputSchema,
 	defineCapabilityNoOutputSchema,
 	defineCapabilityOutputSchema,
 } from "../schema.js";
@@ -185,6 +186,7 @@ const actionResultOutput = defineCapabilityOutputSchema(desktopActionResultType,
 const launchAppOutput = defineCapabilityOutputSchema(desktopLaunchAppResultType, { clean: true });
 const permissionStatusOutput = defineCapabilityOutputSchema(desktopPermissionStatusType, { clean: true });
 const permissionRequestOutput = defineCapabilityOutputSchema(desktopPermissionRequestResultType, { clean: true });
+const noInput = defineCapabilityNoInputSchema();
 const noOutput = defineCapabilityNoOutputSchema();
 
 export const FOUNDATION_DESKTOP_CONTROL_CAPABILITIES = {
@@ -225,7 +227,7 @@ export const FOUNDATION_DESKTOP_CONTROL_CAPABILITIES = {
 		kind: "query",
 		layer: CAPABILITY_LAYERS.FOUNDATION,
 		version: 1,
-		input: noOutput,
+		input: noInput,
 		output: permissionStatusOutput,
 	}),
 	OVERLAY: defineCapability<DesktopOverlayInput, undefined>({

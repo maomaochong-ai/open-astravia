@@ -1,18 +1,13 @@
 import { useTranslation } from "@astravia-org/plugin-sdk";
-import {
-	memo,
-	type PointerEvent as ReactPointerEvent,
-	type ReactNode,
-	useEffect,
-	useMemo,
-	useRef,
-	useState,
-	useSyncExternalStore,
-} from "react";
-import { BOTTOM_PANEL_TRANSITION } from "./BottomPanel";
+import { Tooltip } from "@astravia-org/ui";
+import { memo, type ReactNode, useMemo, useSyncExternalStore } from "react";
 import type { DockDensity } from "./responsive";
 import { NotesVisibilitySwitch } from "./NotesVisibilitySwitch";
-import { DOCK_GAP, DOCK_ICON, dockMagnifyScale, dockTransition, usePrefersReducedMotion } from "./dock-magnify";
+import { TOOL_PANEL_TRANSITION } from "./ToolPanel";
+
+/** 工具按钮的边长与间距（px）。 */
+const DOCK_ICON = 34;
+const DOCK_GAP = 6;
 
 export type CanvasTool = "select" | "hand" | "frame" | "note";
 
@@ -42,7 +37,9 @@ interface ControlBarProps {
 		onUndo(): void;
 		onRedo(): void;
 	};
-	/** 画布变窄时的档位（见 responsive.ts）；缺省 full。 */
+	/** 竖排贴在画布右侧（独立模式）；缺省横排在底部居中。 */
+	vertical?: boolean;
+	/** 画布变窄（竖排时是变矮）时的档位（见 responsive.ts）；缺省 full。 */
 	density?: DockDensity;
 	/** 底部面板伸起时工具栏被顶高的距离（px）；0 = 在原位。 */
 	lift?: number;
@@ -62,7 +59,7 @@ type DockSlot =
 			active: boolean;
 			/** 非等宽项（缩放百分比）：撑开宽度而不是锁死成方块。 */
 			wide?: boolean;
-			/** 右上角角标数字（备注待处理数）。absolute 定位，不影响 dock 宽度与中心点缓存。 */
+			/** 右上角角标数字（备注待处理数）。absolute 定位，不影响 dock 宽度。 */
 			badge?: number;
 			/** 不可用：灰显且点不动（撤销栈为空）。 */
 			disabled?: boolean;
@@ -94,6 +91,21 @@ const icons = {
 		<svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
 			<path
 				d="M21 11.5a8.5 8.5 0 01-8.5 8.5H4l1.6-3.2A8.5 8.5 0 1121 11.5z"
+				strokeLinecap="round"
+				strokeLinejoin="round"
+			/>
+		</svg>
+	),
+	eye: (
+		<svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
+			<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z" strokeLinejoin="round" />
+			<circle cx="12" cy="12" r="2.75" />
+		</svg>
+	),
+	eyeOff: (
+		<svg viewBox="0 0 24 24" className="size-4 opacity-55" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
+			<path
+				d="M9.9 5.8A8.6 8.6 0 0112 5.5c6 0 9.5 6.5 9.5 6.5a17 17 0 01-2.7 3.4M6.3 7.3A16.4 16.4 0 002.5 12S6 18.5 12 18.5a9 9 0 004.4-1.2M10 10a2.75 2.75 0 003.9 3.9M4 4l16 16"
 				strokeLinecap="round"
 				strokeLinejoin="round"
 			/>
@@ -137,17 +149,23 @@ const icons = {
  */
 const ZoomValue = memo(function ZoomValue({
 	zoom: zoomSource,
+	narrow,
 }: {
+	/** 竖排时只有一个按钮宽，字要小一号。 */
+	narrow: boolean;
 	zoom: { get(): number; subscribe(listener: () => void): () => void };
 }) {
 	const zoom = useSyncExternalStore(zoomSource.subscribe, zoomSource.get);
-	return <span className="inline-block min-w-[3.2em] text-center text-xs tabular-nums">{Math.round(zoom * 100)}%</span>;
+	return (
+		<span className={`inline-block text-center tabular-nums ${narrow ? "text-[10px]" : "min-w-[3.2em] text-xs"}`}>
+			{Math.round(zoom * 100)}%
+		</span>
+	);
 });
 
 /**
- * 画布底部居中固定的工具栏（选择 / 托手 / 画框 / 备注 / 设计体系 / 缩放）。
+ * 画布的工具栏，底部居中横排，或贴右侧竖排（选择 / 托手 / 画框 / 备注 / 设计体系 / 缩放）。
  * 导出渲染图不在这里：它不依赖选中集，入口在顶栏。
- * 视觉与动效对齐 content-creation 画布的 dock：图标方块 + 光标处放大 + 峰值项浮标签。
  */
 export const ControlBar = memo(function ControlBar({
 	tool,
@@ -157,6 +175,7 @@ export const ControlBar = memo(function ControlBar({
 	notesVisible,
 	onToggleNotes,
 	lift = 0,
+	vertical = false,
 	density = "full",
 	history,
 	onToolChange,
@@ -165,16 +184,7 @@ export const ControlBar = memo(function ControlBar({
 	onDesignSystems,
 }: ControlBarProps) {
 	const { t } = useTranslation();
-	const dockRef = useRef<HTMLDivElement>(null);
-	const slotRefs = useRef<(HTMLElement | null)[]>([]);
-	/** 放大只走 transform，布局宽度不变，所以中心点与 dock 左边界测一次即可缓存。 */
-	const centersRef = useRef<number[] | null>(null);
-	const dockLeftRef = useRef<number | null>(null);
-	const hoverRafRef = useRef<number>(0);
-	const pendingClientXRef = useRef<number>(0);
-	const [scales, setScales] = useState<number[]>([]);
-	const reducedMotion = usePrefersReducedMotion();
-	// 窄档：按钮略小、间距收紧，并关掉放大（放大要靠空余宽度往两边顶）。
+	// 窄档：按钮略小、间距收紧。
 	const compact = density !== "full";
 	const iconSize = compact ? 30 : DOCK_ICON;
 	const gap = compact ? 3 : DOCK_GAP;
@@ -238,7 +248,17 @@ export const ControlBar = memo(function ControlBar({
 				onClick: () => onToolChange(tool === "note" ? "select" : "note"),
 				content: icons.note,
 			},
-			{ type: "notes-switch", key: "notes-switch" },
+			// 竖排只有一个按钮宽，横向拨动的开关塞不下：换成眼睛图标，睁 / 闭就是显示 / 隐藏。
+			vertical
+				? {
+						type: "item",
+						key: "notes-visibility",
+						label: t(notesVisible ? "notes.visibility.hide" : "notes.visibility.show"),
+						active: false,
+						onClick: onToggleNotes,
+						content: notesVisible ? icons.eye : icons.eyeOff,
+					}
+				: { type: "notes-switch", key: "notes-switch" },
 			{
 				type: "item",
 				key: "design-systems",
@@ -261,9 +281,9 @@ export const ControlBar = memo(function ControlBar({
 				key: "zoom-value",
 				label: t("controlbar.zoomReset"),
 				active: false,
-				wide: true,
+				wide: !vertical,
 				onClick: onZoomReset,
-				content: <ZoomValue zoom={zoomSource} />,
+				content: <ZoomValue zoom={zoomSource} narrow={vertical} />,
 			},
 			{
 				type: "item",
@@ -278,9 +298,12 @@ export const ControlBar = memo(function ControlBar({
 		return compact ? items.filter((slot) => slot.key !== "zoom-out" && slot.key !== "zoom-in") : items;
 	}, [
 		compact,
+		vertical,
 		history,
 		designSystemsActive,
 		pendingNotes,
+		notesVisible,
+		onToggleNotes,
 		onDesignSystems,
 		onToolChange,
 		onZoomDelta,
@@ -290,171 +313,85 @@ export const ControlBar = memo(function ControlBar({
 		zoomSource,
 	]);
 
-	const slotsRef = useRef(slots);
-	slotsRef.current = slots;
-
-	/** 条目增删会挪动中心点，缓存作废；ZoomValue 固定最小宽度，缩放读数变化不再作废。 */
-	// biome-ignore lint/correctness/useExhaustiveDependencies: 只在布局宽度可能变化时作废缓存
-	useEffect(() => {
-		centersRef.current = null;
-		dockLeftRef.current = null;
-	}, [slots.length, compact]);
-
-	useEffect(
-		() => () => {
-			if (hoverRafRef.current !== 0) cancelAnimationFrame(hoverRafRef.current);
-		},
-		[],
-	);
-
-	const resetMagnify = () => {
-		if (hoverRafRef.current !== 0) {
-			cancelAnimationFrame(hoverRafRef.current);
-			hoverRafRef.current = 0;
-		}
-		dockLeftRef.current = null;
-		setScales((current) => (current.length === 0 ? current : []));
-	};
-
-	const handlePointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
-		if (reducedMotion || compact) return;
-		const dock = dockRef.current;
-		if (!dock) return;
-		pendingClientXRef.current = event.clientX;
-		if (hoverRafRef.current !== 0) return;
-		hoverRafRef.current = requestAnimationFrame(() => {
-			hoverRafRef.current = 0;
-			const currentDock = dockRef.current;
-			if (!currentDock) return;
-			const centers = (centersRef.current ??= slotRefs.current.map((element) =>
-				element ? element.offsetLeft + element.offsetWidth / 2 : Number.POSITIVE_INFINITY,
-			));
-			const dockLeft = (dockLeftRef.current ??= currentDock.getBoundingClientRect().left);
-			const x = pendingClientXRef.current - dockLeft;
-			const currentSlots = slotsRef.current;
-			setScales(
-				centers.map((center, index) => (currentSlots[index]?.type !== "item" ? 1 : dockMagnifyScale(Math.abs(x - center)))),
-			);
-		});
-	};
-
-	const peakIndex = useMemo(() => {
-		let best = -1;
-		let bestScale = 1.04;
-		scales.forEach((scale, index) => {
-			if (slots[index]?.type !== "item") return;
-			if (scale > bestScale) {
-				bestScale = scale;
-				best = index;
-			}
-		});
-		return best;
-	}, [scales, slots]);
-
-	const peakSlot = peakIndex >= 0 ? slots[peakIndex] : undefined;
-	const peakLabel = peakSlot?.type === "item" ? peakSlot.label : null;
+	const tooltipSide = vertical ? "left" : "top";
 
 	return (
-		// 底部居中；z-40 与顶部按钮组同层，压过沉浸式渐变遮罩。
-		// 外层不吃指针：放大溢出与浮标签留的空白区不能挡住画布手势。
+		// 底部居中，或右侧垂直居中；z-40 与顶部按钮组同层，压过沉浸式渐变遮罩。
 		<div
-			className="pointer-events-none absolute bottom-3 left-1/2 z-40"
-			// maxWidth：再窄也不超出视口两侧各 12px 的边距。
-			style={{
-				transform: `translate(-50%, ${-lift}px)`,
-				transition: BOTTOM_PANEL_TRANSITION,
-				maxWidth: "calc(100% - 24px)",
-			}}
+			data-astravia-design-dock={vertical ? "right" : "bottom"}
+			className={`pointer-events-none absolute z-40 flex ${vertical ? "top-1/2 right-3" : "bottom-3 left-1/2"}`}
+			// 再窄（矮）也不超出视口：横排两侧各留 12px，竖排上下让出标题区。
+			style={
+				vertical
+					? { transform: "translateY(-50%)", maxHeight: "calc(100% - 120px)" }
+					: {
+							transform: `translate(-50%, ${-lift}px)`,
+							transition: TOOL_PANEL_TRANSITION,
+							maxWidth: "calc(100% - 24px)",
+						}
+			}
 		>
-			{/* 放大只用 transform（origin-bottom），图标向上溢出 dock，chrome 本身不变高 */}
-			<div className={`relative inline-flex max-w-full flex-col items-center pt-9 ${density === "tight" ? "" : "overflow-visible"}`}>
-				{peakLabel ? (
-					<div
-						className="pointer-events-none absolute top-0 z-10 -translate-x-1/2 rounded-md border border-border/70 bg-popover/95 px-2 py-0.5 text-[11px] font-medium whitespace-nowrap text-popover-foreground shadow-sm"
-						style={{ left: centersRef.current?.[peakIndex] }}
-					>
-						{peakLabel}
-					</div>
-				) : null}
-				{/* 不透明底、不加 backdrop-blur：底下是一直在平移缩放、还有活体 iframe 在动的画布，
-				    背景模糊每帧都得重读背后像素再做一遍高斯，画布上的其他浮层同理。 */}
-				{/* biome-ignore lint/a11y/noStaticElementInteractions: swallow canvas gestures under the bar */}
-				<div
-					ref={dockRef}
-					data-astravia-design-scrollable={density === "tight" ? "" : undefined}
-					className={`pointer-events-auto relative inline-flex max-w-full items-end rounded-full border border-border/80 bg-popover px-1.5 py-1 shadow-md ${
-						// 最窄档放不下就横向滚动，不再超出视口；此时已关闭放大，不需要溢出。
-						density === "tight" ? "overflow-x-auto [scrollbar-width:none]" : "overflow-visible"
-					}`}
-					style={{ gap }}
-					// 托手/空格态下画布根节点会在 pointerdown 时 setPointerCapture 接管平移，
-					// 指针捕获会把 click 改派给画布根，工具栏按钮就永远点不动了（切不回选择工具）。
-					onPointerDown={(event) => event.stopPropagation()}
-					onPointerMove={(event) => {
-						event.stopPropagation();
-						handlePointerMove(event);
-					}}
-					onPointerUp={(event) => event.stopPropagation()}
-					onPointerLeave={resetMagnify}
-				>
-					{slots.map((slot, index) => {
-						if (slot.type === "divider") {
-							return (
-								<span
-									key={slot.key}
-									ref={(element) => {
-										slotRefs.current[index] = element;
-									}}
-									className="w-px shrink-0 self-center bg-border"
-									style={{ height: iconSize * 0.55 }}
-									aria-hidden
-								/>
-							);
-						}
-
-						if (slot.type === "notes-switch") {
-							return (
-								<NotesVisibilitySwitch
-									key={slot.key}
-									ref={(element) => {
-										slotRefs.current[index] = element;
-									}}
-									visible={notesVisible}
-									onToggle={onToggleNotes}
-									// 与左邻的备注工具拼成一颗胶囊：同底色、同缩放、贴在一起（抵掉 dock 的 gap）。
-									joinedActive={tool === "note"}
-									scale={scales[index - 1] ?? 1}
-									transition={dockTransition(reducedMotion)}
-									size={iconSize}
-									style={{ marginLeft: -gap }}
-								/>
-							);
-						}
-
-						const scale = scales[index] ?? 1;
+			{/* 不透明底、不加 backdrop-blur：底下是一直在平移缩放、还有活体 iframe 在动的画布，
+			    背景模糊每帧都得重读背后像素再做一遍高斯，画布上的其他浮层同理。 */}
+			{/* biome-ignore lint/a11y/noStaticElementInteractions: swallow canvas gestures under the bar */}
+			<div
+				data-astravia-design-scrollable={density === "tight" ? "" : undefined}
+				className={`pointer-events-auto relative flex items-center rounded-full bg-popover shadow-md ${
+					vertical ? "min-h-0 flex-col px-1 py-1.5" : "min-w-0 px-1.5 py-1"
+				} ${
+					// 最窄档放不下就滚动，不再超出视口。
+					density === "tight" ? `${vertical ? "overflow-y-auto" : "overflow-x-auto"} [scrollbar-width:none]` : ""
+				}`}
+				style={{ gap }}
+				// 托手/空格态下画布根节点会在 pointerdown 时 setPointerCapture 接管平移，
+				// 指针捕获会把 click 改派给画布根，工具栏按钮就永远点不动了（切不回选择工具）。
+				onPointerDown={(event) => event.stopPropagation()}
+				onPointerMove={(event) => event.stopPropagation()}
+				onPointerUp={(event) => event.stopPropagation()}
+			>
+				{slots.map((slot) => {
+					if (slot.type === "divider") {
 						return (
-							<button
+							<span
 								key={slot.key}
-								ref={(element) => {
-									slotRefs.current[index] = element;
-								}}
+								className={`shrink-0 bg-border ${vertical ? "h-px" : "w-px"}`}
+								style={{ [vertical ? "width" : "height"]: iconSize * 0.55 }}
+								aria-hidden
+							/>
+						);
+					}
+
+					if (slot.type === "notes-switch") {
+						return (
+							<NotesVisibilitySwitch
+								key={slot.key}
+								visible={notesVisible}
+								onToggle={onToggleNotes}
+								// 与左邻的备注工具拼成一颗胶囊：同底色、贴在一起（抵掉 dock 的 gap）。
+								joinedActive={tool === "note"}
+								size={iconSize}
+								style={{ marginLeft: -gap }}
+							/>
+						);
+					}
+
+					return (
+						<Tooltip key={slot.key} content={slot.label} side={tooltipSide}>
+							<button
 								type="button"
-								title={slot.label}
 								aria-label={slot.label}
 								aria-pressed={slot.active}
 								disabled={slot.disabled}
 								onClick={slot.onClick}
-								className={`relative z-[1] flex shrink-0 origin-bottom items-center justify-center rounded-full border border-transparent outline-none will-change-transform focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40 ${
-									slot.active
-										? "bg-primary text-primary-foreground"
-										: "bg-secondary text-foreground hover:bg-accent"
-								} ${slot.disabled ? "pointer-events-none opacity-40" : ""} ${slot.wide ? "px-2.5" : ""} ${slot.key === "note" ? "rounded-r-none" : ""} ${scale > 1.02 ? "z-[2]" : ""}`}
+								className={`relative flex shrink-0 items-center justify-center rounded-full border border-transparent outline-none transition-colors focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40 ${
+									slot.active ? "bg-primary text-primary-foreground" : "bg-secondary text-foreground hover:bg-accent"
+								} ${slot.disabled ? "pointer-events-none opacity-40" : ""} ${slot.wide ? "px-2.5" : ""} ${
+									slot.key === "note" && !vertical ? "rounded-r-none" : ""
+								}`}
 								style={{
 									width: slot.wide ? undefined : iconSize,
 									minWidth: slot.wide ? iconSize + 12 : undefined,
 									height: iconSize,
-									transform: `scale(${scale})`,
-									transition: dockTransition(reducedMotion),
 								}}
 							>
 								{slot.content}
@@ -467,9 +404,9 @@ export const ControlBar = memo(function ControlBar({
 									</span>
 								) : null}
 							</button>
-						);
-					})}
-				</div>
+						</Tooltip>
+					);
+				})}
 			</div>
 		</div>
 	);

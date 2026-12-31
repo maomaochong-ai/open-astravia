@@ -227,7 +227,7 @@
 	"tool.astravia_design_notes": "Design notes",
 	"controlbar.note": "Comment",
 	"notes.drawer.title": "Notes",
-	"notes.drawer.empty": "No notes yet. Use the comment tool in the bottom bar (shortcut C) to pin one anywhere on the canvas.",
+	"notes.drawer.empty": "No notes yet. Use the comment tool in the toolbar (shortcut C) to pin one anywhere on the canvas.",
 	"notes.drawer.pending": "Pending ({{count}})",
 	"notes.drawer.resolved": "Resolved ({{count}})",
 	"notes.drawer.clearResolved": "Clear resolved",

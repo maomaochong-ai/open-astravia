@@ -10,8 +10,8 @@ vi.mock("@astravia-org/plugin-sdk", () => ({
 
 import { act } from "react";
 import { createRoot } from "react-dom/client";
-import { BottomPanel } from "../src/canvas/BottomPanel";
 import { FrameSizePanel } from "../src/canvas/FrameSizeUi";
+import { ToolPanel } from "../src/canvas/ToolPanel";
 import { formatSize, placeNewFrame, presetSize, SIZE_CATEGORIES } from "../src/astravia-design/size-presets";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -105,9 +105,9 @@ it("bottom panel tabs switch category and a card click creates that size", () =>
 
 it("bottom panel is inert while closed and interactive when open", () => {
 	const view = mount(
-		<BottomPanel open={false} label="panel">
+		<ToolPanel side="bottom" open={false} label="panel">
 			<button type="button">x</button>
-		</BottomPanel>,
+		</ToolPanel>,
 	);
 	const panel = () => view.host.querySelector("section") as HTMLElement;
 	expect(panel().inert).toBe(true);
@@ -115,9 +115,9 @@ it("bottom panel is inert while closed and interactive when open", () => {
 	view.cleanup();
 
 	const open = mount(
-		<BottomPanel open label="panel">
+		<ToolPanel side="bottom" open label="panel">
 			<button type="button">x</button>
-		</BottomPanel>,
+		</ToolPanel>,
 	);
 	expect((open.host.querySelector("section") as HTMLElement).inert).toBe(false);
 	open.cleanup();
@@ -141,5 +141,26 @@ it("resize mode jumps to the frame's category, marks the matching card and says 
 	expect(current[0]?.textContent).toContain("1376 × 1032");
 	act(() => cards[1]?.click());
 	expect(picked).toEqual([{ width: 1210, height: 834, radius: 18 }]);
+	view.cleanup();
+});
+
+it("right panel sits beside the vertical toolbar and stacks presets in a vertically scrolling grid", () => {
+	const created: Array<{ width: number; height: number }> = [];
+	const view = mount(
+		<ToolPanel side="right" open offsetTop={40} label="panel">
+			<FrameSizePanel target={null} vertical onPick={(size) => created.push(size)} />
+		</ToolPanel>,
+	);
+	const panel = view.host.querySelector("section") as HTMLElement;
+	expect(panel.style.right).toBe("62px");
+	expect(panel.style.top).toBe("96px");
+	expect(panel.style.height).toBe("");
+	expect(view.host.querySelector("[role='tabpanel']")?.className).toContain("overflow-y-auto");
+	// 分类只剩图标，名字留给读屏和悬停提示。
+	const paper = view.host.querySelector<HTMLButtonElement>("[role='tab'][aria-label='canvas.size.category.paper']");
+	expect(paper?.textContent).toBe("");
+	act(() => paper?.click());
+	act(() => view.host.querySelector<HTMLButtonElement>("[role='tabpanel'] button")?.click());
+	expect(created).toEqual([{ width: 794, height: 1123 }]);
 	view.cleanup();
 });

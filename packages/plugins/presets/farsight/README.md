@@ -11,9 +11,10 @@
   采集 16kHz WAV 并调用本机 SenseVoice（`127.0.0.1:8081`，不可用时回退本机 Whisper `127.0.0.1:8080`），
   服务都不可达再回退流式识别；活动 Tab 模型库经 `ctx.downloads` 复用
   宿主下载管理器（`downloads.manage` 权限）。
+- **看屏大脑默认跟随宿主 Agent 模型**：默认 `host-agent` 复用 Astravia 已配置的模型供应商（`ctx.ai.complete`）；插件 SDK 的 AI 请求现已支持 `images`，窗口截图会随请求交给多模态模型，若当前模型不支持图片则自动退回元素表文本规划。设置页仍可选本机 Qwen2.5-VL 或 Ollama 做完全离线截图看屏。
 - **分级本地大脑**（纯本地，无云端）：
-  - `src/instant-commands.ts` — 即时指令（<1ms 正则，含「再来一次」15s 窗口与多子句拒绝）；
-  - `src/quick-rules.ts` — 快速规则（正则映射到自有窗口元素、搜索 URL；按可见名通用点击/聚焦输入；
+  - `src/instant-commands.ts` — 仅保留视口/编辑原语（不含打开应用等语义指令，打开应用统一交给模型规划器）；
+  - `src/quick-rules.ts` — 快速规则（正则映射到自有窗口元素；搜索/打开链接/打开应用等语义指令交给模型规划器；
     「让 Agent …」交给宿主活动会话；按连接词拆分为顺序子句，Guide 模式只输出只读引导标注）；
   - `src/vision-planner.ts` — 本地视觉看屏：把「窗口截图 + 元素表 + 最近两轮历史 + 轮次/已执行步骤」
     发往本机 OpenAI 兼容端点（内置 Qwen2.5-VL `127.0.0.1:8086` 或本机 Ollama `127.0.0.1:11434`），
@@ -52,8 +53,16 @@
   执行记录，实时订阅活动流并在失败行提供重试与交给 Agent、在待确认行提供确认/跳过。
 - **悬浮胶囊**（`src/capsule.tsx`，全局插槽）：圆球/展开/隐藏三态、可拖拽、麦克风（流式档经 `ctx.speech`
   复用宿主语音输入；本地精修档按 RMS 检测说完后整句转写并回退流式）与文本指令输入、操控屏幕/全双工/
-  语音播报/模式运行时开关；本地整句录音与全双工输入时在状态旁显示 5 柱实时音量（`src/voice-levels.ts`）；
+  语音播报/模式运行时开关；模式切换与活动面板标签页复用宿主 `SegmentedControl`；液态玻璃球体 + 状态传感点，
+  品牌图标使用 `tabler:eye-spark`；本地整句录音与全双工输入时在状态旁显示 5 柱实时音量（`src/voice-levels.ts`）；
   显示/隐藏在宿主快捷键设置中可配置（默认 `Alt+Space`）。
+- **语音与历史回放**：宿主输入框与千里眼各自的语音会话按 sessionId 隔离，千里眼听写不会写入宿主对话输入框；实时转写显示在活动面板；模型规划通过流式输出写入执行轨迹，活动面板历史详情以对话形式展示「用户指令 → Agent 思考/规划流式输出 → 执行过程 → 最终回复」，点击记录即可回放。
+- **输入与语音稳定性**：
+- **热重载/重激活安全**：
+- **胶囊权限卡**：跨应用权限缺失时在胶囊下方显示紧凑权限卡，可直接向系统请求辅助功能/屏幕录制权限或打开设置页。
+- **人工接管保护**：
+  标注（活动面板的确认/重试按钮被标记为允许点击，不会误触接管）；执行状态会写入活动流。
+- **平台能力说明**：MLX 原生模型（AmphionLive、Dexter）仅 macOS（Apple Silicon）可运行并标注说明；Qwen2.5-VL 在 Windows/Linux 通过本机 Ollama 复用同一看屏入口；设置页系统权限区在 Windows/Linux 隐藏无需手动授权的辅助功能/屏幕录制与跨应用权限入口，仅保留麦克风与语音识别。
 - **流式转写边说边执行**（`src/transcript-clauses.ts`）：流式识别的部分转写按标点切出已完成子句并串行提交执行，
   最终转写按已消费前缀去重（含忽略空白/标点的兜底匹配），不会重复执行同一子句；停止或开启新一轮识别时清空缓存。
 - **全双工交互**（`src/duplex-client.ts`）：连接本机 AmphionLive WebSocket（16kHz PCM16 / 80ms 帧、
@@ -62,9 +71,11 @@
 - **共享偏好**（`src/preferences.ts`）：`astravia.farsight.*` localStorage 键 + 事件总线；宿主设置页
   「千里眼」tab 直接读写同一份键。
 - **宿主设置页**：`apps/desktop/src/renderer/domains/settings/components/FarsightSettings.tsx`，
-  四块：系统权限 / 看屏大脑 / 语音与操控偏好 / 本地模型库（HuggingFace / hf-mirror 延迟择优，单文件与多文件模型
+  四块：系统权限（麦克风、宿主语音状态、辅助功能、屏幕录制与统一权限页入口）/ 看屏大脑（默认跟随 Agent 模型，
+  可切本地 Qwen2.5-VL / Ollama）/ 语音与操控偏好 / 本地模型库（HuggingFace / hf-mirror 延迟择优，单文件与多文件模型
   经仓库树清单 `apps/desktop/src/renderer/domains/settings/farsight/model-library.ts` 解析后交由宿主下载管理器，
-  支持进度、暂停 / 继续 / 取消 / 删除与定位）。
+  支持进度、暂停 / 继续 / 取消 / 删除与定位；非 macOS 平台仍可下载但标注仅 macOS 可运行；设置页可直接启停受管 EOU 服务）。
+  看屏大脑下拉列表按宿主/本地模型/本机 Ollama 分组，实时展示本地视觉模型的未下载/已下载/运行中状态，并在窗口聚焦时重新探测 Ollama 模型；活动栏概览改为目标分解/执行概览/当前会话布局，移除重复的模型库入口；胶囊与下方卡片居中对齐，支持一键打开设置，移除外层光圈阴影，聆听时实时显示转写与音量；全双工不可用时不回退流式 ASR，直接提示解决方法。
 
 ## EOU 运行时归档
 
@@ -80,10 +91,22 @@ node scripts/build-eou-runtime.mjs --platform win32-x64   # 或 darwin-arm64 / l
 真实权重由本地模型库下载到 `downloads/farsight/livekit-eou/`（`onnx/model_q8.onnx`、`tokenizer.json`、
 `languages.json`），下载完成且服务就绪后 `/eou` 使用宿主分配的动态回环端口，未就绪时回退默认 8085 或启发式。
 
-## 待补齐（依赖受管服务二进制与原生验证）
+## 受管服务与运行时依赖
 
-- Qwen2.5-VL（MLX）、AmphionLive、Dexter、SenseVoice / Whisper 的受管服务进程（客户端/请求协议、权重下载与本地就绪探测已实现，服务端代码与受管启动待补齐；当前调用本机已运行的对端服务）。
-- 其他模型的设置页启停控制与跨平台视觉/指针运行时（当前仅 `livekit-eou` 具备受管服务启停）。
+- **Qwen2.5-VL**：按参考项目的“下载而非随包携带”方式实现。macOS 插件包只内嵌很小的 host-node 运行器脚本与 `mlx_vlm_server.py`，首次启动时自动创建 Python venv（优先 uv，其次 python3）并 `pip install mlx-vlm pillow`，再以权重目录启动 127.0.0.1:8086；Windows/Linux 复用本机 Ollama：只要已安装 Ollama 并拉取 `qwen2.5vl:7b`，运行器会作为 8086 代理转发到 Ollama（也可直接在设置页选择本机 Ollama 模型）。设置页与活动面板模型库均可启动/停止，模型库按语音识别 / 停顿识别 / 看屏与指针分组并显示下载大小。
+- **EOU**：已有受管 host-node 服务与归档校验。
+- **AmphionLive、Dexter、SenseVoice / Whisper**：与参考项目一致，应用只负责下载权重与健康探测，需要本机对应服务进程运行；未运行时不静默降级（例如全双工不可用会明确提示如何启动或切回）。
+
+### Windows 本地看屏使用流程
+
+1. 安装 [Ollama](https://ollama.com/) 并保持其服务运行。
+2. 在终端执行 `ollama pull qwen2.5vl:7b`（约 5–6 GB，由 Ollama 管理下载）。
+3. 打开 设置 → 千里眼 → 默认看屏模型，下拉列表的「本机 Ollama」分组会出现 `qwen2.5vl:7b`，直接选择即可；也可以到 模型库 → 看屏与指针 → Qwen2.5-VL 点击「启动」，由托管代理自动使用本机 Ollama。
+4. 没有 Ollama 或未拉取该模型时，启动会明确报错并提示上述命令，不会假装就绪或静默回退到云端。
+
+## 待补齐
+
+- 其他模型的设置页启停控制与跨平台视觉/指针运行时（当前 Qwen2.5-VL 与 `livekit-eou` 具备受管启停）。
 - 跨应用 frontmost：macOS 通过 appshot Swift helper（`--elements` / `--act`）与专属光标浮层实现（Swift 侧未在 macOS 编译验证）；
   Windows 通过 UI Automation + SendInput PowerShell 脚本实现（已用受控窗口验证元素树、截图、点击与输入）。
 
