@@ -38,6 +38,19 @@ The Worker answers with `astravia.remote.v2`. WebRTC signaling uses `astravia.de
 
 Both rooms answer the text `ping` with `pong` through `setWebSocketAutoResponse`, so keepalives never wake a hibernated object and idle pairs accrue no billable duration. The Worker performs one SHA-256 per upgrade and no storage writes on the forwarding path.
 
+## Deployment
+
+The production relay is a Cloudflare Worker at `relay.astravia.dev` (see `wrangler.jsonc`). Deploy after logging in to the Cloudflare account that owns the `astravia.dev` zone:
+
+```bash
+cd apps/remote-relay
+bunx wrangler login
+bun run deploy
+curl https://relay.astravia.dev/health
+```
+
+Health should return `{"status":"ok","protocolVersion":2}`. Desktop and both phone apps default to `wss://relay.astravia.dev`; the Worker must be deployed before cross-network pairing can reach it.
+
 ## Local verification
 
 ```bash

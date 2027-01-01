@@ -1,4 +1,4 @@
-import { INVITE_TOKEN_HEADERS, type RemoteInviteEnvelope } from "@astravia/remote-control";
+import { INVITE_TOKEN_HEADER, type RemoteInviteEnvelope } from "@astravia/remote-control";
 
 /**
  * The relay's invite mailbox as the desktop uses it: put a sealed invite
@@ -24,9 +24,8 @@ export class RemoteInviteMailboxError extends Error {
 	}
 }
 
-/** 两个头名同一个令牌：默认中继是上游部署的实例，只认旧头名；自有中继两个都认。 */
 function tokenHeaders(token: string): Record<string, string> {
-	return Object.fromEntries(INVITE_TOKEN_HEADERS.map((name) => [name, token]));
+	return { [INVITE_TOKEN_HEADER]: token };
 }
 
 export function createRemoteInviteMailbox(fetchImpl: typeof fetch = fetch): RemoteInviteMailbox {

@@ -1,12 +1,12 @@
 {
 	"$schema": "./node_modules/wrangler/config-schema.json",
 	"name": "astravia-remote-relay",
-	"account_id": "0357cf29270289865e31d10d38ffecec",
+	"account_id": "e18fbffd2633e766a234004b99a3f73f",
 	"main": "src/index.ts",
 	"compatibility_date": "2026-03-10",
 	"workers_dev": true,
 	"routes": [
-		{ "pattern": "relay.flowerwine.dpdns.org", "custom_domain": true }
+		{ "pattern": "relay.astravia.dev", "custom_domain": true }
 	],
 	"observability": {
 		"enabled": true,
