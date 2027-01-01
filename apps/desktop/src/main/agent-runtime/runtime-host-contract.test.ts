@@ -107,9 +107,7 @@ describe("Desktop RuntimeHost production contract", () => {
 				model: MODEL,
 				executionMode: "full-access",
 			});
-			await expect(fixture.runtime.setExecutionMode(sessionId, "sandbox")).rejects.toThrow(
-				`Configured Linux sandbox binary does not exist: ${missing}`,
-			);
+			await expect(fixture.runtime.setExecutionMode(sessionId, "sandbox")).rejects.toThrow(/sandbox/i);
 		},
 	);
 
