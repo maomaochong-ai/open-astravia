@@ -1,5 +1,9 @@
 // @vitest-environment jsdom
 import { defaultConversationFilterAtom, tagConversationFilter } from "@shared/store/atoms";
+import {
+	standaloneActivityByScopeAtom,
+	standaloneStateByScopeAtom,
+} from "@shared/store/standalone-activity-atoms";
 import { renderHook } from "@testing-library/react";
 import { getDefaultStore } from "jotai";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -68,6 +72,26 @@ describe("useProjectsPanelModel.defaultNewSession", () => {
 		expect(navigateSpy).toHaveBeenCalledWith({
 			to: "/new-session",
 			search: { cwd: encodeURIComponent("/repo/a") },
+		});
+	});
+
+	it("独立模式停在其他标签时点新建会话，切回该项目的「新会话」标签", () => {
+		const store = getDefaultStore();
+		const scope = "new:/repo/a";
+		store.set(
+			standaloneActivityByScopeAtom,
+			new Map([[scope, { enabled: true, keys: ["file" as const], active: "file" as const }]]),
+		);
+		const { result } = renderHook(() =>
+			useProjectsPanelModel({ filter: "all", onOpenSession: vi.fn() }),
+		);
+
+		result.current.actions.defaultNewSession("/repo/a");
+
+		expect(store.get(standaloneStateByScopeAtom)(scope)).toEqual({
+			enabled: true,
+			keys: ["file"],
+			active: null,
 		});
 	});
 });

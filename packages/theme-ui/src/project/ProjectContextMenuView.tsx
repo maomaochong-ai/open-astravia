@@ -5,6 +5,7 @@ export type ProjectContextMenuScope = "conversation" | "claw";
 
 export interface ProjectContextMenuViewLabels {
 	openInFolder: string;
+	copyProjectPath: string;
 	manageSessions: string;
 	archiveProject: string;
 	removeFromList: string;
@@ -27,6 +28,7 @@ export interface ProjectContextMenuViewProps {
 	onClearClaw?: () => void;
 	onClearConversation?: () => void;
 	onClose: () => void;
+	onCopyPath?: () => void;
 	onManageSessions?: () => void;
 	onOpenClawSettings?: () => void;
 	onOpenInFolder: () => void;
@@ -47,6 +49,7 @@ export function ProjectContextMenuView({
 	onClearClaw,
 	onClearConversation,
 	onClose,
+	onCopyPath,
 	onManageSessions,
 	onOpenClawSettings,
 	onOpenInFolder,
@@ -57,6 +60,7 @@ export function ProjectContextMenuView({
 	const items: ContextMenuNode[] = [];
 	if (onManageSessions) items.push({ kind: "item", id: "manage", label: labels.manageSessions, iconClassName: "icon-[solar--checklist-minimalistic-linear]", onSelect: onManageSessions });
 	if (!isDefault && canOpenInFolder) items.push({ kind: "item", id: "folder", label: labels.openInFolder, iconClassName: "icon-[solar--folder-open-linear]", onSelect: onOpenInFolder });
+	if (onCopyPath) items.push({ kind: "item", id: "copy-path", label: labels.copyProjectPath, iconClassName: "icon-[solar--copy-linear]", onSelect: onCopyPath });
 	items.push(...extraItems);
 	if (isDefault && defaultScope === "conversation" && onClearConversation) items.push({
 		kind: "item", id: "clear-conversation", label: labels.clearConversation, title: clearConversationDisabled ? labels.clearConversationDisabled : undefined,

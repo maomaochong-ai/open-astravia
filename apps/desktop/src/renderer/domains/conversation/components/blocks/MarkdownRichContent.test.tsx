@@ -67,11 +67,14 @@ describe("Markdown rich content user flows", () => {
 		await screen.findByText(/Preview will appear/, {}, { timeout: 3000 });
 		expect(screen.queryByTitle("HTML preview")).toBeNull();
 		view.rerender(<MarkdownContent {...environment} text={text} />);
-		await screen.findByTitle("HTML preview");
+		const preview = await screen.findByTitle("HTML preview");
+		expect(preview.getAttribute("sandbox")).toBe("allow-scripts");
+		expect((preview as HTMLIFrameElement).style.colorScheme).toBe("dark");
+		expect(preview.getAttribute("srcdoc") ?? "").toContain("background:#0f1115");
 		fireEvent.click(screen.getByRole("button", { name: "Run JavaScript" }));
-		expect(screen.getByTitle("HTML preview").getAttribute("sandbox")).toBe("");
+		expect(screen.getByTitle("HTML preview").getAttribute("sandbox")).toBe("allow-scripts");
 		view.rerender(<MarkdownContent {...environment} text={text} onOpenFile={() => undefined} />);
-		expect(screen.getByTitle("HTML preview").getAttribute("sandbox")).toBe("");
+		expect(screen.getByTitle("HTML preview").getAttribute("sandbox")).toBe("allow-scripts");
 	});
 
 	it("keeps a full raw HTML page with blank lines in one preview", async () => {
@@ -143,20 +146,20 @@ describe("Markdown rich content user flows", () => {
 		const view = render(<RichCodeBlock {...environment} lang="html" code={code} live />);
 		expect(screen.queryByTitle("HTML preview")).toBeNull();
 		view.rerender(<RichCodeBlock {...environment} lang="html" code={code} />);
-		expect(screen.getByTitle("HTML preview").getAttribute("sandbox")).toBe("");
+		expect(screen.getByTitle("HTML preview").getAttribute("sandbox")).toBe("allow-scripts");
 		fireEvent.click(screen.getByRole("button", { name: "Run JavaScript" }));
-		expect(screen.getByTitle("HTML preview").getAttribute("sandbox")).toBe("");
+		expect(screen.getByTitle("HTML preview").getAttribute("sandbox")).toBe("allow-scripts");
 		await waitFor(() => expect(host.openHtml).toHaveBeenCalledWith(code));
 		view.rerender(<RichCodeBlock {...environment} lang="html" code={`${code}<p>New</p>`} />);
 		expect(close).toHaveBeenCalled();
-		expect(screen.getByTitle("HTML preview").getAttribute("sandbox")).toBe("");
+		expect(screen.getByTitle("HTML preview").getAttribute("sandbox")).toBe("allow-scripts");
 		fireEvent.click(screen.getByRole("button", { name: "Run JavaScript" }));
 		Object.defineProperty(document, "hidden", { configurable: true, value: true });
 		act(() => document.dispatchEvent(new Event("visibilitychange")));
 		expect(screen.queryByTitle("HTML preview")).toBeNull();
 		Object.defineProperty(document, "hidden", { configurable: true, value: false });
 		act(() => document.dispatchEvent(new Event("visibilitychange")));
-		expect(screen.getByTitle("HTML preview").getAttribute("sandbox")).toBe("");
+		expect(screen.getByTitle("HTML preview").getAttribute("sandbox")).toBe("allow-scripts");
 	});
 
 	it("bounds script lifetime and retains source access for oversized content", () => {
@@ -164,7 +167,7 @@ describe("Markdown rich content user flows", () => {
 		const view = render(<RichCodeBlock {...environment} lang="html" code="<p>Page</p>" />);
 		fireEvent.click(screen.getByRole("button", { name: "Run JavaScript" }));
 		act(() => vi.advanceTimersByTime(30_000));
-		expect(screen.getByTitle("HTML preview").getAttribute("sandbox")).toBe("");
+		expect(screen.getByTitle("HTML preview").getAttribute("sandbox")).toBe("allow-scripts");
 		expect(screen.getByText(/Preview paused/)).toBeTruthy();
 		view.rerender(<RichCodeBlock {...environment} lang="html" code={"x".repeat(256_001)} />);
 		expect(screen.queryByTitle("HTML preview")).toBeNull();
@@ -188,11 +191,11 @@ describe("Markdown rich content user flows", () => {
 		expect(screen.queryByTitle("HTML preview")).toBeNull();
 		act(() => intersect?.([{ isIntersecting: true }]));
 		fireEvent.click(screen.getByRole("button", { name: "Run JavaScript" }));
-		expect(screen.getByTitle("HTML preview").getAttribute("sandbox")).toBe("");
+		expect(screen.getByTitle("HTML preview").getAttribute("sandbox")).toBe("allow-scripts");
 		act(() => intersect?.([{ isIntersecting: false }]));
 		expect(screen.queryByTitle("HTML preview")).toBeNull();
 		act(() => intersect?.([{ isIntersecting: true }]));
-		expect(screen.getByTitle("HTML preview").getAttribute("sandbox")).toBe("");
+		expect(screen.getByTitle("HTML preview").getAttribute("sandbox")).toBe("allow-scripts");
 	});
 
 	it("renders at a bounded cadence under continuous arrivals, flushes the final value and cancels offscreen work", () => {

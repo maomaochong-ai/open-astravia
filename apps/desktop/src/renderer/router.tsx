@@ -12,6 +12,7 @@ import {
 	loadChatPage,
 	loadKnowledgeBasePage,
 	loadNewSessionPage,
+	loadPluginRecordViewRoute,
 	loadPluginWorkspaceViewRoute,
 	loadSessionViewerPage,
 	loadSettingsPage,
@@ -47,6 +48,7 @@ const KnowledgeBaseListPage = lazyRoutePage(async () => ({
 	default: (await import("./domains/knowledge-base/components/KnowledgeBaseListPage")).KnowledgeBaseListPage,
 }));
 const PluginWorkspaceViewRoute = lazyRoutePage(loadPluginWorkspaceViewRoute);
+const PluginRecordViewRoute = lazyRoutePage(loadPluginRecordViewRoute);
 const ThemePageRoute = lazyRoutePage(async () => ({
 	default: (await import("./shared/theme/pages/ThemePageRoute")).ThemePageRoute,
 }));
@@ -277,6 +279,19 @@ const pluginWorkspaceViewRoute = createRoute({
 	pendingComponent: NoPendingComponent,
 });
 
+const pluginRecordViewRoute = createRoute({
+	getParentRoute: () => rootRoute,
+	path: "/record/$pluginId/$recordType/$recordId",
+	validateSearch: (search: Record<string, unknown>) => ({
+		...(typeof search.title === "string" && search.title.trim()
+			? { title: search.title.trim().slice(0, 200) }
+			: {}),
+		...(isWorkspaceViewParams(search.params) ? { params: search.params } : {}),
+	}),
+	component: PluginRecordViewRoute,
+	pendingComponent: NoPendingComponent,
+});
+
 const routeTree = rootRoute.addChildren([
 	indexRoute,
 	automationRoute,
@@ -300,6 +315,7 @@ const routeTree = rootRoute.addChildren([
 	legacyNewSessionRoute,
 	sessionViewerRoute,
 	pluginWorkspaceViewRoute,
+	pluginRecordViewRoute,
 	themePageRoute,
 ]);
 

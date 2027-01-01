@@ -24,6 +24,7 @@ vi.mock("../hooks/useChatViewModel", () => ({
 		model: {
 			cwd: "/work",
 			sessionId: "session-a",
+			standaloneScope: "session-a",
 			exporting: false,
 			exportTitle: "My session",
 			header: { exportDisabled: false, exporting: false, exportTitle: "export", panelOpen: false, panelTitle: "panel" },

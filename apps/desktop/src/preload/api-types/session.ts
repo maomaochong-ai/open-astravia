@@ -70,6 +70,21 @@ export type AgentMode = string;
 
 /** Desktop 在 Runtime 基础状态上组合的 Coding Agent 产品状态。 */
 /** Snapshot returned by `session.attach`: durable history plus the Turn replayed as events. */
+export interface DesktopHistoryPageRequest {
+	/** 读取该下标之前的历史页；省略表示从最新一条开始向旧读取。 */
+	readonly before?: number;
+	readonly limit?: number;
+}
+
+export interface DesktopHistoryPage {
+	readonly items: HistoryEntry[];
+	readonly start: number;
+	readonly total: number;
+	/** 下一页的 before 游标；null 表示已经读到最早一条。 */
+	readonly nextBefore: number | null;
+	readonly cursor: HistoryCursor;
+}
+
 export interface DesktopSessionAttachmentSnapshot {
 	/**
 	 * 完整历史。调用方带上与本地一致的游标且服务端历史未变时省略，此时用
@@ -78,8 +93,18 @@ export interface DesktopSessionAttachmentSnapshot {
 	readonly history?: HistoryEntry[];
 	/** 服务端历史与调用方携带的游标完全一致：本地历史可以直接沿用，不必再传一遍。 */
 	readonly historyUnchanged?: boolean;
+	/**
+	 * 历史仍在主进程，调用方先用首屏片段保持可交互，空闲时再通过 getFullHistory 取完整历史。
+	 * 只用于大文件截断预览：避免 attach 响应再把数十 MB 历史同步克隆一次阻塞渲染线程。
+	 */
+	readonly historyDeferred?: boolean;
 	/** Messages of this Turn are rebuilt from the replayed events, not from `history`. */
 	readonly runningTurnId?: string;
+}
+
+export interface DesktopSessionAttachOptions {
+	/** 先不回传完整历史，由渲染端在首屏稳定后取。 */
+	readonly deferHistory?: boolean;
 }
 
 export interface DesktopSessionStateSnapshot extends SessionStateSnapshot {
@@ -212,6 +237,7 @@ export interface DesktopSessionApi {
 		 * 避免打开会话时同一份完整历史过两次 IPC。
 		 */
 		historyCursor?: HistoryCursor | null,
+		options?: DesktopSessionAttachOptions,
 	): Promise<() => void>;
 	/** ask_user_question：监听主进程发来的提问请求（携 sessionId + questions）。 */
 	onQuestionRequest(handler: (request: CodingAgentQuestionFunctionRequest) => void): () => void;
@@ -301,6 +327,8 @@ export interface DesktopSessionApi {
 	 * 长会话每回合结束时用这条替代 {@link getFullHistory}，避免整份重传与整表重算。
 	 */
 	getHistorySince(sessionId: string, cursor: HistoryCursor | null): Promise<HistoryDelta>;
+	/** 从末尾按回合边界分页读取历史，避免超大旧会话一次 IPC 克隆整份历史。 */
+	getHistoryPage(sessionId: string, request?: DesktopHistoryPageRequest): Promise<DesktopHistoryPage>;
 	/** Prepare re-edit: set leaf to parent of user entry; returns text. Call before prompt. */
 	navigateForEdit(sessionId: string, entryId: string): Promise<{ text: string; cancelled: boolean }>;
 	/** Switch leaf to tip of subtree at entryId (sibling branch view). */
@@ -313,6 +341,8 @@ export interface DesktopSessionApi {
 	forkSession(sessionId: string, entryId: string): Promise<{ path: string; text: string }>;
 	delete(sessionPath: string): Promise<void>;
 	rename(sessionPath: string, name: string): Promise<void>;
+	/** Persist a host-only custom entry (e.g. plugin UI turn); ignored by model context. */
+	appendMetadata(sessionId: string, customType: string, data?: unknown): Promise<void>;
 	autoTitle(sessionId: string, userText: string, assistantText: string): Promise<string | null>;
 	/**
 	 * 输入预测：基于最近几轮对话文本，预测用户下一个可能输入的 prompt，返回 0-3 条

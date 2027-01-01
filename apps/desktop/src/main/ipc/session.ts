@@ -40,7 +40,7 @@ import { assertProjectSupportsExecutionMode, isUnavailableModel } from "@astravi
 import { isMcpJsonValue, type McpJsonObject } from "@astravia/runtime-mcp";
 import { readSessionHistoryTail, SESSION_PREVIEW_TAIL_BYTES } from "@astravia/runtime-node/conversation";
 import { BrowserWindow, ipcMain, type WebContents } from "electron";
-import { type HistoryCursor, historyDelta } from "../../shared/history-delta.js";
+import { type HistoryCursor, historyDelta, historyPage } from "../../shared/history-delta.js";
 import type { DesktopMcpAppResourceRead, DesktopMcpAppToolCall } from "../../shared/mcp-app.js";
 import type { DesktopMcpElicitationResponse, DesktopMcpElicitationValue } from "../../shared/mcp-interaction.js";
 import { PLUGIN_CONTRIBUTION_CHANNELS } from "../../shared/plugin-ipc.js";
@@ -55,7 +55,7 @@ import { stopMonitoringRuntimeSession } from "../app-monitor/app-monitor-service
 import { withUserExecutionMode } from "../config/desktop-config-store.js";
 import { clearFinishedWork } from "../conversations/clear-finished-work";
 import { createToolCallDeltaCoalescer } from "../conversations/coalesce-tool-call-deltas.js";
-import { onConversationListChanged } from "../conversations/conversation-list-events.js";
+import { emitConversationListChanged, onConversationListChanged } from "../conversations/conversation-list-events.js";
 import { getDesktopConversationService } from "../conversations/desktop-conversation-service.js";
 import { DesktopGoalController } from "../conversations/desktop-goal-controller.js";
 import {
@@ -217,6 +217,7 @@ const CHANNELS = {
 	GET_MESSAGES: "astravia:session:get-messages",
 	DELETE: "astravia:session:delete",
 	RENAME: "astravia:session:rename",
+	APPEND_METADATA: "astravia:session:append-metadata",
 	AUTO_TITLE: "astravia:session:auto-title",
 	NEXT_PROMPT_SUGGESTIONS: "astravia:session:next-prompt-suggestions",
 	DISPOSE: "astravia:session:dispose",
@@ -224,6 +225,7 @@ const CHANNELS = {
 	// 增量历史：带上客户端已看到的游标，只回新增的尾部。与 GET_FULL_HISTORY 并存，
 	// 旧调用方（插件、老渲染层）继续走全量。
 	GET_HISTORY_SINCE: "astravia:session:get-history-since",
+	GET_HISTORY_PAGE: "astravia:session:get-history-page",
 	NAVIGATE_FOR_EDIT: "astravia:session:navigate-for-edit",
 	SWITCH_BRANCH: "astravia:session:switch-branch",
 	DELETE_MESSAGE: "astravia:session:delete-message",
@@ -1506,6 +1508,15 @@ export function registerSessionIpc(webContents: WebContents): {
 		return historyDelta(getRuntime().getFullHistory(sessionId), parseHistoryCursor(cursor));
 	});
 
+	ipcMain.handle(CHANNELS.GET_HISTORY_PAGE, async (_event, sessionId: unknown, request: unknown) => {
+		assertNonEmptyString(sessionId, "sessionId");
+		const options =
+			typeof request === "object" && request !== null ? (request as { before?: unknown; limit?: unknown }) : {};
+		const before = typeof options.before === "number" && Number.isFinite(options.before) ? options.before : undefined;
+		const limit = typeof options.limit === "number" && Number.isFinite(options.limit) ? options.limit : undefined;
+		return historyPage(getRuntime().getFullHistory(sessionId), before, limit);
+	});
+
 	ipcMain.handle(CHANNELS.NAVIGATE_FOR_EDIT, async (_event, sessionId: unknown, entryId: unknown) => {
 		assertNonEmptyString(sessionId, "sessionId");
 		assertNonEmptyString(entryId, "entryId");
@@ -1559,7 +1570,14 @@ export function registerSessionIpc(webContents: WebContents): {
 				userText,
 				assistantText,
 			});
-			if (title) await getRuntime().renameSessionById(sessionId, title);
+			if (title) {
+				await getRuntime().renameSessionById(sessionId, title);
+				const sessionPath = getRuntime().getSessionPath(sessionId);
+				if (sessionPath) {
+					const cwd = await readSessionCwdFromHeader(sessionPath).catch(() => undefined);
+					if (cwd) emitConversationListChanged({ cwd, sessionPath });
+				}
+			}
 			return title;
 		},
 	);
@@ -1576,6 +1594,13 @@ export function registerSessionIpc(webContents: WebContents): {
 			];
 		},
 	);
+
+	ipcMain.handle(CHANNELS.APPEND_METADATA, async (_event, sessionId: unknown, customType: unknown, data: unknown) => {
+		assertNonEmptyString(sessionId, "sessionId");
+		assertNonEmptyString(customType, "customType");
+		if (customType.length > 128) throw new Error("customType is too long");
+		await getRuntime().appendSessionMetadataEntry(sessionId, customType, data);
+	});
 
 	ipcMain.handle(CHANNELS.DISPOSE, async (_event, sessionId: unknown) => {
 		assertNonEmptyString(sessionId, "sessionId");
@@ -2035,29 +2060,43 @@ export function registerSessionIpc(webContents: WebContents): {
 	// Subscribe and read history as one snapshot: the running Turn is replayed
 	// from its start before this reply, and the preload holds those events until the
 	// renderer has applied the snapshot.
-	ipcMain.handle(CHANNELS.ATTACH, async (_event, sessionId: unknown, historyCursor: unknown) => {
-		assertNonEmptyString(sessionId, "sessionId");
-		const subscriptionId = `${sessionId}:${randomUUID()}`;
-		const forwarder = forwardSessionEvents(sessionId, subscriptionId);
-		const attachment = getRuntime().attach(sessionId, forwarder.listener);
-		subscriptionMap.set(subscriptionId, () => {
-			attachment.unsubscribe();
-			forwarder.dispose();
-		});
-		subscriptionSessionMap.set(subscriptionId, sessionId);
-		scheduleIdleTtlSweep();
-		// 渲染端刚用预览读过同一份历史时，不再把整份历史回传一次：只有游标对得上
-		// 且没有正在跑的 Turn 才允许省略（运行中的 Turn 消息来自事件回放）。
-		const cursor = parseHistoryCursor(historyCursor);
-		const historyUnchanged =
-			cursor !== null && !attachment.runningTurnId && historyDelta(attachment.history, cursor).mode === "unchanged";
-		const snapshot = {
-			...(historyUnchanged ? { historyUnchanged: true } : { history: attachment.history }),
-			...(attachment.runningTurnId ? { runningTurnId: attachment.runningTurnId } : {}),
-		};
-		await replaySessionRegistries(sessionId, subscriptionId);
-		return { subscriptionId, snapshot };
-	});
+	ipcMain.handle(
+		CHANNELS.ATTACH,
+		async (_event, sessionId: unknown, historyCursor: unknown, attachOptions: unknown) => {
+			assertNonEmptyString(sessionId, "sessionId");
+			const subscriptionId = `${sessionId}:${randomUUID()}`;
+			const forwarder = forwardSessionEvents(sessionId, subscriptionId);
+			const attachment = getRuntime().attach(sessionId, forwarder.listener);
+			subscriptionMap.set(subscriptionId, () => {
+				attachment.unsubscribe();
+				forwarder.dispose();
+			});
+			subscriptionSessionMap.set(subscriptionId, sessionId);
+			scheduleIdleTtlSweep();
+			// 大文件截断预览只先画尾部；完整历史改由渲染端空闲时再取，attach 不在这里
+			// 同步克隆数十 MB 历史，否则窗口打开和紧接着的发送都会被 IPC 反序列化卡住。
+			const deferHistory =
+				typeof attachOptions === "object" &&
+				attachOptions !== null &&
+				Reflect.get(attachOptions, "deferHistory") === true;
+			const cursor = parseHistoryCursor(historyCursor);
+			const historyUnchanged =
+				!deferHistory &&
+				cursor !== null &&
+				!attachment.runningTurnId &&
+				historyDelta(attachment.history, cursor).mode === "unchanged";
+			const snapshot = {
+				...(historyUnchanged
+					? { historyUnchanged: true }
+					: deferHistory
+						? { historyDeferred: true }
+						: { history: attachment.history }),
+				...(attachment.runningTurnId ? { runningTurnId: attachment.runningTurnId } : {}),
+			};
+			await replaySessionRegistries(sessionId, subscriptionId);
+			return { subscriptionId, snapshot };
+		},
+	);
 
 	ipcMain.handle(CHANNELS.UNSUBSCRIBE, async (_event, subscriptionId: unknown) => {
 		assertNonEmptyString(subscriptionId, "subscriptionId");

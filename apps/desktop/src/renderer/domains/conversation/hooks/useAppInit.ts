@@ -1,7 +1,7 @@
 import { useBatchTasks } from "@domains/batch-tasks/hooks/useBatchTasks";
 import { useProjectActions } from "@domains/project/hooks/useProjects";
 import { cloudEnabled } from "@shared/components/cloud-slots";
-import { fetchServerInfo } from "@shared/lib/api";
+import { fetchServerInfo, isTransientNetworkError } from "@shared/lib/api";
 import {
 	defaultConversationCwdAtom,
 	defaultExecutionModeAtom,
@@ -35,7 +35,9 @@ export function useAppInit(): void {
 		if (cloudEnabled) {
 			void fetchServerInfo()
 				.then((info) => setDeployMode(info.deploy_mode))
-				.catch(console.error);
+				.catch((error: unknown) => {
+					if (!isTransientNetworkError(error)) console.error(error);
+				});
 		}
 		void window.astravia.config.get().then((config) => {
 			// 工作区路径只认主进程配置：不再往 localStorage 写镜像，

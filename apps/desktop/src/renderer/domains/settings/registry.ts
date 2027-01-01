@@ -464,7 +464,8 @@ export function filterVisibleSettingsTabs(
 }
 
 export interface SettingsTabGroupSection {
-	key: SettingsTabGroupKey;
+	/** 「more」是未分组标签的尾段，不能复用真实分组 key「data」。 */
+	key: SettingsTabGroupKey | "more";
 	labelKey?: SettingsTabGroupLabelKey;
 	tabs: readonly SettingsTabRegistration[];
 }
@@ -480,6 +481,6 @@ export function groupVisibleSettingsTabs(tabs: readonly SettingsTabRegistration[
 		if (items.length > 0) sections.push({ key: group.key, labelKey: group.labelKey, tabs: items });
 	}
 	const ungrouped = tabs.filter((tab) => tab.group === undefined);
-	if (ungrouped.length > 0) sections.push({ key: "data", tabs: ungrouped });
+	if (ungrouped.length > 0) sections.push({ key: "more", tabs: ungrouped });
 	return sections;
 }

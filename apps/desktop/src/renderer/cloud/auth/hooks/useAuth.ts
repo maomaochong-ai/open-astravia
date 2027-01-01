@@ -1,5 +1,5 @@
 import { useSSEEvent } from "@shared/hooks/useSSEEvent";
-import { fetchCurrentUser, onUnauthorized } from "@shared/lib/api";
+import { fetchCurrentUser, isTransientNetworkError, onUnauthorized } from "@shared/lib/api";
 import {
 	authSignedInAtom,
 	authUserAtom,
@@ -54,7 +54,9 @@ export function useAuth() {
 					// 不要在这里登出：明确的 401（token 失效/撤销）已由 request() 内部
 					// notifyUnauthorized → onUnauthorized 监听器统一处理登出。
 					// 这里只会收到暂时性错误（网络/超时/5xx），登出反而会因为快速刷新误踢用户。
-					console.warn("[useAuth] fetchCurrentUser on mount failed (transient, keep session):", err);
+					if (!isTransientNetworkError(err)) {
+						console.warn("[useAuth] fetchCurrentUser on mount failed (transient, keep session):", err);
+					}
 				});
 		}
 	}, [signedIn, user, setUser]);

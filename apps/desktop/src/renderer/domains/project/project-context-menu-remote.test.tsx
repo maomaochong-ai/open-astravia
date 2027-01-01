@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
 import { ProjectContextMenuView, type ProjectContextMenuViewProps } from "@astravia-org/theme-ui/project";
 
 const noop = (): void => {};
@@ -10,6 +10,7 @@ const props: ProjectContextMenuViewProps = {
 	isDefault: false,
 	labels: {
 		openInFolder: "Show in Finder",
+		copyProjectPath: "Copy project path",
 		archiveProject: "Archive",
 		removeFromList: "Remove from list",
 		clearConversation: "Clear conversation",
@@ -42,5 +43,12 @@ describe("ProjectContextMenuView", () => {
 	it("offers a single project removal action", () => {
 		render(<ProjectContextMenuView {...props} />);
 		expect(screen.getAllByRole("menuitem", { name: "Remove from list" })).toHaveLength(1);
+	});
+
+	it("copies the project path from the context menu", () => {
+		const onCopyPath = vi.fn();
+		render(<ProjectContextMenuView {...props} onCopyPath={onCopyPath} />);
+		fireEvent.click(screen.getByRole("menuitem", { name: "Copy project path" }));
+		expect(onCopyPath).toHaveBeenCalledOnce();
 	});
 });

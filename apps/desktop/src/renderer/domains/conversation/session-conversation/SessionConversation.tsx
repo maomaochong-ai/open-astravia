@@ -49,6 +49,7 @@ export function SessionConversation({
 									<EventMessage.Compaction />
 									<EventMessage.Delegation />
 									<EventMessage.TeamMemberReply />
+									<EventMessage.PluginTurn />
 								</EventMessage.Root>
 							</Conversation.EventMessage>
 						</Conversation.Messages>

@@ -84,4 +84,26 @@ describe("useChatViewModel 的工作区目录", () => {
 
 		expect(result.current.model.cwd).toBe("/repo/c");
 	});
+
+	it("独立模式的 scope 在待打开 / 新建过渡期与最终会话共用同一标识", async () => {
+		const store = getDefaultStore();
+		store.set(atoms.pendingSessionOpenAtom, {
+			cwd: "/repo/b",
+			sessionPath: "/sessions/b.jsonl",
+			interactionId: "open-1",
+		});
+		const opening = renderHook(() => useChatViewModel());
+		expect(opening.result.current.model.standaloneScope).toBe("/sessions/b.jsonl");
+		opening.unmount();
+
+		store.set(atoms.pendingSessionOpenAtom, null);
+		store.set(atoms.pendingSessionCreationAtom, {
+			cwd: "/repo/c",
+			interactionId: "create-1",
+			newSessionDraftKey: "new:/repo/c",
+		});
+		const creating = renderHook(() => useChatViewModel());
+		expect(creating.result.current.model.standaloneScope).toBe("new:/repo/c");
+		creating.unmount();
+	});
 });

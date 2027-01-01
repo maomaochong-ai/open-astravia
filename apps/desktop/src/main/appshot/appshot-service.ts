@@ -415,7 +415,7 @@ function runHelperArgs(args: string[], timeoutMs: number, signal?: AbortSignal):
 	});
 }
 
-/** 读取最前应用的 AX 可交互元素树（0..1000 归一化坐标），跨应用操控用。 */
+/** 读取其他应用的 AX 可交互元素树（0..1000 归一化坐标），跨应用操控用。 */
 export async function captureFrontmostElements(signal?: AbortSignal): Promise<FrontmostElementsResult> {
 	if (process.platform !== "darwin") {
 		return { ok: false, error: "unsupported", message: "appshot helper 仅支持 macOS" };
@@ -455,7 +455,7 @@ export async function captureFrontmostElements(signal?: AbortSignal): Promise<Fr
 	}
 }
 
-/** 用 CGEvent 在最前应用执行一个桌面动作；动作 JSON 形状对应 DesktopAction。 */
+/** 用 CGEvent 在其他应用执行一个桌面动作；动作 JSON 形状对应 DesktopAction。 */
 export async function performFrontmostAction(action: unknown, signal?: AbortSignal): Promise<FrontmostActionResult> {
 	if (process.platform !== "darwin") {
 		return { ok: false, error: "unsupported", message: "appshot helper 仅支持 macOS" };

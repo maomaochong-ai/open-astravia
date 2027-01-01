@@ -162,7 +162,10 @@
 		"archive": "Archive",
 		"unarchive": "Unarchive",
 		"moveToWorktree": "Move to new worktree",
-		"moveToProject": "Move back to project directory"
+		"moveToProject": "Move back to project directory",
+		"copyProjectPath": "Copy project path",
+		"projectPathCopied": "Project path copied",
+		"copyProjectPathFailed": "Couldn't copy the project path"
 	},
 	"tagEditor": {
 		"createTitle": "New tag",

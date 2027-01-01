@@ -1,6 +1,6 @@
-import { defaultConversationCwdAtom, projectsAtom } from "@shared/store/atoms";
-import { useAtomValue } from "jotai";
-import { useCallback, useMemo, useState } from "react";
+import { defaultConversationCwdAtom, newSessionContextCwdAtom, projectsAtom } from "@shared/store/atoms";
+import { useAtomValue, useSetAtom } from "jotai";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
 	type ProjectOption,
 	type ProjectSelection,
@@ -35,6 +35,7 @@ export interface NewSessionProjectSelectionModel {
 export function useNewSessionProjectSelection(routeCwd: string): NewSessionProjectSelectionModel {
 	const projects = useAtomValue(projectsAtom);
 	const defaultConversationCwd = useAtomValue(defaultConversationCwdAtom);
+	const setNewSessionContextCwd = useSetAtom(newSessionContextCwdAtom);
 	// undefined = 用户还没碰过选择器，选中值由路由推导（项目列表异步补齐时名字也跟着修正）。
 	const [override, setOverride] = useState<ProjectSelection | undefined>(undefined);
 	// 路由 cwd 变了就是换了一次「新会话入口」，本地覆盖作废，重新按入口推导。
@@ -89,9 +90,16 @@ export function useNewSessionProjectSelection(routeCwd: string): NewSessionProje
 		[setSelection],
 	);
 
+	const contextCwd = resolveContextCwd({ selection, routeCwd, defaultConversationCwd });
+	// 发布当前新会话上下文给宿主插件（例如千里眼新建会话时定位到选中项目）。
+	useEffect(() => {
+		setNewSessionContextCwd(contextCwd || null);
+		return () => setNewSessionContextCwd(null);
+	}, [contextCwd, setNewSessionContextCwd]);
+
 	return {
 		selection,
-		contextCwd: resolveContextCwd({ selection, routeCwd, defaultConversationCwd }),
+		contextCwd,
 		activityPanelCwd: resolveActivityPanelCwd(selection),
 		options,
 		takenNames,

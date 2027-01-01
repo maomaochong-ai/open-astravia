@@ -83,6 +83,19 @@ describe("useNotificationInit", () => {
 		expect(fetchNotifications).toHaveBeenCalledTimes(2);
 	});
 
+	it("does not spam console errors for transient offline failures", async () => {
+		fetchAnnouncements.mockRejectedValueOnce(new Error("网络异常，请稍后重试"));
+		const errorSpy = vi.spyOn(console, "error").mockImplementation(() => undefined);
+		try {
+			mount(true);
+			await vi.waitFor(() => expect(fetchAnnouncements).toHaveBeenCalled());
+			await Promise.resolve();
+			expect(errorSpy).not.toHaveBeenCalled();
+		} finally {
+			errorSpy.mockRestore();
+		}
+	});
+
 	it("没有令牌时清空列表，不发请求", async () => {
 		const store = mount(false);
 		store.set(notificationsAtom, []);

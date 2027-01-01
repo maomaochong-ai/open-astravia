@@ -19,6 +19,7 @@ import {
 } from "@shared/store/atoms";
 import type { SpaceItem, SpaceLocation } from "@shared/store/spaces";
 import { assignSpace, MAIN_SPACE, selectSpace, spaceExists, spaceOf, spacesAtom } from "@shared/store/spaces";
+import { revealSessionTab } from "@shared/store/standalone-activity-atoms";
 import { useLocation, useNavigate } from "@tanstack/react-router";
 import { useStore } from "jotai";
 import { useCallback } from "react";
@@ -191,6 +192,8 @@ export function useSpaceNavigation() {
 								return;
 							}
 						} else {
+							// 切空间落到某个会话时同样回到该会话的对话标签，保留已打开的面板标签。
+							revealSessionTab(location.path, store);
 							const bucketCwd = conversationBucketCwd(location.cwd, defaultCwd);
 							const cached = cachedSessionFor(store.get(sessionsMapAtom).get(bucketCwd), location.path);
 							let attemptedDirectOpen = false;

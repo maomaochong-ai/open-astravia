@@ -43,6 +43,9 @@ function foundationOutput(capabilityId: CapabilityId): unknown {
 	if (capabilityId === FOUNDATION_DESKTOP_CONTROL_CAPABILITIES.LAUNCH_APP.id) {
 		return { launched: true };
 	}
+	if (capabilityId === FOUNDATION_DESKTOP_CONTROL_CAPABILITIES.CLOSE_APP.id) {
+		return { closed: true };
+	}
 	if (capabilityId === FOUNDATION_DESKTOP_CONTROL_CAPABILITIES.PERMISSION_STATUS.id) {
 		return { supported: true, microphone: true, accessibility: false, screenRecording: false };
 	}

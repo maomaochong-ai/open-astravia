@@ -61,6 +61,9 @@ export function createDesktopSettingsRuntime(cwd: string | undefined, agentDir: 
 		const storage = new NodeScopedTextStorage({ global });
 		return createSettingsRuntimeFromStorage(
 			{
+				read(scope) {
+					return scope === "global" ? storage.read(scope) : undefined;
+				},
 				withLock(scope, operation) {
 					if (scope === "global") storage.withLock(scope, operation);
 				},

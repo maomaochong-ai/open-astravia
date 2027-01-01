@@ -162,7 +162,10 @@
 		"archive": "归档",
 		"unarchive": "取消归档",
 		"moveToWorktree": "搬到新 worktree",
-		"moveToProject": "搬回项目目录"
+		"moveToProject": "搬回项目目录",
+		"copyProjectPath": "复制项目文件路径",
+		"projectPathCopied": "已复制项目路径",
+		"copyProjectPathFailed": "复制项目路径失败"
 	},
 	"tagEditor": {
 		"createTitle": "新建标签",

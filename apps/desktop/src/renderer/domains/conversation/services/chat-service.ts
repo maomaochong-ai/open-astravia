@@ -28,6 +28,11 @@ import type {
 import { APP_ASSET_PROTOCOL_SCHEME } from "../../../../shared/app-asset-protocol";
 import { BROWSER_CAPTURE_CONTEXT, parseBrowserCaptureContext } from "../../../../shared/browser-capture";
 import { parseCodemodeDetails } from "../../../shared/conversation/codemode-details";
+import {
+	asPluginConversationTurn,
+	PLUGIN_TURN_CUSTOM_TYPE,
+	pluginTurnFeedItemId,
+} from "../../../shared/conversation/plugin-turn";
 import { classifyChatError } from "./classifyChatError";
 import { toCompactionDisplaySummary } from "./compaction-display-summary";
 import { conversationAssistantMessageId } from "./conversation-message-identity";
@@ -762,6 +767,21 @@ function* fullHistoryToChatGenerator(entries: HistoryEntry[]): Generator<void, C
 			continue;
 		}
 		if (entry.type === "custom_marker") {
+			if (entry.customType === PLUGIN_TURN_CUSTOM_TYPE) {
+				const turn = asPluginConversationTurn(entry.details);
+				if (turn) {
+					const item: ChatConversationItem = {
+						kind: "event",
+						id: pluginTurnFeedItemId(turn),
+						timestamp: turn.startedAt,
+						event: { kind: "plugin-turn", turn },
+					};
+					const existingIndex = messages.findIndex((candidate) => candidate.id === item.id);
+					if (existingIndex >= 0) messages[existingIndex] = item;
+					else messages.push(item);
+					continue;
+				}
+			}
 			if (entry.displayText)
 				pendingWakeReasons.push(readConversationWakeReason(entry.customType, entry.displayText));
 			continue;

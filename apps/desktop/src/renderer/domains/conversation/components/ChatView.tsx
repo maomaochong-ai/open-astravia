@@ -239,7 +239,7 @@ export function ChatView(props: ChatViewProps): JSX.Element {
 		<DefaultChatView
 			workspace={workspace}
 			workSurface={model.workSurface}
-			standaloneScope={model.sessionId}
+			standaloneScope={model.standaloneScope}
 			rootClassName={model.rootClassName}
 			exportState={
 				model.exporting

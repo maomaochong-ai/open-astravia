@@ -23,6 +23,30 @@ export interface DownloadStartParams {
 	overwrite?: boolean;
 	headers?: Record<string, string>;
 	saveDir?: string;
+	/** 远端文件大小（字节）；服务端未返回 Content-Length 时用它展示总进度。 */
+	size?: number;
+}
+
+export type ModelSourceMirrorMode = "auto" | "cn" | "direct";
+
+export interface ModelSourceRequest {
+	readonly hfRepo: string;
+	readonly hfRevision?: string;
+	readonly hfFile?: string;
+	readonly mirrorMode?: ModelSourceMirrorMode;
+}
+
+export interface ModelSourceFile {
+	readonly url: string;
+	readonly filename: string;
+	readonly path: string;
+	readonly size: number;
+}
+
+export interface ModelSourceResult {
+	readonly mirror: "cn" | "direct";
+	readonly endpoint: string;
+	readonly files: ModelSourceFile[];
 }
 
 export interface DownloadEvent {
@@ -41,5 +65,7 @@ export interface DesktopDownloadsApi {
 	openFile(id: string): Promise<void>;
 	showInFolder(id: string): Promise<void>;
 	getDefaultDir(): Promise<string>;
+	/** 在主进程解析 HuggingFace 仓库文件清单与镜像，避免渲染层 fetch 被跨域拦截。 */
+	resolveModelSources(request: ModelSourceRequest): Promise<ModelSourceResult>;
 	onEvent(handler: (event: DownloadEvent) => void): () => void;
 }

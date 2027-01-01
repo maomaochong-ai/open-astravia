@@ -166,6 +166,34 @@ describe("useProjectsPanelModel.selectSession", () => {
 		expect(result.current.actions.selectSession).toBe(first);
 	});
 
+	it("从侧栏打开记住面板标签的会话时回到会话标签并保留已打开标签", async () => {
+		const cwd = "/repo/a";
+		const path = "s1";
+		useProjectsMock.mockReturnValue(projectsState(new Map([[cwd, [makeSession(path, cwd)]]])));
+		const onOpenSession = vi.fn().mockResolvedValue(undefined);
+		const { standaloneActivityByScopeAtom, standaloneStateByScopeAtom } = await import(
+			"@shared/store/standalone-activity-atoms"
+		);
+		const store = getDefaultStore();
+		store.set(
+			standaloneActivityByScopeAtom,
+			new Map([[path, { enabled: true, keys: ["file", "browser"], active: "file" }]]),
+		);
+		const { result } = renderHook(() => useProjectsPanelModel({ filter: "all", onOpenSession }));
+
+		await act(async () => {
+			result.current.actions.selectSession(cwd, { ...makeSession(path, cwd), kind: "conversation" });
+			await Promise.resolve();
+		});
+
+		expect(onOpenSession).toHaveBeenCalledWith(cwd, path);
+		expect(store.get(standaloneStateByScopeAtom)(path)).toEqual({
+			enabled: true,
+			keys: ["file", "browser"],
+			active: null,
+		});
+	});
+
 	it("身份稳定的同时读取的是最新 sessionsMap", async () => {
 		const cwd = "/repo/a";
 		useProjectsMock.mockReturnValue(projectsState(new Map([[cwd, [makeSession("s1", cwd)]]])));

@@ -1,5 +1,6 @@
 import { decodeNewSessionCwd, newSessionTarget } from "@shared/app-shell/new-session-route";
 import { activeSessionAtom, conversationBucketCwd, defaultConversationCwdAtom } from "@shared/store/atoms";
+import { revealNewSessionTab } from "@shared/store/standalone-activity-atoms";
 import { useMatches, useNavigate, useSearch } from "@tanstack/react-router";
 import { useAtomValue, useSetAtom } from "jotai";
 import { useCallback } from "react";
@@ -57,6 +58,7 @@ export function useNewChatNavigation(): () => void {
 				}
 			}
 			if (!targetCwd) return;
+			revealNewSessionTab(targetCwd);
 			void navigate(newSessionTarget(targetCwd));
 		})();
 	}, [navigate, newChatCwd, setDefaultConversationCwd]);

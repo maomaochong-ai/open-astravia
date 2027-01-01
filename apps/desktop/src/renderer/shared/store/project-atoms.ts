@@ -72,6 +72,12 @@ export function persistDefaultConversationCwd(cwd: string): void {
 export const defaultConversationCwdAtom = atom<string>(readCachedDefaultConversationCwd());
 
 /**
+ * 新会话页当前上下文 cwd：未选项目时是默认「对话」目录（普通会话），
+ * 选择项目后是该项目目录。插件新建会话时据此决定落点。
+ */
+export const newSessionContextCwdAtom = atom<string | null>(null);
+
+/**
  * im-gateway 的 cwd（绝对路径），与桌面「对话」cwd 物理分离。
  * 用于判定一条 session 是否是 Claw（IM）来源：session.cwd === defaultImConversationCwdAtom。
  */

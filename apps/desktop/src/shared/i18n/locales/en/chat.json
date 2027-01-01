@@ -1,4 +1,25 @@
 {
+	"pluginTurn": {
+		"farsight": "Farsight",
+		"source": {
+			"voice": "Voice",
+			"text": "Text",
+			"suggestion": "Suggestion"
+		},
+		"status": {
+			"running": "Running",
+			"done": "Done",
+			"partial": "Partial",
+			"failed": "Failed",
+			"cancelled": "Stopped"
+		},
+		"instruction": "Your instruction: ",
+		"openPanel": "Open Farsight panel",
+		"openRecord": "View record",
+		"backToConversation": "Back to conversation",
+		"recordFallbackTitle": "Execution record",
+		"recordMissing": "This record is missing or was cleaned up"
+	},
 	"sandboxUnavailable": {
 		"title": "Sandbox unavailable, session not opened",
 		"body": "Your input is back in the message box. Check again, or switch this session to full access, then resend. With full access, commands can read and write anything on this computer.",
@@ -73,7 +94,7 @@
 		"paused": "Preview stopped. Run again to restart the page.",
 		"tooLarge": "This content is too large to preview. You can still view and copy its source.",
 		"failed": "Could not render this content. Its source is shown instead.",
-		"staticHtml": "Static preview. Run JavaScript in a separate window; external resources are unavailable.",
+		"staticHtml": "Inline preview runs inline scripts; external resources are unavailable. Use the separate window for a larger interactive view.",
 		"running": "Interactive preview opened in a separate window. Closes after 30 seconds.",
 		"svg": "SVG preview",
 		"html": "HTML preview",
@@ -1432,7 +1453,8 @@
 			"noPath": "No session path specified"
 		},
 		"error": {
-			"loadPrefix": "Failed to load: "
+			"loadPrefix": "Failed to load: ",
+			"missingRecord": "This deliverable conversation record no longer exists or has been cleaned up; it may be a reference from an older task."
 		},
 		"export": {
 			"defaultTitle": "Astravia Session"

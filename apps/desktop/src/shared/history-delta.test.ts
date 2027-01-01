@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { historyCursorOf, historyDelta } from "./history-delta.js";
+import { historyCursorOf, historyDelta, historyPage } from "./history-delta.js";
 
 /** 造一条最小可判定的历史条目：只需要 `entryId` 参与判定。 */
 const entry = (entryId: string) => ({ entryId, type: "message" }) as never;
@@ -8,6 +8,51 @@ const entry = (entryId: string) => ({ entryId, type: "message" }) as never;
  * 增量历史的核心风险是「省了传输但内容错了」：分支切换、编辑重发都会改写同一段历史。
  * 下面每条用例守的是一个具体误判。
  */
+describe("historyPage", () => {
+	const message = (entryId: string, turnId: string, role: "user" | "assistant") =>
+		({
+			entryId,
+			type: "message",
+			turnId,
+			message: { role, content: entryId, timestamp: 1 },
+		}) as never;
+
+	it("从末尾分页并让页起点落在回合边界，最终可完整拼回整份历史", () => {
+		const history = Array.from({ length: 30 }, (_, index) =>
+			message(
+				index % 2 === 0 ? `u${index}` : `a${index}`,
+				`t${Math.floor(index / 2)}`,
+				index % 2 === 0 ? "user" : "assistant",
+			),
+		);
+		const pages: string[] = [];
+		let before: number | undefined;
+		for (;;) {
+			const page = historyPage(history, before, 20);
+			pages.unshift(...page.items.map((item) => (item as { entryId: string }).entryId));
+			if (page.nextBefore === null) break;
+			before = page.nextBefore;
+		}
+		expect(pages).toEqual(Array.from({ length: 30 }, (_, index) => (index % 2 === 0 ? `u${index}` : `a${index}`)));
+		const firstPage = historyPage(history, undefined, 20);
+		expect(firstPage.start % 2).toBe(0);
+		expect(firstPage.nextBefore).toBe(firstPage.start);
+	});
+
+	it("限制页大小并向前推进 before 游标", () => {
+		const history = Array.from({ length: 90 }, (_, index) =>
+			message(`m${index}`, `t${Math.floor(index / 2)}`, index % 2 === 0 ? "user" : "assistant"),
+		);
+		const page = historyPage(history, undefined, 20);
+		expect(page.items.length).toBeLessThanOrEqual(20);
+		expect(page.items.length).toBeGreaterThan(0);
+		expect(page.nextBefore).not.toBeNull();
+		expect(page.nextBefore).toBeLessThan(90);
+		expect(page.nextBefore).toBe(page.start);
+		expect((page.items[0] as { message: { role: string } }).message.role).toBe("user");
+	});
+});
+
 describe("historyDelta", () => {
 	it("首次打开没有游标时给全量", () => {
 		const history = [entry("a"), entry("b")];

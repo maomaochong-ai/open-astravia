@@ -154,10 +154,14 @@ export class SettingsState implements SettingsStatePort {
 function loadScope(storage: SettingsStoragePort, scope: SettingsScope): SettingsLoadResult {
 	try {
 		let content: string | undefined;
-		storage.withLock(scope, (current) => {
-			content = current;
-			return undefined;
-		});
+		if (storage.read) {
+			content = storage.read(scope);
+		} else {
+			storage.withLock(scope, (current) => {
+				content = current;
+				return undefined;
+			});
+		}
 		return { settings: content ? decodeSettingsDocument(content) : {}, error: null };
 	} catch (error) {
 		return { settings: {}, error: error instanceof Error ? error : new Error(String(error)) };

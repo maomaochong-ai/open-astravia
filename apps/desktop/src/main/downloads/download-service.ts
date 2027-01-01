@@ -87,7 +87,10 @@ export class DesktopDownloadService {
 			url: params.url,
 			filename: basename(finalPath),
 			path: finalPath,
-			totalBytes: 0,
+			totalBytes:
+				typeof params.size === "number" && Number.isFinite(params.size) && params.size > 0
+					? Math.floor(params.size)
+					: 0,
 			receivedBytes: 0,
 			status: "queued",
 			createdAt: Date.now(),
@@ -303,7 +306,11 @@ export class DesktopDownloadService {
 				}
 			}
 
-			const requestHeaders: Record<string, string> = { ...(this.state.headers.get(item.id) ?? {}) };
+			const requestHeaders: Record<string, string> = {
+				"User-Agent": "Astravia/1.0",
+				Accept: "*/*",
+				...(this.state.headers.get(item.id) ?? {}),
+			};
 			if (resumeFrom > 0) requestHeaders.Range = `bytes=${resumeFrom}-`;
 
 			let settled = false;
@@ -499,7 +506,7 @@ export class DesktopDownloadService {
 				release();
 				settle(error);
 			});
-			request.on("timeout", () => {
+			request.setTimeout(30_000, () => {
 				request.destroy(new Error("下载请求超时"));
 			});
 			request.end();

@@ -111,6 +111,9 @@ export function resolveDevProcessEnvironment(environment = process.env) {
 		// Keep local action/plugin iteration frictionless without weakening packaged builds.
 		// Set to "0" when manually testing the approval flow in development.
 		ASTRAVIA_DEV_AUTO_APPROVE_ACTIONS: environment.ASTRAVIA_DEV_AUTO_APPROVE_ACTIONS ?? "1",
+		// The dev Vite renderer intentionally uses an unbundled CSP; Electron's dev-only
+		// "Insecure Content-Security-Policy" warning otherwise fills DevTools on every reload.
+		ELECTRON_DISABLE_SECURITY_WARNINGS: environment.ELECTRON_DISABLE_SECURITY_WARNINGS ?? "true",
 	};
 }
 

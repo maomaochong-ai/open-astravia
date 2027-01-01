@@ -35,7 +35,8 @@ export const defaultRichContentLabels: RichContentLabels = {
 	tooLarge: "This content is too large to preview. You can still view and copy its source.",
 	copyImage: "Copy image",
 	failed: "Could not render this content. Its source is shown instead.",
-	staticHtml: "Static preview. Run JavaScript to enable interactions; external resources are blocked.",
+	staticHtml:
+		"Inline preview runs inline scripts; external resources are blocked. Use the separate window for a larger interactive view.",
 	running: "Interactive preview. Automatically stops after 30 seconds.",
 	svg: "SVG preview",
 	html: "HTML preview",

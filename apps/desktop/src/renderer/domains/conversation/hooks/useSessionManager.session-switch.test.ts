@@ -1245,3 +1245,131 @@ it("截断预览的完整历史尚未提交时，attach 不能用未就绪的游
 	expect(first?.kind === "user" ? first.text : undefined).toBe("message 0");
 	expect(last?.kind === "user" ? last.text : undefined).toBe("message 400");
 });
+
+it("截断预览的旧对话不再重复读取完整历史，发送气泡先上屏，空闲回填后仍保留", { timeout: 15_000 }, async () => {
+	const { activeSessionAtom, chatMessagesAtom, inputValueAtom } = await import("@shared/store/atoms");
+	const { useSessionManager } = await import("./useSessionManager");
+	const store = getDefaultStore();
+	const idleCallbacks: Array<() => void> = [];
+	vi.stubGlobal("requestIdleCallback", (callback: () => void) => {
+		idleCallbacks.push(callback);
+		return idleCallbacks.length;
+	});
+	const tailHistory = userHistory("old tail", "e-tail");
+	const olderHistory = userHistory("old first", "e-first");
+	const fullHistory = [...olderHistory, ...tailHistory];
+	const promptDeferred = deferred<unknown>();
+	const attachOptions: unknown[] = [];
+	const pageRequests: unknown[] = [];
+	const sessionApi = {
+		autoTitle: vi.fn(),
+		create: vi.fn(async () => ({ cwd, sessionId: "runtime-deferred", sessionPath: secondSessionPath })),
+		getFullHistory: vi.fn(async () => fullHistory),
+		getHistoryPage: vi.fn(async (_sessionId: string, request?: { before?: number; limit?: number }) => {
+			pageRequests.push(request);
+			if (request?.before === 1) {
+				return {
+					items: olderHistory,
+					start: 0,
+					total: 2,
+					nextBefore: null,
+					cursor: { length: 2, anchorEntryId: "e-tail" },
+				};
+			}
+			return {
+				items: tailHistory,
+				start: 1,
+				total: 2,
+				nextBefore: 1,
+				cursor: { length: 2, anchorEntryId: "e-tail" },
+			};
+		}),
+		getQueueState: vi.fn(async () => ({ paused: false, entries: [] })),
+		getSessionPath: vi.fn(async () => secondSessionPath),
+		getState: vi.fn(async () => ({
+			activeToolNames: [],
+			contextPercent: null,
+			contextWindow: 128_000,
+			executionMode: "full-access" as const,
+			isStreaming: false,
+			messageCount: tailHistory.length,
+			model: null,
+			scenario: "project" as const,
+		})),
+		openViewer: vi.fn(async () => ({ history: fullHistory })),
+		openViewerTail: vi.fn(async () => ({ history: tailHistory, truncated: true })),
+		prompt: vi.fn(() => promptDeferred.promise),
+		attach: vi.fn(
+			async (
+				_sessionId: string,
+				handlers: { onSnapshot: (snapshot: unknown) => void; onEvent: (event: unknown) => void },
+				_cursor: unknown,
+				options?: unknown,
+			) => {
+				attachOptions.push(options);
+				handlers.onSnapshot({ historyDeferred: true });
+				return vi.fn();
+			},
+		),
+		subscribe: vi.fn(async () => vi.fn()),
+		updateSettings: vi.fn(async () => undefined),
+	};
+	Object.defineProperty(window, "astravia", {
+		configurable: true,
+		value: {
+			batchTasks: { resumeTaskWithText: vi.fn() },
+			config: { get: vi.fn() },
+			dialog: { persistImages: vi.fn(async () => []) },
+			session: sessionApi,
+		},
+	});
+	store.set(activeSessionAtom, null);
+	store.set(chatMessagesAtom, []);
+
+	function Probe() {
+		manager = useSessionManager();
+		return null;
+	}
+
+	await act(async () => {
+		root = createRoot(container as HTMLDivElement);
+		root.render(createElement(Probe));
+	});
+	await act(async () => {
+		await manager?.openSession(cwd, secondSessionPath, undefined, { interactionId: "open-deferred" });
+	});
+
+	// 尾部片段只提交一次；完整历史交给 attach 延迟回传，不再额外读整份文件。
+	expect(sessionApi.openViewer).not.toHaveBeenCalled();
+	expect(attachOptions).toContainEqual({ deferHistory: true });
+	expect(sessionApi.getFullHistory).not.toHaveBeenCalled();
+	expect(sessionApi.getHistoryPage).not.toHaveBeenCalled();
+	expect(visibleTexts(store.get(chatMessagesAtom))).toEqual(["old tail"]);
+
+	// 打开完成即可发送：乐观气泡不依赖完整历史回填，先出现在列表里。
+	await act(async () => {
+		store.set(inputValueAtom, "new message");
+		void manager?.sendMessage();
+		await Promise.resolve();
+	});
+	expect(visibleTexts(store.get(chatMessagesAtom))).toEqual(["old tail", "new message"]);
+	expect(sessionApi.prompt).toHaveBeenCalledWith(
+		"runtime-deferred",
+		expect.objectContaining({ text: "new message" }),
+		undefined,
+	);
+
+	// 空闲任务分页回填更早历史并合并时，已上屏的消息不能被覆盖掉。
+	await act(async () => {
+		idleCallbacks.shift()?.();
+		await Promise.resolve();
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		await new Promise((resolve) => setTimeout(resolve, 0));
+	});
+	expect(sessionApi.getHistoryPage).toHaveBeenCalledTimes(2);
+	expect(pageRequests).toEqual([{ limit: 160 }, { before: 1, limit: 160 }]);
+	expect(sessionApi.getFullHistory).not.toHaveBeenCalled();
+	expect(visibleTexts(store.get(chatMessagesAtom))).toEqual(["old first", "old tail", "new message"]);
+
+	promptDeferred.resolve({ status: "completed" });
+});

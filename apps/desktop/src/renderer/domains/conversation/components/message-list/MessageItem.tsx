@@ -9,6 +9,7 @@ import { AssistantMessage } from "./AssistantMessage";
 import { TeamMemberReplyCard } from "./TeamMemberReplyCard";
 import { ReadonlyUserMessage } from "./ReadonlyUserMessage";
 import { CompactionBoundary, DelegationNotice } from "./TimelineEventViews";
+import { PluginTurnCard } from "./PluginTurnCard";
 
 export const ModelSwitchBoundary = memo(function ModelSwitchBoundary({ from, to }: { from: string; to: string }) {
 	const { t } = useTranslation("chat");
@@ -43,6 +44,7 @@ export const MessageItem = memo(function MessageItem({
 }: MessageItemProps) {
 	if (message.kind === "event") {
 		if (message.event.kind === "compaction") return <CompactionBoundary />;
+		if (message.event.kind === "plugin-turn") return <PluginTurnCard turn={message.event.turn} />;
 		if (message.event.kind === "team-member-summary") {
 			return <TeamMemberReplyCard event={message.event} onOpen={onTeamMemberOpen} />;
 		}

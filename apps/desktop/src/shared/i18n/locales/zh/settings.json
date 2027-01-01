@@ -1633,7 +1633,10 @@
 			"ollama": "本地 Ollama",
 			"groupHost": "宿主",
 			"groupLocal": "本地模型",
-			"groupOllama": "本机 Ollama"
+			"groupOllama": "本机 Ollama",
+			"customLocal": "自定义本地端点",
+			"customVisionUrl": "视觉服务地址",
+			"customVisionUrlHint": "OpenAI 兼容 /v1/chat/completions 地址，模型为 qwen2.5vl:7b。"
 		},
 		"prefs": {
 			"mode": "操控模式",
@@ -1641,20 +1644,26 @@
 			"modeGuide": "仅指引",
 			"modeDryRun": "预演",
 			"stt": "识别引擎",
+			"sttHint": "只需一种语音识别即可使用；全双工 AmphionLive 仅支持 macOS，Windows/Linux 不可用时会自动回退流式语音。",
 			"sttStream": "流式 Zipformer",
 			"sttLocal": "本地精修 SenseVoice",
 			"sttDuplex": "全双工 AmphionLive",
 			"screenControl": "操控屏幕",
 			"controlTarget": "操控目标",
 			"controlTargetOwn": "自有窗口",
-			"controlTargetFrontmost": "最前应用",
+			"controlTargetFrontmost": "其他应用",
 			"duplex": "全双工交互",
 			"tts": "语音反馈播报",
+			"ttsEnabledSample": "语音播报已开启，我会根据你的语音指令给出回应。",
 			"capsule": "悬浮胶囊形态",
 			"capsuleHint": "右下角入口的显示方式",
 			"capsuleExpanded": "展开",
 			"capsuleOrb": "收起圆球",
-			"capsuleHidden": "隐藏"
+			"capsuleHidden": "隐藏",
+			"controlTargetHint": "「自有窗口」只操作 Astravia，免权限；「其他应用」操作你切换到的其他应用（当前前台窗口），需要辅助功能和屏幕录制权限。",
+			"controlTargetUnsupported": "不支持当前平台",
+			"sttBrowser": "浏览器语音",
+			"sttBrowserUnavailable": "当前不可用"
 		},
 		"models": {
 			"download": "下载",
@@ -1678,7 +1687,8 @@
 				"amphion": "全双工边说边干、随时打断",
 				"whisper": "多语种轻量语音模型",
 				"eou": "语义停顿断句，减少误截断",
-				"vlm": "本地视觉看屏大脑（macOS MLX）",
+				"vlm": "内置纯离线看屏大脑（macOS MLX，无需 Ollama）",
+				"vlmWin": "内置纯离线看屏大脑（Windows/Linux Transformers，无需 Ollama）",
 				"dexter": "无元素表时的像素级指针"
 			},
 			"tier": {
@@ -1697,20 +1707,61 @@
 				"downloaded": "已下载",
 				"failed": "下载失败",
 				"paused": "已暂停",
-				"canceled": "已取消"
+				"canceled": "已取消",
+				"unsupported": "当前平台不支持"
+			},
+			"requirement": {
+				"amphion": "仅 macOS（Apple Silicon 16GB+）",
+				"vlm": "仅 macOS（Apple Silicon 16GB+，需 Python 3）",
+				"vlmWin": "仅 Windows/Linux（需 Python 3，无需 Ollama）",
+				"dexter": "仅 macOS（Apple Silicon 16GB+）"
+			},
+			"note": {
+				"vlm": "macOS 首次启动自动初始化 Python + mlx-vlm（无需 Ollama）",
+				"vlmWin": "Windows/Linux 首次启动自动安装独立 Python + Transformers 环境（无需 Ollama）"
 			},
 			"start": "启动",
 			"stop": "停止",
+			"starting": "启动中…",
+			"stopping": "停止中…",
+			"serviceUnavailable": "本地模型运行时尚未就绪，请稍后重试",
+			"startFailedGeneric": "本地服务启动失败，请查看权限或模型文件是否完整",
 			"group": {
 				"voice": "1. 语音识别（挑 1 个即可）",
 				"voiceHint": "让千里眼在本机听懂你说话，同类模型不必重复下载。",
 				"turn": "2. 停顿识别增强（可选）",
 				"turnHint": "说话中途停顿时不急着截断。",
 				"vision": "3. 看屏与指针（可选）",
-				"visionHint": "完全离线看屏或像素级指针精修；已有可用模型时可不下载。"
+				"visionHint": "macOS 首次启动自动初始化 Python + mlx-vlm（无需 Ollama）；Windows/Linux 可使用本机 Ollama 视觉模型或跟随 Agent 模型。"
 			},
 			"ollamaMode": "本机 Ollama",
-			"ollamaHint": "使用本机 Ollama 的 qwen2.5vl:7b"
+			"ollamaHint": "Ollama · 推荐 qwen2.5vl:7b / qwen2.5vl:3b / minicpm-v / llava"
+		},
+		"guide": {
+			"title": "了解千里眼",
+			"open": "了解千里眼",
+			"close": "关闭",
+			"next": "下一步",
+			"done": "知道了",
+			"description": "四步看懂千里眼如何听、看、执行与留痕。",
+			"steps": {
+				"wake": {
+					"title": "唤醒并下达指令",
+					"body": "点击右下角千里眼胶囊的麦克风说话，或展开胶囊直接输入文字指令；流式语音随包可用，也可在模型库下载本地精修或全双工模型。"
+				},
+				"target": {
+					"title": "选择操控目标",
+					"body": "「自有窗口」只操作 Astravia 自己的界面，无需额外系统权限；「其他应用」可操作你正在使用的其他应用（当前前台窗口），需要在系统设置中开启辅助功能和屏幕录制权限。"
+				},
+				"mode": {
+					"title": "选择执行方式",
+					"body": "自动执行会直接操作；仅指引只显示步骤标注、不点击；预演会在每个关键动作前等你确认。复杂任务可直接交给宿主 Agent 独立会话处理。"
+				},
+				"review": {
+					"title": "查看过程与记录",
+					"body": "活动面板的概览、操作、活动流和历史会记录每次指令的模型规划、执行步骤和回复；模型库可查看下载进度与本地服务状态。"
+				}
+			}
 		}
 	},
 	"betaBadge": "BETA",
@@ -1947,7 +1998,7 @@
 	"requestFailed": "请求失败",
 	"modelsTitle": "模型配置",
 	"fetchFailed": "拉取失败",
-	"sponsoredProviders": "赞助供应商",
+	"sponsoredProviders": "广告位",
 	"visitWebsite": "访问官网",
 	"presetProviders": "预设服务商",
 	"clickRetry": "点击刷新重试",
