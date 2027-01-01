@@ -58,10 +58,13 @@ class KtorWebSocketRemoteTransport(
             try {
                 client.webSocketSession {
                     url.takeFrom(this@KtorWebSocketRemoteTransport.url)
-                    headers.append(
-                        HttpHeaders.SecWebSocketProtocol,
-                        listOf(PROTOCOL, pairingSecret?.let { "$PAIRING_PREFIX$it" } ?: MANUAL).joinToString(", "),
-                    )
+                    val protocols = mutableListOf(PROTOCOL)
+                    if (pairingSecret != null) {
+                        protocols += "$PAIRING_PREFIX$pairingSecret"
+                    } else {
+                        protocols += MANUAL
+                    }
+                    headers.append(HttpHeaders.SecWebSocketProtocol, protocols.joinToString(", "))
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled

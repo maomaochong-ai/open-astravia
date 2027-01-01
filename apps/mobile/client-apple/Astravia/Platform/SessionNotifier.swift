@@ -11,6 +11,8 @@ import AstraviaKit
 final class SessionNotifier: NSObject, SessionSignals {
 	/// A session the user tapped a notification or the Live Activity for; the root view opens it.
 	var requestedSession: String?
+	/// The paired computer that session belongs to, when the notification carries one.
+	var requestedDesktop: String?
 
 	@ObservationIgnored private let center = UNUserNotificationCenter.current()
 	@ObservationIgnored private let activity = LiveActivityController()
@@ -35,15 +37,20 @@ final class SessionNotifier: NSObject, SessionSignals {
 		case .finished: content.body = L10n.Notify.finished
 		case .failed: content.body = L10n.Notify.failed
 		}
+		if let desktopName = alert.desktopName, !desktopName.isEmpty { content.subtitle = desktopName }
 		content.sound = .default
 		content.threadIdentifier = alert.sessionId
-		content.userInfo = [Self.sessionKey: alert.sessionId]
+		content.userInfo = [Self.sessionKey: alert.sessionId, Self.desktopKey: alert.desktopKey ?? ""]
 		// One per session: news about it replaces what was said before.
-		center.add(UNNotificationRequest(identifier: Self.identifier(alert.sessionId), content: content, trigger: nil))
+		center.add(UNNotificationRequest(identifier: Self.identifier(alert.desktopKey, alert.sessionId), content: content, trigger: nil))
 	}
 
 	func withdraw(_ sessionId: String) {
-		center.removeDeliveredNotifications(withIdentifiers: [Self.identifier(sessionId)])
+		withdraw(sessionId, desktopKey: nil)
+	}
+
+	func withdraw(_ sessionId: String, desktopKey: String?) {
+		center.removeDeliveredNotifications(withIdentifiers: [Self.identifier(desktopKey, sessionId)])
 	}
 
 	func show(_ digest: LiveDigest, active: Bool) {
@@ -64,8 +71,11 @@ final class SessionNotifier: NSObject, SessionSignals {
 	}
 
 	private nonisolated static let sessionKey = "sessionId"
+	private nonisolated static let desktopKey = "desktopId"
 
-	private static func identifier(_ sessionId: String) -> String { "session.\(sessionId)" }
+	private static func identifier(_ desktopKey: String?, _ sessionId: String) -> String {
+		"session.\(desktopKey ?? ""):\(sessionId)"
+	}
 }
 
 extension SessionNotifier: UNUserNotificationCenterDelegate {
@@ -79,9 +89,13 @@ extension SessionNotifier: UNUserNotificationCenterDelegate {
 		withCompletionHandler completionHandler: @escaping () -> Void
 	) {
 		let sessionId = response.notification.request.content.userInfo[Self.sessionKey] as? String
+		let desktop = response.notification.request.content.userInfo[Self.desktopKey] as? String
 		nonisolated(unsafe) let completionHandler = completionHandler
 		DispatchQueue.main.async {
-			if let sessionId { self.requestedSession = sessionId }
+			if let sessionId {
+				self.requestedSession = sessionId
+				self.requestedDesktop = desktop?.isEmpty == false ? desktop : nil
+			}
 			completionHandler()
 		}
 	}

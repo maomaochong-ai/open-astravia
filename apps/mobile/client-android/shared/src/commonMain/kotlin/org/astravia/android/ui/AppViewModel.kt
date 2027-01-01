@@ -19,6 +19,7 @@ import org.astravia.android.domain.remote.pairing.PairingFailure
 import org.astravia.android.domain.remote.pairing.PairingPhase
 import org.astravia.android.domain.remote.parsePairingInvite
 import org.astravia.android.domain.remote.protocol.InviteCode
+import org.astravia.android.domain.work.DesktopOverview
 import org.astravia.android.domain.work.NotificationPrefs
 import org.astravia.android.domain.work.ProjectScope
 import org.astravia.android.resources.Res
@@ -63,6 +64,8 @@ data class AppUiState(
     val pairingError: PairingError? = null,
     /** Why the last connection code led nowhere, so its page can go back to the step to fix. */
     val inviteFailure: InviteLookup? = null,
+    /** Every paired computer, including the ones staying connected behind the active one. */
+    val desktops: List<DesktopOverview> = emptyList(),
 ) {
     /** Whether Back has somewhere to go inside the app; otherwise it leaves. */
     val backEnabled: Boolean
@@ -79,6 +82,7 @@ class AppViewModel(
 ) : ViewModel() {
     private val _state = MutableStateFlow(AppUiState(themeMode = container.preferences.themeMode.value))
     val state: StateFlow<AppUiState> = _state.asStateFlow()
+    private var sessionAfterDesktopSwitch: String? = null
 
     init {
         viewModelScope.launch {
@@ -93,9 +97,38 @@ class AppViewModel(
         // Nothing left to show (never paired): back to the start. An unpairing keeps the
         // sessions readable, so the screen the user is on stays.
         viewModelScope.launch {
-            container.mirror.state.map { it.paired || it.unlinked != null }.distinctUntilChanged().collect { shown -> if (!shown) reset() }
+            container.activeState.map { it.paired || it.unlinked != null }.distinctUntilChanged().collect { shown -> if (!shown) reset() }
         }
-        container.mirror.start()
+        viewModelScope.launch {
+            container.desktops.collect { list -> _state.update { it.copy(desktops = list) } }
+        }
+        viewModelScope.launch {
+            var lastCurrent: String? = null
+            container.desktops
+                .map { list -> list.firstOrNull { it.current }?.id }
+                .distinctUntilChanged()
+                .collect { current ->
+                    val changed = lastCurrent != null && current != null && current != lastCurrent
+                    val pending =
+                        if (current != null && (changed || lastCurrent == null)) {
+                            sessionAfterDesktopSwitch.also { if (it != null) sessionAfterDesktopSwitch = null }
+                        } else {
+                            null
+                        }
+                    if (changed || pending != null) {
+                        _state.update {
+                            it.copy(
+                                slot = pending?.let { sessionId -> Slot.Session(sessionId) } ?: Slot.NewSession(),
+                                showRemote = false,
+                                drawerOpen = if (pending != null) false else it.drawerOpen,
+                                homePath = if (pending != null) emptyList() else it.homePath,
+                            )
+                        }
+                    }
+                    lastCurrent = current
+                }
+        }
+        container.start()
     }
 
     fun setThemeMode(mode: ThemeMode) = container.preferences.setThemeMode(mode)
@@ -103,6 +136,33 @@ class AppViewModel(
     fun setBackgroundLink(enabled: Boolean) = container.preferences.setBackgroundLink(enabled)
 
     fun setNotifications(update: (NotificationPrefs) -> NotificationPrefs) = container.preferences.setNotifications(update)
+
+    // Computers
+
+    /** Opens a notification's session on its own computer, switching when needed. */
+    fun openSessionFromNotification(desktopKey: String?, sessionId: String) {
+        val desktops = container.desktops.value
+        val current = desktops.firstOrNull { it.current }?.id
+        if (desktopKey != null && desktopKey != current && desktops.any { it.id == desktopKey }) {
+            sessionAfterDesktopSwitch = sessionId
+            container.selectDesktop(desktopKey)
+            return
+        }
+        show(sessionId)
+    }
+
+    /** Shows another paired computer's sessions; the previous one stays connected. */
+    fun selectDesktop(key: String) {
+        if (_state.value.desktops.firstOrNull { it.current }?.id == key) return
+        container.selectDesktop(key)
+    }
+
+    /** Forgets one paired computer, switching to another when it was the active one. */
+    fun unpairDesktop(key: String) {
+        val wasCurrent = _state.value.desktops.firstOrNull { it.current }?.id == key
+        container.unpairDesktop(key)
+        if (wasCurrent) _state.update { it.copy(slot = Slot.NewSession(), showRemote = false) }
+    }
 
     // Drawer and slot
 
@@ -228,7 +288,7 @@ class AppViewModel(
                     container.mirror.refreshLink()
                     _state.update { it.copy(showPairing = false) }
                 } else {
-                    val failure = (container.mirror.state.value.pairing as? PairingPhase.Failed)?.reason
+                    val failure = (container.activeState.value.pairing as? PairingPhase.Failed)?.reason
                     // A code that led nowhere already said why; an earlier failure must not replace it.
                     if (failure != null && _state.value.pairingError == null) _state.update { it.copy(pairingError = pairingError(failure)) }
                 }

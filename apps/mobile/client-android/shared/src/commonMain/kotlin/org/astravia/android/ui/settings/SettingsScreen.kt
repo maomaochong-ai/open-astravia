@@ -62,6 +62,7 @@ import org.astravia.android.domain.work.MirrorState
 import org.astravia.android.resources.Res
 import org.astravia.android.resources.appearance
 import org.astravia.android.resources.back
+import org.astravia.android.resources.computers
 import org.astravia.android.resources.link_live
 import org.astravia.android.resources.remote_control
 import org.astravia.android.resources.settings_background_link
@@ -123,6 +124,8 @@ fun SettingsScreen(
     onOpenRemote: (() -> Unit)? = null,
     /** Opens the page choosing which session news becomes a notification. */
     onOpenNotifications: () -> Unit = {},
+    /** Opens the switcher when more than one computer is paired. */
+    onOpenDesktops: (() -> Unit)? = null,
 ) {
     var confirmUnpair by remember { mutableStateOf(false) }
     val preferences = state.preferences
@@ -145,6 +148,18 @@ fun SettingsScreen(
         )
         Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(FormMetrics.SectionGap)) {
             LinkCard(state, onPair, onOpenRemote)
+
+            if (onOpenDesktops != null) {
+                Section {
+                    button(
+                        stringResource(Res.string.computers),
+                        onClick = onOpenDesktops,
+                        icon = Icons.Outlined.DesktopWindows,
+                        role = ButtonRole.Disclosure,
+                        tag = "settings.computers",
+                    )
+                }
+            }
 
             // Notifications need the permission first; turning it on asks for it.
             var denied by remember { mutableStateOf(false) }

@@ -63,6 +63,33 @@ public final class TranscriptBox {
 	}
 }
 
+/// One paired desktop's live connection, kept up whether or not that desktop is on screen.
+@MainActor
+private final class DesktopRuntime {
+	let key: String
+	var record: DesktopRecord
+	var manager: ChannelManager?
+	var link: LinkSnapshot = .offline
+	var sessions: [RemoteSessionSummary] = []
+	var sessionsLoaded = false
+	var pendingQuestions: [String: RemoteQuestionRequest] = [:]
+	var p2pTarget: String?
+	var unsubscribe: [() -> Void] = []
+	var watch = SessionWatch()
+
+	init(key: String, record: DesktopRecord) {
+		self.key = key
+		self.record = record
+	}
+
+	func stop() {
+		for off in unsubscribe { off() }
+		unsubscribe.removeAll()
+		manager?.stop()
+		manager = nil
+	}
+}
+
 /// The phone's whole state and every user action (port of the zustand `app-store.ts`).
 @Observable
 public final class AppModel {
@@ -79,14 +106,27 @@ public final class AppModel {
 	public private(set) var ready = false
 	public private(set) var paired = false
 	public private(set) var desktop: StoredDesktop?
+	/// Every paired desktop, in the order pairing added them; taps switch the active one.
+	public private(set) var pairedDesktops: [StoredDesktop] = []
+	/// The live link of every paired desktop, including the ones behind the active one.
+	public private(set) var desktopLinks: [String: LinkSnapshot] = [:]
+	/// The pair whose state the UI shows, and whose link drives foreground-only features such as P2P.
+	public private(set) var desktopKey: String?
 	/// The same signaling target used by the current link, cleared when it detaches.
 	/// A view must not reread Keychain to locate an already authenticated session.
 	public private(set) var remoteDesktopTarget: String?
 	public private(set) var link: LinkSnapshot = .offline
 	public private(set) var sessions: [RemoteSessionSummary] = [] {
-		didSet { sessionsChanged(from: oldValue) }
+		didSet {
+			if let key = desktopKey, let runtime = runtimes[key] {
+				runtime.sessions = sessions
+			}
+			sessionsChanged(from: oldValue)
+		}
 	}
-	public private(set) var sessionsLoaded = false
+	public private(set) var sessionsLoaded = false {
+		didSet { if let key = desktopKey, let runtime = runtimes[key] { runtime.sessionsLoaded = sessionsLoaded } }
+	}
 	/// The desktop's project list, the conversation bucket first. Kept across
 	/// launches so filtering by kind works before the link comes up.
 	public private(set) var projects: [RemoteProjectSummary] = []
@@ -132,10 +172,11 @@ public final class AppModel {
 	@ObservationIgnored private let platform: AppPlatform
 	@ObservationIgnored private let pairingStore: PairingStore
 	@ObservationIgnored private var identity: LinkIdentity!
-	@ObservationIgnored private var manager: ChannelManager?
-	@ObservationIgnored private var desktopKey: String?
+	@ObservationIgnored private var runtimes: [String: DesktopRuntime] = [:]
 	@ObservationIgnored private var flow: PairingFlow?
-	@ObservationIgnored private var unsubscribe: [() -> Void] = []
+
+	private var activeRuntime: DesktopRuntime? { desktopKey.flatMap { runtimes[$0] } }
+	private var manager: ChannelManager? { activeRuntime?.manager }
 	@ObservationIgnored private var transcriptBoxes: [String: TranscriptBox] = [:]
 	@ObservationIgnored private var transcriptSave: [String: Task<Void, Never>] = [:]
 	@ObservationIgnored private var active = true
@@ -234,7 +275,15 @@ public final class AppModel {
 		{
 			favoriteModelKeys = Set(keys)
 		}
-		if let current = pairingStore.getCurrent() { attachManager(current) }
+		pairedDesktops = pairingStore.desktops
+		let records = pairingStore.allRecords()
+		for record in records {
+			let runtime = ensureRuntime(record)
+			desktopLinks[runtime.key] = runtime.link
+		}
+		if let current = pairingStore.getCurrent() ?? records.first {
+			activate(current)
+		}
 		ready = true
 	}
 
@@ -242,18 +291,34 @@ public final class AppModel {
 	public func setActive(_ value: Bool) {
 		let wasActive = active
 		active = value
-		manager?.setForeground(value)
-		if value, !wasActive { manager?.refresh() }
+		for (key, runtime) in runtimes {
+			runtime.manager?.setForeground(value && key == desktopKey)
+			if value, !wasActive { runtime.manager?.refresh() }
+		}
 		if screenOpen, value != wasActive { syncScreen() }
 		if value != wasActive { platform.signals?.show(liveDigest, active: value) }
 	}
 
-	/// Woken in the background: reconnects, fetches the list and returns once it is
-	/// in, or when `timeoutMs` runs out. What changed meanwhile raises its alerts.
+	/// Woken in the background: reconnects every paired desktop, fetches each list and
+	/// returns once they are in or when `timeoutMs` runs out. What changed raises alerts.
 	public func refreshInBackground(timeoutMs: Double = 20_000) async {
 		let deadline = WallClock.nowMs() + timeoutMs
-		guard await reconnect(timeoutMs: timeoutMs) else { return }
-		await refreshSessions()
+		let all = Array(runtimes.values)
+		for runtime in all { runtime.manager?.refresh() }
+		var refreshed = Set<String>()
+		while WallClock.nowMs() < deadline, !Task.isCancelled, refreshed.count < all.count {
+			for runtime in all where runtime.link.isUsable && !refreshed.contains(runtime.key) {
+				refreshed.insert(runtime.key)
+				if runtime.key == desktopKey {
+					await refreshSessions()
+					checkMissedEnds()
+				} else {
+					await refreshRuntimeSessions(runtime)
+				}
+			}
+			if refreshed.count >= all.count { break }
+			try? await Task.sleep(nanoseconds: 200_000_000)
+		}
 		// iOS suspends the app once this returns; the chats its notifications open are saved first.
 		while syncingRecent, WallClock.nowMs() < deadline, !Task.isCancelled {
 			try? await Task.sleep(nanoseconds: 100_000_000)
@@ -337,17 +402,32 @@ public final class AppModel {
 	}
 
 	public func unpair() {
-		let key = desktopKey
-		detachManager()
-		if let key {
-			pairingStore.revoke(key)
-			platform.cache.clearDesktop(key)
-			platform.settings.remove(Self.projectsKeyPrefix + key)
-			platform.settings.remove(Self.spacesKeyPrefix + key)
-			platform.settings.remove(Self.modelsKeyPrefix + key)
-			platform.settings.remove(Self.lastModelKeyPrefix + key)
-			platform.settings.remove(Self.syncedKeyPrefix + key)
+		unpair(desktopKey)
+	}
+
+	/// Forgets one computer and keeps the other paired computers connected.
+	public func unpair(_ key: String?) {
+		guard let key else { return }
+		let wasActive = desktopKey == key
+		stopRuntime(key)
+		pairingStore.revoke(key)
+		pairedDesktops = pairingStore.desktops
+		platform.cache.clearDesktop(key)
+		platform.settings.remove(Self.projectsKeyPrefix + key)
+		platform.settings.remove(Self.spacesKeyPrefix + key)
+		platform.settings.remove(Self.modelsKeyPrefix + key)
+		platform.settings.remove(Self.lastModelKeyPrefix + key)
+		platform.settings.remove(Self.syncedKeyPrefix + key)
+		if wasActive {
+			if let next = pairingStore.getCurrent() ?? pairingStore.allRecords().first {
+				activate(next)
+			} else {
+				clearActiveState()
+			}
 		}
+	}
+
+	private func clearActiveState() {
 		desktopKey = nil
 		paired = false
 		desktop = nil
@@ -372,10 +452,12 @@ public final class AppModel {
 		awaitingOutput.removeAll()
 		screen = nil
 		screenCursor = nil
+		remoteDesktopTarget = nil
 		let assets = pluginAssets
 		Task { await assets.removeAll() }
 		link = .offline
 	}
+
 
 	private func startFlow() -> PairingFlow {
 		flow?.cancel()
@@ -390,32 +472,65 @@ public final class AppModel {
 
 	private func finishPairing(_ record: DesktopRecord) -> Bool {
 		pairingStore.save(record)
-		attachManager(record)
+		pairedDesktops = pairingStore.desktops
+		let key = record.desktopIdentityKey
+		if let existing = runtimes[key] {
+			startRuntime(existing, record: record)
+		} else {
+			ensureRuntime(record)
+		}
+		activate(record)
 		pairing = .idle
 		return true
+	}
+
+	/// Switches which paired desktop the app shows; every other desktop stays connected.
+	public func switchDesktop(to key: String) {
+		guard key != desktopKey, let record = pairingStore.get(key), runtimes[key] != nil else { return }
+		activate(record)
 	}
 
 	// MARK: Link
 
 	public func refreshLink() {
-		manager?.refresh()
+		for runtime in runtimes.values { runtime.manager?.refresh() }
 	}
 
 	/// The phone moved to another network: the link follows at once instead of waiting for a
 	/// keepalive to find the old sockets dead.
 	public func networkChanged() {
-		manager?.networkChanged()
+		for runtime in runtimes.values { runtime.manager?.networkChanged() }
 	}
 
-	private func attachManager(_ record: DesktopRecord) {
-		detachManager()
+	@discardableResult
+	private func ensureRuntime(_ record: DesktopRecord) -> DesktopRuntime {
 		let key = record.desktopIdentityKey
+		if let existing = runtimes[key] { return existing }
+		let runtime = DesktopRuntime(key: key, record: record)
+		runtimes[key] = runtime
+		desktopLinks[key] = .offline
+		startRuntime(runtime, record: record)
+		return runtime
+	}
+
+	/// Makes `record` the one on screen and starts its background link if needed.
+	private func activate(_ record: DesktopRecord) {
+		let key = record.desktopIdentityKey
+		let runtime = runtimes[key] ?? ensureRuntime(record)
+		if let previous = desktopKey, previous != key {
+			runtimes[previous]?.manager?.setForeground(false)
+			screenOpen = false
+			screen = nil
+			screenCursor = nil
+		}
 		desktopKey = key
-		let cached = platform.cache.loadSessions(key)
+		pairingStore.setCurrent(key)
+		pairedDesktops = pairingStore.desktops
 		paired = true
 		desktop = record.stored
-		sessions = cached
-		sessionsLoaded = !cached.isEmpty
+		let cached = platform.cache.loadSessions(key)
+		sessions = runtime.sessionsLoaded ? runtime.sessions : cached
+		sessionsLoaded = runtime.sessionsLoaded || !cached.isEmpty
 		projects = loadProjects(key)
 		spaces = loadSpaces(key)
 		models = [:]
@@ -423,19 +538,38 @@ public final class AppModel {
 		skillCatalogs = [:]
 		lastModelChoice = platform.settings.get(Self.lastModelKeyPrefix + key)
 			.flatMap { try? JSONDecoder().decode(ModelChoice.self, from: Data($0.utf8)) } ?? ModelChoice()
+		unsettled = []
+		loadFailed = []
+		olderFailed = []
+		startedSessions = [:]
+		startingSessions = []
+		awaitingOutput.removeAll()
 		resetAllTranscripts()
 		swarms = [:]
 		swarmWatched = []
 		freshSessions = []
 		fileCache.removeAll()
 		resetPluginViews(for: key)
-		link = .offline
-		startManager(record)
+		link = runtime.link
+		remoteDesktopTarget = runtime.p2pTarget
+		runtime.manager?.setForeground(active)
+		if active { runtime.manager?.refresh() }
+		if runtime.link.isUsable {
+			Task { await refreshSessions() }
+			if canShowPluginViews { Task { await refreshPluginViews() } }
+		}
 	}
 
-	/// Rebuilds only the link; route changes must preserve the open chat and its drafts.
-	private func startManager(_ record: DesktopRecord) {
-		let key = record.desktopIdentityKey
+	/// Rebuilds one desktop's link, leaving every other desktop and all cached state alone.
+	private func startRuntime(_ runtime: DesktopRuntime, record: DesktopRecord) {
+		for off in runtime.unsubscribe { off() }
+		runtime.unsubscribe.removeAll()
+		runtime.manager?.stop()
+		runtime.manager = nil
+		runtime.record = record
+		runtime.link = .offline
+		let key = runtime.key
+		desktopLinks[key] = .offline
 		var options = ChannelManagerOptions(desktop: record, link: identity, createTransport: platform.createTransport)
 		options.onSequence = { [weak self] sequence in
 			self?.pairingStore.update(key) {
@@ -447,56 +581,141 @@ public final class AppModel {
 			self?.pairingStore.update(key) { $0.lanEndpoints = endpoints }
 		}
 		platform.configureManager?(&options)
-		remoteDesktopTarget = options.p2pTarget
+		runtime.p2pTarget = options.p2pTarget
 		let manager = ChannelManager(options: options)
-		self.manager = manager
-		unsubscribe.append(manager.subscribe { [weak self] next in
-			guard let self else { return }
-			let wasOnline = self.link.isUsable
-			let couldShowViews = self.canShowPluginViews
-			let couldWatchSwarms = self.canWatchSwarms
-			self.link = next
-			if !wasOnline, next.isUsable {
-				self.olderFailed = []
-				// The desktop keeps no events for a phone that is away for more than a few seconds, and
-				// does not say so: a turn that ended meanwhile would look like it runs forever.
-				let running = Set(self._transcripts.filter { $0.value.sessionState.status.isActive }.keys)
-				self.distrust(running)
-				self.reload { self.unsettled.contains($0) || running.contains($0) }
-				Task { await self.refreshSessions() }
-			}
-			// The desktop's capabilities arrive after the link is up, so this is also where a phone first learns it may ask.
-			if !couldShowViews, self.canShowPluginViews { Task { await self.refreshPluginViews() } }
-			if !couldWatchSwarms, self.canWatchSwarms {
-				for sessionId in self.swarmWatched { Task { await self.refreshSwarm(sessionId) } }
+		runtime.manager = manager
+		runtime.unsubscribe.append(manager.subscribe { [weak self, weak runtime] next in
+			guard let self, let runtime, self.runtimes[key] === runtime else { return }
+			let wasOnline = runtime.link.isUsable
+			runtime.link = next
+			self.desktopLinks[key] = next
+			if key == self.desktopKey {
+				self.applyActiveLink(next, wasOnline: wasOnline)
+			} else if !wasOnline, next.isUsable {
+				Task { await self.refreshRuntimeSessions(runtime) }
 			}
 		})
-		unsubscribe.append(manager.onEvent { [weak self] event in self?.handleEvent(event) })
-		manager.setForeground(active)
+		runtime.unsubscribe.append(manager.onEvent { [weak self, weak runtime] event in
+			guard let self, let runtime, self.runtimes[key] === runtime else { return }
+			if key == self.desktopKey {
+				self.handleEvent(event)
+			} else {
+				self.handleBackgroundEvent(event, runtime: runtime)
+			}
+		})
+		manager.setForeground(active && key == desktopKey)
 		manager.start()
+		if key == desktopKey {
+			link = runtime.link
+			remoteDesktopTarget = runtime.p2pTarget
+		}
 	}
 
-	private func followRelay(_ relay: String?) {
-		guard let relay,
-		      let record = pairingStore.getCurrent(), record.desktopIdentityKey == desktopKey,
-		      record.relayBaseUrl != relay else { return }
-		pairingStore.update(record.desktopIdentityKey) { $0.relayBaseUrl = relay }
-		guard let moved = pairingStore.getCurrent() else { return }
-		detachManager()
-		desktop = moved.stored
-		link = .offline
-		startManager(moved)
+	private func applyActiveLink(_ next: LinkSnapshot, wasOnline: Bool) {
+		let couldShowViews = canShowPluginViews
+		let couldWatchSwarms = canWatchSwarms
+		link = next
+		remoteDesktopTarget = activeRuntime?.p2pTarget
+		if !wasOnline, next.isUsable {
+			olderFailed = []
+			// The desktop keeps no events for a phone that is away for more than a few seconds, and
+			// does not say so: a turn that ended meanwhile would look like it runs forever.
+			let running = Set(_transcripts.filter { $0.value.sessionState.status.isActive }.keys)
+			distrust(running)
+			reload { unsettled.contains($0) || running.contains($0) }
+			Task { await refreshSessions() }
+		}
+		// The desktop's capabilities arrive after the link is up, so this is also where a phone first learns it may ask.
+		if !couldShowViews, canShowPluginViews { Task { await refreshPluginViews() } }
+		if !couldWatchSwarms, canWatchSwarms {
+			for sessionId in swarmWatched { Task { await refreshSwarm(sessionId) } }
+		}
 	}
 
-	private func detachManager() {
-		for off in unsubscribe { off() }
-		unsubscribe.removeAll()
-		manager?.stop()
-		manager = nil
-		remoteDesktopTarget = nil
-		screen = nil
-		screenCursor = nil
+	private func followRelay(_ relay: String?, for runtime: DesktopRuntime? = nil) {
+		guard let relay, let runtime = runtime ?? activeRuntime, runtime.record.relayBaseUrl != relay else { return }
+		let key = runtime.key
+		pairingStore.update(key) { $0.relayBaseUrl = relay }
+		pairedDesktops = pairingStore.desktops
+		guard let moved = pairingStore.get(key) else { return }
+		startRuntime(runtime, record: moved)
+		if key == desktopKey {
+			desktop = moved.stored
+			link = .offline
+			remoteDesktopTarget = runtime.p2pTarget
+		}
 	}
+
+	private func stopRuntime(_ key: String) {
+		guard let runtime = runtimes.removeValue(forKey: key) else { return }
+		runtime.stop()
+		desktopLinks.removeValue(forKey: key)
+	}
+
+	private func refreshRuntimeSessions(_ runtime: DesktopRuntime) async {
+		guard let manager = runtime.manager, runtime.link.isUsable else { return }
+		do {
+			let result = try await manager.request(.sessionList, payload: ["limit": .number(200)])
+			guard runtimes[runtime.key] === runtime, runtime.key != desktopKey else { return }
+			updateRuntimeSessions(runtime, RemoteAPI.readSessionSummaries(result))
+		} catch {
+			// The next connection retries; the background link needs no error banner.
+		}
+	}
+
+	private func updateRuntimeSessions(_ runtime: DesktopRuntime, _ list: [RemoteSessionSummary]) {
+		let old = runtime.sessions
+		runtime.sessions = list
+		runtime.sessionsLoaded = true
+		platform.cache.saveSessions(runtime.key, list)
+		let alerts = runtime.watch.update(from: old, to: list, desktopKey: runtime.key, desktopName: runtime.record.desktopName) { sessionId in
+			runtime.pendingQuestions[sessionId]?.questions.first?.question
+		}
+		let waitingNow = Set(list.filter { $0.status == .waitingInput }.map(\.id))
+		for session in old where session.status == .waitingInput && !waitingNow.contains(session.id) {
+			platform.signals?.withdraw(session.id, desktopKey: runtime.key)
+		}
+		if !active { alerts.forEach { platform.signals?.alert($0) } }
+	}
+
+	private func handleBackgroundEvent(_ event: RemoteEvent, runtime: DesktopRuntime) {
+		switch event.name {
+		case .sessionList:
+			updateRuntimeSessions(runtime, RemoteAPI.readSessionSummaries(event.payload))
+		case .sessionState:
+			guard let sessionId = event.sessionId, let index = runtime.sessions.firstIndex(where: { $0.id == sessionId }) else { return }
+			var list = runtime.sessions
+			list[index].status = RemoteAPI.readSessionState(event.payload).status
+			list[index].updatedAt = WallClock.nowMs()
+			updateRuntimeSessions(runtime, list)
+		case .sessionInput:
+			guard let sessionId, let payload = event.payload else { return }
+			switch payload["kind"]?.stringValue {
+			case "question":
+				guard let request = RemoteAPI.readQuestionRequest(payload["request"]) else { return }
+				runtime.pendingQuestions[sessionId] = request
+				var list = runtime.sessions
+				if let index = list.firstIndex(where: { $0.id == sessionId }) {
+					list[index].status = .waitingInput
+					list[index].updatedAt = WallClock.nowMs()
+				}
+				updateRuntimeSessions(runtime, list)
+			case "resolved":
+				guard let requestId = payload["requestId"]?.stringValue else { return }
+				if runtime.pendingQuestions[sessionId]?.requestId == requestId {
+					runtime.pendingQuestions[sessionId] = nil
+					platform.signals?.withdraw(sessionId, desktopKey: runtime.key)
+				}
+			default:
+				return
+			}
+		case .deviceStatus:
+			followRelay(RemoteAPI.readDeviceStatus(event.payload)?.relayBaseUrl, for: runtime)
+		default:
+			break
+		}
+	}
+
 
 	// MARK: Remote desktop
 
@@ -574,12 +793,12 @@ public final class AppModel {
 
 	private func sessionsChanged(from old: [RemoteSessionSummary]) {
 		guard let signals = platform.signals else { return }
-		let alerts = watch.update(from: old, to: sessions) { [transcripts] sessionId in
+		let alerts = watch.update(from: old, to: sessions, desktopKey: desktopKey, desktopName: desktop?.desktopName) { [transcripts] sessionId in
 			transcripts[sessionId]?.pendingQuestion?.questions.first?.question
 		}
 		let waitingNow = Set(sessions.filter { $0.status == .waitingInput }.map(\.id))
 		for session in old where session.status == .waitingInput && !waitingNow.contains(session.id) {
-			signals.withdraw(session.id)
+			signals.withdraw(session.id, desktopKey: desktopKey)
 		}
 		if !active { alerts.forEach(signals.alert) }
 		signals.show(liveDigest, active: active)
@@ -763,7 +982,7 @@ public final class AppModel {
 	/// `startSession` the history is left alone: the desktop accepts a prompt before its agent
 	/// records it, so history taken then would wipe the prompt off the chat.
 	public func openSession(_ sessionId: String) async {
-		platform.signals?.withdraw(sessionId)
+		platform.signals?.withdraw(sessionId, desktopKey: desktopKey)
 		let fresh = freshSessions.remove(sessionId) != nil && _transcripts[sessionId]?.stale == false
 		openingSessions += 1
 		defer { openingSessions -= 1 }

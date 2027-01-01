@@ -15,6 +15,12 @@ struct PairView: View {
 	/// A pairing typed into a sheet shows its progress there, not behind it.
 	private var sheetOpen: Bool { manualOpen || inviteOpen }
 
+	private var statusText: String {
+		if model.pairing.isConnecting { return L10n.Pair.connecting }
+		if case .failed = model.pairing { return L10n.Pair.notConnected }
+		return L10n.Pair.listening
+	}
+
 	var body: some View {
 		NavigationStack {
 			VStack(spacing: 0) {
@@ -45,7 +51,7 @@ struct PairView: View {
 					} else {
 						StatusDot(color: Theme.green, size: 6)
 					}
-					Text(model.pairing.isConnecting ? L10n.Pair.connecting : L10n.Pair.listening)
+					Text(statusText)
 						.font(.system(size: 12))
 						.foregroundStyle(Theme.ink2)
 				}

@@ -15,6 +15,19 @@ public struct SessionAlert: Equatable, Sendable {
 	public var kind: Kind
 	/// The question being asked, when `needsInput` and it is known.
 	public var detail: String?
+	/// Which paired computer the session belongs to, so a notification opens that computer.
+	public var desktopKey: String?
+	/// The computer's display name, shown when several desktops can notify.
+	public var desktopName: String?
+
+	public init(sessionId: String, title: String, kind: Kind, detail: String? = nil, desktopKey: String? = nil, desktopName: String? = nil) {
+		self.sessionId = sessionId
+		self.title = title
+		self.kind = kind
+		self.detail = detail
+		self.desktopKey = desktopKey
+		self.desktopName = desktopName
+	}
 }
 
 /// What the Live Activity shows: how many sessions are busy, which one leads and
@@ -113,8 +126,15 @@ public protocol SessionSignals: AnyObject {
 	func alert(_ alert: SessionAlert)
 	/// Takes back what was said about `sessionId`: it was opened, or its question closed.
 	func withdraw(_ sessionId: String)
+	/// Desktop-aware withdrawal for signals that keep a separate notification per computer.
+	func withdraw(_ sessionId: String, desktopKey: String?)
 	/// The busy sessions as they are now; `active` is whether the app is in front.
 	func show(_ digest: LiveDigest, active: Bool)
+}
+
+public extension SessionSignals {
+	/// Desktop-aware withdrawal for signals that keep a separate notification per computer.
+	func withdraw(_ sessionId: String, desktopKey: String?) { withdraw(sessionId) }
 }
 
 /// A question the Live Activity offers as buttons: one question, one choice
@@ -159,7 +179,7 @@ public struct SessionWatch {
 	/// The alerts for sessions whose status changed from `old` to `new`. Sessions
 	/// seen for the first time raise none: a list restored from the cache or a
 	/// first fetch would otherwise announce everything at once.
-	public mutating func update(from old: [RemoteSessionSummary], to new: [RemoteSessionSummary], now: Double = WallClock.nowMs(), question: (String) -> String? = { _ in nil }) -> [SessionAlert] {
+	public mutating func update(from old: [RemoteSessionSummary], to new: [RemoteSessionSummary], now: Double = WallClock.nowMs(), desktopKey: String? = nil, desktopName: String? = nil, question: (String) -> String? = { _ in nil }) -> [SessionAlert] {
 		let before = Dictionary(old.map { ($0.id, $0.status) }, uniquingKeysWith: { first, _ in first })
 		var alerts: [SessionAlert] = []
 		var nextSince: [String: Double] = [:]
@@ -174,7 +194,9 @@ public struct SessionWatch {
 				sessionId: session.id,
 				title: Self.title(session),
 				kind: kind,
-				detail: kind == .needsInput ? question(session.id) : nil
+				detail: kind == .needsInput ? question(session.id) : nil,
+				desktopKey: desktopKey,
+				desktopName: desktopName
 			))
 		}
 		let ended = new.filter { busySince[$0.id] != nil && !$0.status.isActive }

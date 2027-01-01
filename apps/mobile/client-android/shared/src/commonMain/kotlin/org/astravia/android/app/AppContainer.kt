@@ -20,18 +20,43 @@ import org.astravia.android.domain.remote.connection.PlatformRemoteLogger
 import org.astravia.android.domain.remote.link.P2pRemoteTransportFactory
 import org.astravia.android.domain.remote.pairing.SecretStore
 import org.astravia.android.domain.remote.pairing.SettingsSecretStore
+import org.astravia.android.domain.work.DesktopConnections
 import org.astravia.android.domain.work.DesktopMirror
+import org.astravia.android.domain.work.DesktopOverview
 import org.astravia.android.domain.work.MirrorPlatform
+import org.astravia.android.domain.work.MirrorState
 
 /**
  * The process-wide dependencies. [scope] is bound to the main thread: the desktop
- * mirror and its one link run on it, so their state needs no locking.
+ * mirrors and their links run on it, so their state needs no locking.
  */
 class AppContainer(
     val preferences: AppPreferences = AppPreferences(),
     val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
-    val mirror: DesktopMirror = DesktopMirror(defaultMirrorPlatform(preferences, scope), scope),
+    mirrorOverride: DesktopMirror? = null,
+    /** Multiple paired desktops; when omitted, the single mirror is the only desktop (tests and previews). */
+    val connections: DesktopConnections? = null,
 ) {
+    private val fallbackMirror: DesktopMirror? =
+        if (connections == null) mirrorOverride ?: DesktopMirror(defaultMirrorPlatform(preferences, scope), scope) else null
+
+    /** The active desktop's mirror. With [connections], switching changes what this returns. */
+    val mirror: DesktopMirror
+        get() = connections?.activeMirror ?: checkNotNull(fallbackMirror)
+
+    /** The active desktop's state, re-emitting when another desktop becomes current. */
+    val activeState: StateFlow<MirrorState>
+        get() = connections?.state ?: mirror.state
+
+    private val singleOverviews = MutableStateFlow<List<DesktopOverview>>(emptyList())
+    val desktops: StateFlow<List<DesktopOverview>>
+        get() = connections?.desktops ?: singleOverviews
+
+    private val singleStates = MutableStateFlow<Map<String, MirrorState>>(emptyMap())
+    /** Every paired computer's live state, for notifications across all of them. */
+    val desktopStates: StateFlow<Map<String, MirrorState>>
+        get() = connections?.states ?: singleStates
+
     private val _visible = MutableStateFlow(false)
     private var screensOnView = 0
 
@@ -39,13 +64,69 @@ class AppContainer(
     val visible: StateFlow<Boolean> = _visible.asStateFlow()
 
     init {
-        // The link rests in the background unless the user asked to be told about sessions there.
+        val multi = connections
+        if (multi != null) {
+            multi.start()
+        } else {
+            val single = checkNotNull(fallbackMirror)
+            scope.launch {
+                single.state.collect { state ->
+                    val desktop = state.desktop
+                    singleOverviews.value =
+                        if (desktop == null) {
+                            emptyList()
+                        } else {
+                            listOf(
+                                DesktopOverview(
+                                    id = desktop.desktopIdentityKey,
+                                    name = desktop.desktopName,
+                                    link = state.link,
+                                    current = true,
+                                    paired = state.paired,
+                                ),
+                            )
+                        }
+                    singleStates.value = if (desktop == null) emptyMap() else mapOf(desktop.desktopIdentityKey to state)
+                }
+            }
+        }
+        // Links rest in the background unless the user asked to be told about sessions there.
+        val paired =
+            if (multi != null) {
+                multi.desktops.map { list -> list.any { it.paired } }
+            } else {
+                checkNotNull(fallbackMirror).state.map { it.paired }
+            }
         scope.launch {
-            combine(_visible, preferences.backgroundLink, mirror.state.map { it.paired }.distinctUntilChanged()) { shown, background, paired ->
-                shown || (background && paired)
-            }.distinctUntilChanged().collect(mirror::setActive)
+            combine(_visible, preferences.backgroundLink, paired.distinctUntilChanged()) { shown, background, hasPaired ->
+                shown || (background && hasPaired)
+            }.distinctUntilChanged().collect { shown ->
+                if (multi != null) multi.setActive(shown) else fallbackMirror?.setActive(shown)
+            }
         }
     }
+
+    /** Starts every paired desktop's link; safe to call more than once. */
+    fun start() {
+        if (connections != null) connections.start() else fallbackMirror?.start()
+    }
+
+    fun saveProgress() {
+        if (connections != null) connections.saveProgress() else fallbackMirror?.saveProgress()
+    }
+
+    /** Switches the desktop shown by the app; every other paired desktop stays online. */
+    fun selectDesktop(key: String) {
+        connections?.selectDesktop(key)
+    }
+
+    /** Forgets one paired desktop; switches to another when it was the active one. */
+    fun unpairDesktop(key: String) {
+        connections?.unpair(key)
+    }
+
+    /** The mirror that owns a notification's session, falling back to the active desktop. */
+    fun mirrorFor(key: String?): DesktopMirror = connections?.mirrorFor(key) ?: mirror
 
     /**
      * A screen of the app came into view. Counted, not flagged: a shortcut or a notification
@@ -62,7 +143,7 @@ class AppContainer(
         screensOnView = (screensOnView - 1).coerceAtLeast(0)
         if (screensOnView > 0) return
         _visible.value = false
-        mirror.saveProgress()
+        saveProgress()
     }
 
     companion object {

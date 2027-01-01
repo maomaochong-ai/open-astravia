@@ -23,6 +23,7 @@ class MainActivity : ComponentActivity() {
     private var pendingPairingInvite by mutableStateOf<String?>(null)
     private var pendingShare by mutableStateOf<IncomingShare?>(null)
     private var pendingSession by mutableStateOf<String?>(null)
+    private var pendingDesktopKey by mutableStateOf<String?>(null)
     private var pendingLaunch by mutableStateOf<LaunchTarget?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -32,6 +33,7 @@ class MainActivity : ComponentActivity() {
         // A share is read once; a recreated activity must not add it to the draft again.
         if (savedInstanceState == null) takeShare(intent)
         pendingSession = intent.getStringExtra(SessionNotifier.EXTRA_SESSION_ID)
+        pendingDesktopKey = intent.getStringExtra(SessionNotifier.EXTRA_DESKTOP_KEY)
         // A recreated activity has already gone where the shortcut asked.
         if (savedInstanceState == null) pendingLaunch = LaunchTarget.fromAction(intent.action)
 
@@ -44,9 +46,12 @@ class MainActivity : ComponentActivity() {
                 incomingShare = pendingShare,
                 onShareHandled = { pendingShare = null },
                 openSession = pendingSession,
+                openDesktopKey = pendingDesktopKey,
                 onOpenSessionHandled = {
                     pendingSession = null
+                    pendingDesktopKey = null
                     intent.removeExtra(SessionNotifier.EXTRA_SESSION_ID)
+                    intent.removeExtra(SessionNotifier.EXTRA_DESKTOP_KEY)
                 },
                 launchTarget = pendingLaunch,
                 onLaunchTargetHandled = { pendingLaunch = null },
@@ -59,7 +64,10 @@ class MainActivity : ComponentActivity() {
         setIntent(intent)
         pendingPairingInvite = pairingInviteFrom(intent)
         takeShare(intent)
-        intent.getStringExtra(SessionNotifier.EXTRA_SESSION_ID)?.let { pendingSession = it }
+        intent.getStringExtra(SessionNotifier.EXTRA_SESSION_ID)?.let {
+            pendingSession = it
+            pendingDesktopKey = intent.getStringExtra(SessionNotifier.EXTRA_DESKTOP_KEY)
+        }
         LaunchTarget.fromAction(intent.action)?.let { pendingLaunch = it }
     }
 

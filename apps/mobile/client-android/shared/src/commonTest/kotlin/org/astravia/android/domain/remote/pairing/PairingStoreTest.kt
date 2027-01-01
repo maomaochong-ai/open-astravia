@@ -33,14 +33,23 @@ class PairingStoreTest {
     }
 
     @Test
-    fun unpairingOneComputerDoesNotSwitchToAnotherStoredOne() {
+    fun keepsEveryPairedComputerAndSwitchesCurrent() {
         val settings = MapSettings()
-        val store = PairingStore(settings, SettingsSecretStore(MapSettings())).also { it.load() }
+        val secrets = MapSettings()
+        val store = PairingStore(settings, SettingsSecretStore(secrets)).also { it.load() }
         store.save(DesktopRecord("old", "Old", "p0", "s0", emptyList(), pairedAt = 1, lastSeenAt = 1))
         store.save(DesktopRecord("new", "New", "p1", "s1", emptyList(), pairedAt = 2, lastSeenAt = 2))
+        assertEquals(setOf("old", "new"), store.allRecords().map { it.desktopIdentityKey }.toSet())
+        assertEquals("new", store.getCurrent()?.desktopIdentityKey)
+        store.setCurrent("old")
+        assertEquals("old", store.getCurrent()?.desktopIdentityKey)
+        assertEquals("old", PairingStore(settings, SettingsSecretStore(secrets)).apply { load() }.getCurrent()?.desktopIdentityKey)
+
+        store.revoke("old")
+        assertEquals("s1", store.getCurrent()?.mobileSecret, "the remaining computer becomes current")
+        assertEquals("new", PairingStore(settings, SettingsSecretStore(secrets)).apply { load() }.getCurrent()?.desktopIdentityKey)
         store.revoke("new")
-        assertNull(store.getCurrent(), "an older pairing does not quietly take over")
-        assertNull(PairingStore(settings, SettingsSecretStore(MapSettings())).apply { load() }.getCurrent(), "not on the next launch either")
+        assertNull(store.getCurrent())
     }
 
     @Test

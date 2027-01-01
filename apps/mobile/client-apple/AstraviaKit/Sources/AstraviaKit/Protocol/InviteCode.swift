@@ -13,11 +13,11 @@ public enum InviteCode {
 	nonisolated static let kdfIterations = 200_000
 	static let associatedData = "astravia-invite-v1"
 
-	/// The relay a desktop uses unless it was set up with its own: a project domain, pointed
-	/// wherever the relay is hosted, so moving the relay needs no app update.
-	public static let defaultRelayBaseUrl = "wss://relay.astravia.com"
-	/// Earlier defaults: a desktop not yet updated still leaves its connection codes there.
-	public static let legacyRelayBaseUrls = ["wss://relay.flowerwine.dpdns.org"]
+	/// The relay the desktop uses unless it was set up with its own. Keep this equal to the
+	/// desktop build's default so a scanned connection code is looked up on the same host.
+	public static let defaultRelayBaseUrl = "wss://relay.astravia.dev"
+	/// Earlier defaults already share the deployed relay; kept for API stability.
+	public static let legacyRelayBaseUrls: [String] = []
 
 	/// Crockford base32: no I, L, O or U, so a code read aloud or retyped survives.
 	private static let alphabet = Set("0123456789ABCDEFGHJKMNPQRSTVWXYZ")

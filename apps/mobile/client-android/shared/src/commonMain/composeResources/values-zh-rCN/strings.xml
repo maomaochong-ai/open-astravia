@@ -185,7 +185,7 @@
     <string name="pair_connecting">正在连接电脑…</string>
     <string name="pair_failed_rejected">电脑拒绝了这次配对</string>
     <string name="pair_failed_unauthorized">电脑不认识这部手机，请重新扫码</string>
-    <string name="pair_failed_unreachable">连不上电脑，请确认两者在同一 Wi-Fi，或电脑在线</string>
+    <string name="pair_failed_unreachable">连不上电脑，请检查是否在同一 Wi-Fi，或确认电脑在线且已开启远程连接</string>
     <string name="pair_invite">用连接码连接</string>
     <string name="pair_invite_code">连接码</string>
     <string name="pair_invite_code_title">输入连接码</string>
@@ -254,6 +254,9 @@
     <string name="session_worktree_removed">worktree 已删除</string>
     <string name="session_worktree_removed_message">这个会话运行所在的 worktree 已被删除，无法再打开。删除会话会把电脑上的这个会话一并删除。</string>
     <string name="settings_background_link">后台保持连接</string>
+    <string name="computers">电脑</string>
+    <string name="settings_current_computer">当前</string>
+    <string name="settings_switch_computer_hint">可以同时连接多台电脑。点按切换当前电脑。</string>
     <string name="settings_background_link_denied">需要先在系统设置里允许 Astravia 发送通知。</string>
     <string name="settings_background_link_hint">关掉后仍会通知你。通知栏留一条提示，耗电略增。</string>
     <string name="settings_link_computer">电脑</string>

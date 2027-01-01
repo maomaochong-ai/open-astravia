@@ -262,11 +262,17 @@ class MirrorPlatform(
 class DesktopMirror(
     private val platform: MirrorPlatform,
     private val scope: CoroutineScope,
+    private val pairingStore: PairingStore = PairingStore(platform.settings, platform.secrets),
+    /** When set, this mirror belongs to one paired desktop and does not attach a different one. */
+    private val fixedDesktopKey: String? = null,
+    /** A managed mirror reports a newly paired desktop instead of replacing its own link. */
+    private val onDesktopPaired: ((DesktopRecord) -> Unit)? = null,
+    /** A managed mirror reports a revoked pairing so its owner can remove or switch it. */
+    private val onUnpaired: ((String) -> Unit)? = null,
 ) {
     private val _state = MutableStateFlow(MirrorState())
     val state: StateFlow<MirrorState> = _state.asStateFlow()
 
-    private val pairingStore = PairingStore(platform.settings, platform.secrets)
     private val reducer = TranscriptReducer(platform.now)
     private var deviceId = ""
     private var link: DesktopLink? = null
@@ -276,19 +282,26 @@ class DesktopMirror(
     private val fileCache = FileContentCache()
 
     /** The view host page's and plugins' files, fetched from the desktop on first use (ADR-0173). */
-    private val pluginAssets: PluginAssetCache? =
-        platform.pluginViewsDir?.let { dir ->
-            PluginAssetCache(
-                root = dir,
-                dispatcher = platform.pluginViewsDispatcher,
-                source = PluginAssetSource { key, offset, length -> fetchPluginAsset(key, offset, length) },
-                // A WebRTC data channel drops a message over 256 KiB, as for `file.read`.
-                chunkBytes = { RemoteFileReader.chunkBytes(_state.value.link.channel) },
-                // A file the desktop no longer has under that revision: its views changed.
-                onStale = { scope.launch { refreshPluginViews() } },
-                log = { platform.logger.info(it, emptyMap()) },
-            )
-        }
+    private var pluginAssets: PluginAssetCache? = null
+
+    /** Each paired desktop keeps its own plugin files, so simultaneous links never serve each other's. */
+    private fun openPluginAssets(key: String): PluginAssetCache? {
+        val dir = platform.pluginViewsDir ?: return null
+        // Older builds shared one cache across computers; drop those unscoped files.
+        File(dir, "host").deleteRecursively()
+        File(dir, "plugins").deleteRecursively()
+        val root = File(dir, "desktop-${key.take(32)}")
+        return PluginAssetCache(
+            root = root,
+            dispatcher = platform.pluginViewsDispatcher,
+            source = PluginAssetSource { assetKey, offset, length -> fetchPluginAsset(assetKey, offset, length) },
+            // A WebRTC data channel drops a message over 256 KiB, as for `file.read`.
+            chunkBytes = { RemoteFileReader.chunkBytes(_state.value.link.channel) },
+            // A file the desktop no longer has under that revision: its views changed.
+            onStale = { scope.launch { refreshPluginViews() } },
+            log = { platform.logger.info(it, emptyMap()) },
+        )
+    }
     private var pluginViewsLoad: Job? = null
 
     /** Sessions [startSession] just sent their first prompt to; see [openSession]. */
@@ -298,6 +311,9 @@ class DesktopMirror(
     private var unsavedSequence: Pair<String, Long>? = null
     private var sequenceSave: Job? = null
     private var active = true
+
+    /** Whether this is the desktop currently shown by the app; background links stay on the relay or LAN. */
+    private var selected = true
 
     /** The remote screen is open; the desktop captures only while it is and the app is in front. */
     private var screenOpen = false
@@ -322,11 +338,12 @@ class DesktopMirror(
 
     fun start() {
         if (_state.value.ready) return
-        pairingStore.load(platform.legacyIdentitySecret)
+        pairingStore.loadIfNeeded(platform.legacyIdentitySecret)
         deviceId = platform.settings.getStringOrNull(DEVICE_ID_KEY)
             ?: "mobile-${RemoteCrypto.toBase64Url(RemoteCrypto.randomBytes(8))}".also { platform.settings[DEVICE_ID_KEY] = it }
         mutate { it.copy(preferences = decodePreferences(platform.settings.getStringOrNull(PREFERENCES_KEY))) }
-        pairingStore.getCurrent()?.let(::attachLink) ?: restoreUnlinked()
+        val record = fixedDesktopKey?.let(pairingStore::get) ?: pairingStore.getCurrent()
+        record?.let(::attachLink) ?: restoreUnlinked()
         mutate { it.copy(ready = true) }
     }
 
@@ -335,9 +352,32 @@ class DesktopMirror(
         val wasActive = active
         active = value
         if (!value) saveProgress()
-        link?.setForeground(value)
-        if (value && !wasActive) link?.refresh()
+        val foreground = value && selected
+        link?.setForeground(foreground)
+        if (foreground && !wasActive) link?.refresh()
         if (screenOpen && value != wasActive) syncScreen()
+    }
+
+    /** The app switched to or away from this desktop; other desktops keep their connection. */
+    fun setSelected(value: Boolean) {
+        if (selected == value) return
+        selected = value
+        val foreground = active && selected
+        link?.setForeground(foreground)
+        if (foreground) link?.refresh()
+        if (!selected) {
+            screenOpen = false
+            screenSync?.cancel()
+            screenSync = null
+            mutate { it.copy(screen = null, screenCursor = null) }
+        }
+    }
+
+    /** Stops this desktop's link without forgetting it, for removal from a multi-desktop registry. */
+    fun shutdown() {
+        flow?.cancel()
+        flow = null
+        detachLink()
     }
 
     /** The remote screen opened or closed: the desktop starts or stops capturing (ADR-0140). */
@@ -354,7 +394,7 @@ class DesktopMirror(
         screenSync?.cancel()
         screenSync = null
         val current = link ?: return
-        val wanted = screenOpen && active
+        val wanted = screenOpen && active && selected
         if (!wanted) mutate { it.copy(screen = null, screenCursor = null) }
         // An older desktop shares the screen whenever the P2P link is up and knows no such request.
         if (!desktopScreen) return
@@ -371,7 +411,7 @@ class DesktopMirror(
                             },
                         )
                     // A later open or close has its own answer coming.
-                    if (wanted == (screenOpen && active)) mutate { it.copy(screen = if (wanted) RemoteApi.readScreenStatus(result) else null) }
+                    if (wanted == (screenOpen && active && selected)) mutate { it.copy(screen = if (wanted) RemoteApi.readScreenStatus(result) else null) }
                 } catch (error: CancellationException) {
                     throw error
                 } catch (error: Throwable) {
@@ -386,7 +426,7 @@ class DesktopMirror(
 
     /** The relay's screen-sharing viewer for the paired desktop, when it has a relay. */
     fun viewerUrl(): String? {
-        val record = pairingStore.getCurrent() ?: return null
+        val record = desktopKey?.let(pairingStore::get) ?: return null
         val relay = record.relayBaseUrl ?: return null
         return desktopViewerUrl(relay, record.pairingId, record.mobileSecret)
     }
@@ -423,9 +463,11 @@ class DesktopMirror(
     private fun unlink(reason: UnlinkReason) {
         val key = desktopKey ?: return
         val desktop = _state.value.desktop
+        val remaining = pairingStore.desktops.count { it.desktopIdentityKey != key }
         detachLink()
         pairingStore.revoke(key)
-        if (desktop != null) {
+        // Keep the read-only fallback only when no other computer is still paired.
+        if (desktop != null && remaining == 0) {
             platform.settings[UNLINKED_KEY] = json.encodeToString(UnlinkedDesktop.serializer(), UnlinkedDesktop(desktop, reason))
         }
         mutate {
@@ -439,6 +481,7 @@ class DesktopMirror(
             )
         }
         swarmWatched.clear()
+        onUnpaired?.invoke(key)
     }
 
     /** At launch without a pairing: the computer an earlier unpairing left, still readable. */
@@ -449,6 +492,7 @@ class DesktopMirror(
                 ?: return
         val key = saved.desktop.desktopIdentityKey
         desktopKey = key
+        pluginAssets = openPluginAssets(key)
         val cached = platform.cache.loadSessions(key)
         mutate {
             it.copy(
@@ -480,7 +524,12 @@ class DesktopMirror(
     private fun finishPairing(record: DesktopRecord) {
         pairingStore.save(record)
         platform.settings.remove(UNLINKED_KEY)
-        attachLink(record)
+        val paired = onDesktopPaired
+        if (paired != null) {
+            paired(record)
+        } else {
+            attachLink(record)
+        }
         mutate { it.copy(pairing = PairingPhase.Idle) }
     }
 
@@ -492,6 +541,7 @@ class DesktopMirror(
         fileCache.clear()
         val key = record.desktopIdentityKey
         desktopKey = key
+        pluginAssets = openPluginAssets(key)
         val cached = platform.cache.loadSessions(key)
         mutate {
             it.copy(
@@ -516,7 +566,6 @@ class DesktopMirror(
             )
         }
         swarmWatched.clear()
-        keepPluginFilesOf(key)
         startLink(record)
     }
 
@@ -553,7 +602,7 @@ class DesktopMirror(
                 },
                 scope.launch { next.events.collect(::handleEvent) },
             )
-        next.setForeground(active)
+        next.setForeground(active && selected)
         next.start()
     }
 
@@ -600,13 +649,14 @@ class DesktopMirror(
      */
     private fun followRelay(relay: String?) {
         if (relay == null) return
-        val record = pairingStore.getCurrent() ?: return
-        if (record.desktopIdentityKey != desktopKey || record.relayBaseUrl == relay) return
-        pairingStore.update(record.desktopIdentityKey) { it.copy(relayBaseUrl = relay) }
+        val key = desktopKey ?: return
+        val record = pairingStore.get(key) ?: return
+        if (record.desktopIdentityKey != key || record.relayBaseUrl == relay) return
+        pairingStore.update(key) { it.copy(relayBaseUrl = relay) }
         platform.logger.info("desktop moved to another relay", emptyMap())
         // Not from inside the event collection that detaching the link cancels.
         scope.launch {
-            val moved = pairingStore.getCurrent()?.takeIf { it.desktopIdentityKey == desktopKey } ?: return@launch
+            val moved = pairingStore.get(key)?.takeIf { it.desktopIdentityKey == desktopKey } ?: return@launch
             detachLink()
             mutate { it.copy(desktop = moved.stored) }
             startLink(moved)
@@ -662,12 +712,12 @@ class DesktopMirror(
                     mutate { it.copy(swarms = emptyMap()) }
                 }
                 // Sent on every connection: a desktop that lost the phone for a moment forgot it was watching.
-                if (screenOpen && active) syncScreen()
+                if (screenOpen && active && selected) syncScreen()
             }
             RemoteEventName.ScreenStatus ->
-                if (screenOpen && active) mutate { it.copy(screen = RemoteApi.readScreenStatus(event.payload) ?: it.screen) }
+                if (screenOpen && active && selected) mutate { it.copy(screen = RemoteApi.readScreenStatus(event.payload) ?: it.screen) }
             RemoteEventName.ScreenCursor ->
-                if (screenOpen && active) RemoteApi.readScreenCursor(event.payload)?.let { cursor -> mutate { it.copy(screenCursor = cursor) } }
+                if (screenOpen && active && selected) RemoteApi.readScreenCursor(event.payload)?.let { cursor -> mutate { it.copy(screenCursor = cursor) } }
             RemoteEventName.PluginViews -> if (_state.value.link.desktop?.pluginViews == true) applyPluginViews(PluginViewApi.readViews(event.payload))
             RemoteEventName.SessionSwarm -> if (sessionId != null && _state.value.link.desktop?.swarm == true) applySwarm(sessionId, SwarmApi.readSwarm(event.payload))
             RemoteEventName.SessionList -> keepSessions(RemoteApi.readSessionSummaries(event.payload))
@@ -683,7 +733,7 @@ class DesktopMirror(
                 val message = RemoteApi.readMessageEvent(event.payload, platform.now) ?: return
                 if (message is RemoteMessageEvent.ThinkingDelta && !_state.value.preferences.liveThinking) return
                 dispatch(sessionId, TranscriptAction.Message(message))
-                if (message is RemoteMessageEvent.TurnEnd && _state.value.preferences.haptics && active) platform.onTurnEnd()
+                if (message is RemoteMessageEvent.TurnEnd && _state.value.preferences.haptics && active && selected) platform.onTurnEnd()
                 if (message is RemoteMessageEvent.User) patchSession(sessionId) { it.copy(preview = message.text, updatedAt = message.at) }
             }
             RemoteEventName.SessionTool -> {
@@ -936,18 +986,12 @@ class DesktopMirror(
     /** What the desktop lists now; files of builds and revisions it no longer lists are deleted. */
     private fun applyPluginViews(views: PluginViews?, fromLoad: Boolean = false) {
         if (!fromLoad) pluginViewsLoad?.cancel()
-        if (pluginAssets == null || _state.value.pluginViews == views) return
+        val assets = pluginAssets
+        if (assets == null || _state.value.pluginViews == views) return
         mutate { it.copy(pluginViews = views) }
         if (views != null) {
-            scope.launch { pluginAssets.retain(views.hostVersion, views.views.map { it.plugin.id to it.plugin.revision }.toSet()) }
+            scope.launch { assets.retain(views.hostVersion, views.views.map { it.plugin.id to it.plugin.revision }.toSet()) }
         }
-    }
-
-    /** Files cached from another computer say nothing about this one's plugins. */
-    private fun keepPluginFilesOf(desktopKey: String) {
-        if (pluginAssets == null || platform.settings.getStringOrNull(PLUGIN_FILES_OWNER_KEY) == desktopKey) return
-        platform.settings[PLUGIN_FILES_OWNER_KEY] = desktopKey
-        scope.launch { pluginAssets.clear() }
     }
 
     private suspend fun fetchPluginAsset(key: PluginAssetKey, offset: Long, length: Int?): PluginAssetChunk {
@@ -1379,7 +1423,6 @@ class DesktopMirror(
         const val UNLINKED_KEY = "astravia.unlinkedDesktop"
 
         /** The computer whose plugin files are on this phone. */
-        private const val PLUGIN_FILES_OWNER_KEY = "astravia.pluginFilesOwner"
         const val PROJECTS_KEY_PREFIX = "astravia.projects."
         const val SPACES_KEY_PREFIX = "astravia.spaces."
         const val MODELS_KEY_PREFIX = "astravia.models."

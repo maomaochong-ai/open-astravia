@@ -37,6 +37,8 @@ final class Router {
 
 	/// What New Session had when its start failed, put back when it reopens.
 	var failedStart: NewSessionStart?
+	/// A session a notification asked to open after its desktop becomes active.
+	var sessionAfterDesktopSwitch: String?
 
 	func openDrawer() {
 		if homeBeside {
@@ -103,6 +105,16 @@ final class Router {
 		fill(.session(sessionId))
 	}
 
+	/// Another computer became active: leave the previous computer's chat and remote screen.
+	func switchDesktop(sessionId: String? = nil) {
+		withoutAnimation {
+			slot = sessionId.map { .session($0) } ?? .newSession(.mainConversation)
+			failedStart = nil
+			showRemote = false
+			if path.last != .settings { path.removeAll() }
+		}
+	}
+
 	/// Back to New Session with what was typed, unless the user already left `sessionId`'s chat.
 	func returnToNewSession(_ start: NewSessionStart, from sessionId: String) {
 		guard slot == .session(sessionId) else { return }
@@ -119,6 +131,7 @@ final class Router {
 			showSettings = false
 			showRemote = false
 			afterSettings = nil
+			sessionAfterDesktopSwitch = nil
 		}
 	}
 
@@ -199,6 +212,12 @@ struct RootView: View {
 		.alert(model.lastError ?? "", isPresented: Binding(get: { model.lastError != nil }, set: { if !$0 { model.clearError() } })) {
 			Button(L10n.Common.confirm, role: .cancel) { model.clearError() }
 		}
+		.onChange(of: model.desktopKey) { old, new in
+			guard let old, let new, old != new else { return }
+			let session = router.sessionAfterDesktopSwitch
+			router.sessionAfterDesktopSwitch = nil
+			router.switchDesktop(sessionId: session)
+		}
 		.onChange(of: model.paired) { _, paired in
 			if !paired { router.reset() }
 			QuickActions.update(paired: paired)
@@ -257,7 +276,14 @@ struct RootView: View {
 	/// A tap that launched the app arrives before the pairing is loaded, and waits for it.
 	private func openRequestedSession() {
 		guard model.ready, let sessionId = notifier.requestedSession else { return }
+		let desktop = notifier.requestedDesktop
 		notifier.requestedSession = nil
+		notifier.requestedDesktop = nil
+		if let desktop, desktop != model.desktopKey, model.pairedDesktops.contains(where: { $0.desktopIdentityKey == desktop }) {
+			router.sessionAfterDesktopSwitch = sessionId
+			model.switchDesktop(to: desktop)
+			return
+		}
 		if model.paired { router.show(sessionId) }
 	}
 }
