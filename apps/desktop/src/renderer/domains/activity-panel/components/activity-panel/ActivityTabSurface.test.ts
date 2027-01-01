@@ -208,6 +208,8 @@ describe("ActivityTabSurface", () => {
 		});
 		expect(dockedOutlet.querySelector("[data-active]")).toBe(content);
 		expect(content?.getAttribute("data-active")).toBe("false");
+		const dockedWrapper = dockedOutlet.firstElementChild;
+		expect(dockedWrapper?.hasAttribute("data-activity-tab-inactive")).toBe(true);
 		expect(mounts).toBe(1);
 		expect(unmounts).toBe(0);
 	});
@@ -263,7 +265,13 @@ describe("ActivityTabSurface", () => {
 			);
 		});
 		expect(standaloneOutlet.querySelector("[data-standalone-content]")).toBe(content);
-		expect(content?.parentElement?.parentElement?.className).toContain("hidden");
+		const inactiveWrapper = content?.parentElement?.parentElement;
+		expect(inactiveWrapper?.className).toContain("invisible");
+		expect(inactiveWrapper?.className).toContain("pointer-events-none");
+		expect(inactiveWrapper?.className).not.toContain("hidden");
+		expect(inactiveWrapper?.hasAttribute("inert")).toBe(true);
+		expect(inactiveWrapper?.getAttribute("aria-hidden")).toBe("true");
+		expect(inactiveWrapper?.hasAttribute("data-activity-tab-inactive")).toBe(true);
 		standaloneOutlet.remove();
 	});
 });

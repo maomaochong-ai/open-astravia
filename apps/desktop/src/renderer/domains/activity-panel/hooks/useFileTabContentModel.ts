@@ -3,30 +3,23 @@ import { waitForCommittedPaint } from "@shared/lib/committed-paint";
 import {
 	activityPanelPreviewAvailableAtom,
 	closeInlineFilePreviewAtom,
+	enterFileTabPreviewAtom,
 	type FileExplorerRevealRequest,
 	type FilePreviewContext,
 	type FilePreviewItem,
+	finalizeFileTabPreviewAtom,
 	forgetInlineFilePreviewAtom,
 	inlineFilePreviewAtom,
 	inlineFilePreviewContextReadonlyAtom,
-	rememberInlineFilePreviewAtom,
-	restoreInlineFilePreviewAtom,
+	releaseFileTabPreviewAtom,
+	retainFileTabPreviewAtom,
 } from "@shared/store/atoms";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 const TREE_DEFAULT_WIDTH = 220;
 const TREE_MIN_WIDTH = 160;
 const TREE_MAX_WIDTH = 360;
-
-/** 当前挂载中的文件 tab 数；内嵌预览是全局的，只有全部离场才收起。 */
-let mountedFileTabs = 0;
-/**
- * 当前文件 tab 所在的 cwd。切换工作区时旧 tab 卸载、新 tab 挂载是两个实例，
- * 需要模块级记录才能在新挂载时把旧 cwd 的预览存下来；全部离场时清空，
- * 让切回同一 cwd 时能重新走恢复分支。
- */
-let currentFileTabCwd: string | null = null;
 
 export interface FileTabContentModel {
 	showTree: boolean;
@@ -53,8 +46,10 @@ export function useFileTabContentModel(cwd: string | null): FileTabContentModel 
 	const [previewCtx, setPreviewCtx] = useAtom(inlineFilePreviewContextReadonlyAtom);
 	const setPreview = useSetAtom(inlineFilePreviewAtom);
 	const closePreview = useSetAtom(closeInlineFilePreviewAtom);
-	const rememberPreview = useSetAtom(rememberInlineFilePreviewAtom);
-	const restorePreview = useSetAtom(restoreInlineFilePreviewAtom);
+	const enterPreview = useSetAtom(enterFileTabPreviewAtom);
+	const retainFileTab = useSetAtom(retainFileTabPreviewAtom);
+	const releaseFileTab = useSetAtom(releaseFileTabPreviewAtom);
+	const finalizeFileTab = useSetAtom(finalizeFileTabPreviewAtom);
 	const forgetPreview = useSetAtom(forgetInlineFilePreviewAtom);
 	const previewAvailable = useAtomValue(activityPanelPreviewAvailableAtom);
 	const { goPrev, goNext } = usePreviewNav((updater) => {
@@ -70,12 +65,17 @@ export function useFileTabContentModel(cwd: string | null): FileTabContentModel 
 	}, [closePreview, cwd, forgetPreview]);
 
 	const showPreview = previewCtx !== null && previewAvailable;
-	const [previewMounted, setPreviewMounted] = useState(false);
-	useEffect(() => {
+	// 挂载前就存在的预览（聊天里先点开、切回时恢复记忆）直接挂载内容；
+	// 绘制屏障只留给标签已在前台时新打开的预览，避免重内容抢在点击反馈前上屏。
+	const [previewMounted, setPreviewMounted] = useState(showPreview);
+	// 用 layout effect 同步：恢复预览的 layout effect 在同一个提交里已经把 previewMounted 置真，
+	// 不能又被上一次提交（showPreview 还是 false）的 passive effect 重置回 false。
+	useLayoutEffect(() => {
 		if (!showPreview) {
 			setPreviewMounted(false);
 			return;
 		}
+		if (previewMounted) return;
 		let cancelled = false;
 		void waitForCommittedPaint().then(() => {
 			if (!cancelled) setPreviewMounted(true);
@@ -83,7 +83,7 @@ export function useFileTabContentModel(cwd: string | null): FileTabContentModel 
 		return () => {
 			cancelled = true;
 		};
-	}, [showPreview]);
+	}, [showPreview, previewMounted]);
 
 	const [treeWidth, setTreeWidth] = useState(TREE_DEFAULT_WIDTH);
 	const onTreeResize = useCallback((delta: number) => {
@@ -112,27 +112,21 @@ export function useFileTabContentModel(cwd: string | null): FileTabContentModel 
 	// 切换 cwd（工作区 / 项目）时：记住上一个 cwd 的预览，恢复当前 cwd 的预览。
 	// 首次挂载 / 标签切回同一 cwd 也要尝试恢复记忆；restore 遇到已有预览会保持不动，
 	// 因此聊天里刚点开文件、标签随后挂载的路径不会被旧记忆覆盖。
-	useEffect(() => {
-		if (currentFileTabCwd === cwd) return;
-		if (currentFileTabCwd !== null) rememberPreview(currentFileTabCwd);
-		if (cwd) restorePreview(cwd);
-		currentFileTabCwd = cwd;
-	}, [cwd, rememberPreview, restorePreview]);
+	// 用 layout effect 抢在子组件文件树的默认自动预览（passive effect）之前完成恢复，
+	// 恢复成功则直接挂载预览内容，不先渲染两帧空白预览区。
+	useLayoutEffect(() => {
+		if (enterPreview(cwd)) setPreviewMounted(true);
+	}, [cwd, enterPreview]);
 
 	// 真正离场（所有文件 tab 卸载）时按 cwd 记下预览再收起：切到别的标签再回来，
 	// 预览与文件树的展开/聚焦位置都应原样恢复。推迟到微任务，remount 时计数已回到 1 不误记。
 	useEffect(() => {
-		mountedFileTabs += 1;
+		retainFileTab();
 		return () => {
-			mountedFileTabs -= 1;
-			queueMicrotask(() => {
-				if (mountedFileTabs !== 0) return;
-				if (cwd) rememberPreview(cwd);
-				else closePreview();
-				currentFileTabCwd = null;
-			});
+			releaseFileTab();
+			queueMicrotask(() => finalizeFileTab(cwd));
 		};
-	}, [closePreview, cwd, rememberPreview]);
+	}, [cwd, finalizeFileTab, releaseFileTab, retainFileTab]);
 
 	return {
 		showTree: !showPreview || !treeCollapsed,

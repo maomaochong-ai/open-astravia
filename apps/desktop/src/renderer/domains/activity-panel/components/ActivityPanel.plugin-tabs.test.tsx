@@ -6,6 +6,7 @@ import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	activityPanelOpenAtom,
+	activityPanelTabByProjectAtom,
 	floatingActivityTabsByProjectAtom,
 	hiddenActivityTabsAtom,
 	pluginActivityTabsAtom,
@@ -187,6 +188,24 @@ describe("activity panel plugin tabs outside the ordinary conversation host", ()
 	it("mounts docked content immediately when the panel is already open on first render", () => {
 		renderPanel("conversation", true);
 		expect(screen.queryByText("file body")).not.toBeNull();
+	});
+
+	it("falls back to a builtin tab when plugin tabs are disabled but a plugin tab was remembered", () => {
+		const store = createStore();
+		store.set(activityPanelOpenAtom, true);
+		store.set(pluginActivityTabsAtom, [pluginTab()]);
+		store.set(activityPanelTabByProjectAtom, new Map([[workspace.id, "plugin:demo:panel"]]));
+		render(
+			<Provider store={store}>
+				<ActivityPanel workspace={workspace} enablePluginTabs={false} />
+			</Provider>,
+		);
+
+		const selected = screen.getByRole("tab", { selected: true });
+		expect(selected.parentElement?.dataset.tabkey).toBe("file");
+		expect(selected.getAttribute("aria-selected")).toBe("true");
+		expect(screen.queryByText("file body")).not.toBeNull();
+		expect(barTab("plugin:demo:panel")).toBeNull();
 	});
 
 	it("keeps floating tab content mounted while the docked panel is closed", () => {

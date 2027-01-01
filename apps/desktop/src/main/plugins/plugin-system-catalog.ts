@@ -64,8 +64,10 @@ export class SystemPluginCatalog {
 	}
 
 	list(force = false): InstalledPlugin[] {
+		// 打包后系统插件目录随安装包固定，首次发现后直接复用缓存，不再读取目录/插件清单。
+		if (this.dependencies.isPackaged && this.cache && !force) return this.cache;
 		const baseDir = this.dependencies.baseDir();
-		const signature = this.directorySignature(baseDir);
+		const signature = this.dependencies.isPackaged ? "" : this.directorySignature(baseDir);
 		if (this.cache && !force && signature === this.cacheSignature) return this.cache;
 		const result: InstalledPlugin[] = [];
 		this.ids.clear();

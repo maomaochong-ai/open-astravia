@@ -1,5 +1,3 @@
-import { createHighlighter } from "shiki";
-
 /**
  * Shiki 的语言语法在加载后会一直驻留高亮器实例，且没有单项卸载接口。
  * 这里用一个小型有界池约束同时保留的语言数量，并在空闲后整体 dispose：
@@ -21,11 +19,14 @@ const THEMES = ["github-light-default", "github-dark-default"] as const;
 const DEFAULT_MAX_LANGUAGES = 8;
 const DEFAULT_IDLE_DISPOSE_MS = 60_000;
 
-const createDefaultHighlighter: NonNullable<BoundedShikiHighlighterOptions["create"]> = async (options) =>
-	(await createHighlighter({
+const createDefaultHighlighter: NonNullable<BoundedShikiHighlighterOptions["create"]> = async (options) => {
+	// Shiki 体积大且多数页面首屏不渲染代码高亮，首次真正需要高亮时再加载。
+	const { createHighlighter } = await import("shiki");
+	return (await createHighlighter({
 		themes: [...options.themes],
 		langs: [...options.langs],
 	} as Parameters<typeof createHighlighter>[0])) as unknown as HighlighterLike;
+};
 
 export class BoundedShikiHighlighter {
 	private highlighter: HighlighterLike | null = null;

@@ -1,9 +1,12 @@
-import posthog from "posthog-js";
+import type posthogClient from "posthog-js";
 import type { TelemetryContext } from "../../shared/telemetry";
 import { setRendererTelemetryContext } from "./error-monitoring";
 
+type PostHogClient = typeof posthogClient;
+
 const ANONYMOUS_ID_STORAGE_KEY = "astravia-telemetry-anonymous-id";
 const DEFAULT_POSTHOG_HOST = "https://us.i.posthog.com";
+let posthog: PostHogClient | null = null;
 let anonymousId: string | undefined;
 let appSessionId: string | undefined;
 let currentUserId: string | undefined;
@@ -18,35 +21,48 @@ export function initializeProductAnalytics(): void {
 	appSessionId = crypto.randomUUID();
 	anonymousId = readAnonymousId();
 	if (apiKey) {
-		try {
-			posthog.init(apiKey, {
-				api_host: process.env.ASTRAVIA_POSTHOG_HOST?.trim() || DEFAULT_POSTHOG_HOST,
-				autocapture: false,
-				capture_pageview: false,
-				capture_pageleave: false,
-				capture_exceptions: false,
-				disable_session_recording: process.env.ASTRAVIA_POSTHOG_REPLAY_ENABLED !== "true",
-				person_profiles: "identified_only",
-				bootstrap: {
-					distinctID: anonymousId,
-					isIdentifiedID: false,
-				},
-				session_recording: {
-					maskAllInputs: true,
-					maskTextSelector: "*",
-					blockSelector: ".ph-no-capture,[data-telemetry-private]",
-					recordHeaders: false,
-					recordBody: false,
-					recordCrossOriginIframes: false,
-					captureCanvas: { recordCanvas: false },
-					...readReplaySampleRate(),
-				},
+		// PostHog 体积较大且默认未配置，只有真正启用时才加载脚本。
+		void import("posthog-js")
+			.then((module) => {
+				if (!telemetryEnabled || posthog) return;
+				const client = module.default;
+				try {
+					client.init(apiKey, {
+						api_host: process.env.ASTRAVIA_POSTHOG_HOST?.trim() || DEFAULT_POSTHOG_HOST,
+						autocapture: false,
+						capture_pageview: false,
+						capture_pageleave: false,
+						capture_exceptions: false,
+						disable_session_recording: process.env.ASTRAVIA_POSTHOG_REPLAY_ENABLED !== "true",
+						person_profiles: "identified_only",
+						bootstrap: {
+							distinctID: anonymousId,
+							isIdentifiedID: false,
+						},
+						session_recording: {
+							maskAllInputs: true,
+							maskTextSelector: "*",
+							blockSelector: ".ph-no-capture,[data-telemetry-private]",
+							recordHeaders: false,
+							recordBody: false,
+							recordCrossOriginIframes: false,
+							captureCanvas: { recordCanvas: false },
+							...readReplaySampleRate(),
+						},
+					});
+					posthog = client;
+					posthogEnabled = true;
+					client.onSessionId(() => syncContext());
+					syncContext();
+				} catch {
+					posthog = null;
+					posthogEnabled = false;
+				}
+			})
+			.catch(() => {
+				posthog = null;
+				posthogEnabled = false;
 			});
-			posthogEnabled = true;
-			posthog.onSessionId(() => syncContext());
-		} catch {
-			posthogEnabled = false;
-		}
 	}
 	syncContext();
 }
@@ -56,7 +72,7 @@ export function setProductAnalyticsUser(userId: number | null): void {
 	const nextUserId = userId === null ? undefined : `user:${userId}`;
 	if (nextUserId === currentUserId) return;
 	currentUserId = nextUserId;
-	if (posthogEnabled) {
+	if (posthogEnabled && posthog) {
 		try {
 			if (nextUserId) {
 				posthog.identify(nextUserId);
@@ -73,17 +89,17 @@ export function setProductAnalyticsUser(userId: number | null): void {
 }
 
 export function isProductFeatureEnabled(key: string): boolean | undefined {
-	return posthogEnabled ? posthog.isFeatureEnabled(key) : undefined;
+	return posthogEnabled && posthog ? posthog.isFeatureEnabled(key) : undefined;
 }
 
 export function onProductFeatureFlags(callback: () => void): () => void {
-	return posthogEnabled ? posthog.onFeatureFlags(callback) : () => {};
+	return posthogEnabled && posthog ? posthog.onFeatureFlags(callback) : () => {};
 }
 
 function syncContext(): void {
 	if (!telemetryEnabled || !appSessionId || !anonymousId) return;
-	const posthogDistinctId = readPostHogValue(() => posthog.get_distinct_id());
-	const posthogSessionId = readPostHogValue(() => posthog.get_session_id());
+	const posthogDistinctId = readPostHogValue((client) => client.get_distinct_id());
+	const posthogSessionId = readPostHogValue((client) => client.get_session_id());
 	const context: TelemetryContext = {
 		appSessionId,
 		distinctId: posthogDistinctId ?? anonymousId,
@@ -98,10 +114,10 @@ function syncContext(): void {
 	}
 }
 
-function readPostHogValue(read: () => string): string | undefined {
-	if (!posthogEnabled) return undefined;
+function readPostHogValue(read: (client: PostHogClient) => string): string | undefined {
+	if (!posthogEnabled || !posthog) return undefined;
 	try {
-		return read();
+		return read(posthog);
 	} catch {
 		return undefined;
 	}

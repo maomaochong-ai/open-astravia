@@ -243,7 +243,7 @@ const mainLog = getAppLogger("main");
 const startupTrace = createStartupTrace({ log: mainLog });
 startupTrace.mark("main-module-loaded");
 /** 项目自建的 Cloudflare 中继；用户可在配置里改成自己的部署。换托管时改这个域名的指向，不改地址。 */
-const DEFAULT_REMOTE_RELAY_BASE_URL = "wss://relay.flowerwine.dpdns.org";
+const DEFAULT_REMOTE_RELAY_BASE_URL = "wss://relay.astravia.dev";
 /** 以前的默认中继：之前配对的手机还记着它，电脑在那里也等着，直到告诉过手机新地址。 */
 const LEGACY_REMOTE_RELAY_BASE_URLS: readonly string[] = [];
 const rendererCdp = configureRendererCdp({
@@ -998,29 +998,6 @@ if (!gotSingleLock) {
 		});
 		// 睡眠醒来时，之前的中继连接多半已经断了却不自知；立即重连，不等静默超时。
 		powerMonitor.on("resume", () => remoteAccessManager.reconnectRelays());
-		if (!app.isPackaged) {
-			void startConfiguredPluginDevWatches(appRoot)
-				.then(({ ready, failures }) => {
-					if (ready.length > 0) {
-						mainLog.info("plugin development sessions ready", {
-							plugins: ready.map((project) => project.id),
-						});
-					}
-					if (failures.length > 0) {
-						mainLog.error("some configured plugin development sessions failed", {
-							failures: failures.map(({ project, error }) => ({
-								pluginId: project.id,
-								projectDir: project.projectDir,
-								error: error.message,
-							})),
-						});
-					}
-				})
-				.catch((error: unknown) => {
-					mainLog.error("failed to start configured plugin development sessions", error);
-				});
-		}
-
 		app.on("activate", () => {
 			showMainWindow();
 		});
@@ -1092,6 +1069,34 @@ if (!gotSingleLock) {
 				// 共享 runtime 懒初始化 + 应用级 MCP 预热放在首屏内容绘制后，避免阻塞 markReady()。
 				ipcTeardown?.warmSessionRuntime();
 				void prewarmDesktopApplicationMcp();
+
+				// 插件开发服务器会启动多份 Vite，冷启动转换很吃 CPU。等首屏绘制后再延迟启动，
+				// 避免和渲染层首次加载抢占线程导致窗口短暂无响应。
+				if (!app.isPackaged) {
+					const pluginDevWatchTimer = setTimeout(() => {
+						void startConfiguredPluginDevWatches(appRoot)
+							.then(({ ready, failures }) => {
+								if (ready.length > 0) {
+									mainLog.info("plugin development sessions ready", {
+										plugins: ready.map((project) => project.id),
+									});
+								}
+								if (failures.length > 0) {
+									mainLog.error("some configured plugin development sessions failed", {
+										failures: failures.map(({ project, error }) => ({
+											pluginId: project.id,
+											projectDir: project.projectDir,
+											error: error.message,
+										})),
+									});
+								}
+							})
+							.catch((error: unknown) => {
+								mainLog.error("failed to start configured plugin development sessions", error);
+							});
+					}, 2_000);
+					pluginDevWatchTimer.unref?.();
+				}
 
 				// 预设服务商模型列表每 12 小时自动同步一次，延后到首屏内容绘制后启动。
 				if (!stopPresetAutoSync) {

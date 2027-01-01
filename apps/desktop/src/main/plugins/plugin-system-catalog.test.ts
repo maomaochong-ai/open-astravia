@@ -32,13 +32,13 @@ function manifest(overrides: Partial<PluginManifest> = {}): PluginManifest {
 	};
 }
 
-function createCatalog(requiredPluginIds: ReadonlySet<string> = new Set()) {
+function createCatalog(requiredPluginIds: ReadonlySet<string> = new Set(), isPackaged = true) {
 	return new SystemPluginCatalog({
 		baseDir: () => pluginsDir,
 		preferences,
 		requiredPluginIds,
 		hostApiVersion: "2.0.0",
-		isPackaged: true,
+		isPackaged,
 		registerModeGate: vi.fn(),
 		logger: { warn: vi.fn() },
 	});
@@ -70,22 +70,42 @@ describe("SystemPluginCatalog", () => {
 		expect(catalog.list().map((plugin) => plugin.id)).toEqual(["complete"]);
 	});
 
-	it("refreshes cached manifests when the staging directory changes", async () => {
+	it("refreshes cached manifests when the staging directory changes in development", async () => {
 		await writePlugin(manifest());
-		const catalog = createCatalog();
+		const catalog = createCatalog(new Set(), false);
 		expect(catalog.list()[0]?.name).toBe("System Demo");
 
 		await writePlugin(manifest({ name: "Updated" }));
 		expect(catalog.list()[0]?.name).toBe("Updated");
 	});
 
-	it("picks up a newly staged built-in plugin without a restart", async () => {
+	it("picks up a newly staged built-in plugin without a restart in development", async () => {
 		await writePlugin(manifest());
-		const catalog = createCatalog();
+		const catalog = createCatalog(new Set(), false);
 		expect(catalog.list().map((plugin) => plugin.id)).toEqual(["system-demo"]);
 
 		await writePlugin(manifest({ id: "video-gen", name: "Video Generation" }));
 		expect(catalog.list().map((plugin) => plugin.id)).toContain("video-gen");
+	});
+
+	it("does not scan or read the immutable system directory after the packaged cache is warm", async () => {
+		await writePlugin(manifest());
+		const baseDir = vi.fn(() => pluginsDir);
+		const catalog = new SystemPluginCatalog({
+			baseDir,
+			preferences,
+			requiredPluginIds: new Set(),
+			hostApiVersion: "2.0.0",
+			isPackaged: true,
+			registerModeGate: vi.fn(),
+			logger: { warn: vi.fn() },
+		});
+
+		expect(catalog.list().map((plugin) => plugin.id)).toEqual(["system-demo"]);
+		const callsAfterWarm = baseDir.mock.calls.length;
+		await writePlugin(manifest({ id: "added-later", name: "Added Later" }));
+		expect(catalog.list().map((plugin) => plugin.id)).toEqual(["system-demo"]);
+		expect(baseDir).toHaveBeenCalledTimes(callsAfterWarm);
 	});
 
 	it("persists command disable and enable preferences", async () => {

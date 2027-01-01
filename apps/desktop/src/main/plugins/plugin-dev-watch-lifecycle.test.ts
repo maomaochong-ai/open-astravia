@@ -91,6 +91,36 @@ describe("plugin development watch lifecycle", () => {
 		);
 	});
 
+	it("allows slow cold-start plugin dev servers more than 15 seconds before timing out", async () => {
+		vi.useFakeTimers();
+		try {
+			const child = new FakeChildProcess();
+			mocks.spawn.mockReturnValue(child);
+			const outcome = startPluginDevWatch("demo", "C:/plugin").then(
+				() => null,
+				(error: unknown) => error,
+			);
+
+			await vi.advanceTimersByTimeAsync(20_000);
+			expect(child.killed).toBe(false);
+			let settled = false;
+			void outcome.then(() => {
+				settled = true;
+			});
+			await Promise.resolve();
+			expect(settled).toBe(false);
+
+			await vi.advanceTimersByTimeAsync(25_000);
+			const error = await outcome;
+			expect(error).toBeInstanceOf(Error);
+			expect((error as Error).message).toContain("did not become ready within 45s");
+			expect(child.killed).toBe(true);
+		} finally {
+			stopAllPluginDevWatches();
+			vi.useRealTimers();
+		}
+	});
+
 	it("rejects when the development server exits before ready", async () => {
 		const child = new FakeChildProcess();
 		mocks.spawn.mockReturnValue(child);

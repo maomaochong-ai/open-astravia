@@ -17,7 +17,7 @@ export interface PluginDevBootstrapResult {
 	failures: PluginDevBootstrapFailure[];
 }
 
-const START_CONCURRENCY = 4;
+const START_CONCURRENCY = 2;
 
 export interface ResolvePluginDevProjectsOptions {
 	desktopAppDir: string;

@@ -24,6 +24,8 @@ export interface SegmentedControlProps<T extends string> {
 	className?: string;
 	/** 容器尺寸正在变化时设为 true，指示器直接跟到位、不做滑动，避免抖动 */
 	suppressLayoutAnimation?: boolean;
+	/** 各分段等分并铺满容器宽度（用于悬浮面板等固定宽度容器）。 */
+	fill?: boolean;
 }
 
 interface IndicatorBox {
@@ -43,6 +45,7 @@ export function SegmentedControl<T extends string>({
 	onChange,
 	className,
 	suppressLayoutAnimation = false,
+	fill = false,
 }: SegmentedControlProps<T>): JSX.Element {
 	const buttons = useRef(new Map<T, HTMLButtonElement>());
 	const [box, setBox] = useState<IndicatorBox | null>(null);
@@ -78,7 +81,8 @@ export function SegmentedControl<T extends string>({
 	return (
 		<div
 			className={cn(
-				"relative inline-flex shrink-0 rounded-[8px] bg-black/[0.06] p-[2px] dark:bg-white/[0.08]",
+				"relative rounded-[8px] bg-black/[0.06] p-[2px] dark:bg-white/[0.08]",
+				fill ? "flex w-full" : "inline-flex shrink-0",
 				className,
 			)}
 		>
@@ -107,7 +111,8 @@ export function SegmentedControl<T extends string>({
 						type="button"
 						onClick={() => onChange(key)}
 						className={cn(
-							"group relative flex shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-[6px] px-2.5 py-[3px] text-[11px] font-medium leading-[16px] transition-colors duration-150 select-none",
+							"group relative flex items-center justify-center gap-1 whitespace-nowrap rounded-[6px] px-2.5 py-[3px] text-[11px] font-medium leading-[16px] transition-colors duration-150 select-none",
+							fill ? "min-w-0 flex-1 basis-0" : "shrink-0",
 							active ? "text-foreground" : "text-muted-foreground hover:text-foreground/70",
 						)}
 					>

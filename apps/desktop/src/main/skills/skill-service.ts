@@ -24,7 +24,7 @@ import {
 import { readDesktopConfig } from "../config/desktop-config-store.js";
 import { getAppLanguage } from "../i18n/index.js";
 import { getAppLogger } from "../logger.js";
-import { listPlugins, pluginAgentContributionService } from "../plugins/plugin-catalog.js";
+import { listPlugins, onPluginsChanged, pluginAgentContributionService } from "../plugins/plugin-catalog.js";
 import { classifyListedSkill } from "./skill-list-policy.js";
 import { buildPluginSkillSources, findPluginSkillSource, resolvePluginSkillPresentation } from "./skill-provenance.js";
 
@@ -145,7 +145,21 @@ export function ensureDirWritable(dir: string): void {
 	}
 }
 
+interface CachedSkillRuntime {
+	runtime: ReturnType<typeof createDesktopSkillResourceRuntime>;
+	ready: Promise<void> | undefined;
+}
+
+/** 保留少量最近使用的运行时；cwd/插件路径变化会生成新键，旧实例按 LRU 淘汰。 */
+const MAX_CACHED_SKILL_RUNTIMES = 8;
+
 export class SkillService {
+	private readonly skillRuntimes = new Map<string, CachedSkillRuntime>();
+
+	constructor() {
+		onPluginsChanged(() => this.invalidateSkillRuntimes());
+	}
+
 	async list(cwd?: string): Promise<ListedSkill[]> {
 		const desktopConfig = await readDesktopConfig();
 		const includeAgentSkills = desktopConfig.experimental?.agentSkills !== false;
@@ -153,12 +167,11 @@ export class SkillService {
 		const skillPathContributions = pluginRuntime?.skillPathContributions ?? [];
 		const pluginSkillPaths = skillPathContributions.flatMap((contribution) => contribution.paths);
 		const builtinSkillPaths = getBuiltinSkillPaths();
-		const loader = createDesktopSkillResourceRuntime({
-			includeAgentSkills,
+		const loader = await this.resolveSkillRuntime({
 			cwd,
+			includeAgentSkills,
 			additionalSkillPaths: [...pluginSkillPaths, ...builtinSkillPaths],
 		});
-		await loader.reload();
 		const { skills } = loader.getSkills();
 		const manifest = readSkillsManifest();
 		const builtinManifest = readBuiltinSkillsManifest();
@@ -261,6 +274,52 @@ export class SkillService {
 		return listed;
 	}
 
+	private async resolveSkillRuntime(input: {
+		cwd?: string;
+		includeAgentSkills: boolean;
+		additionalSkillPaths: string[];
+	}): Promise<CachedSkillRuntime["runtime"]> {
+		const key = JSON.stringify([input.cwd ?? null, input.includeAgentSkills, input.additionalSkillPaths]);
+		const existing = this.skillRuntimes.get(key);
+		if (existing) {
+			this.skillRuntimes.delete(key);
+			this.skillRuntimes.set(key, existing);
+			if (existing.ready) await existing.ready;
+			else await existing.runtime.refreshSkillsIfChanged();
+			return existing.runtime;
+		}
+		const runtime = createDesktopSkillResourceRuntime(input);
+		const entry: CachedSkillRuntime = { runtime, ready: undefined };
+		let ready: Promise<void>;
+		ready = runtime
+			.reload()
+			.catch((error: unknown) => {
+				if (this.skillRuntimes.get(key) === entry) this.skillRuntimes.delete(key);
+				throw error;
+			})
+			.finally(() => {
+				if (entry.ready === ready) entry.ready = undefined;
+			});
+		entry.ready = ready;
+		this.skillRuntimes.set(key, entry);
+		this.evictSkillRuntimes();
+		await ready;
+		return runtime;
+	}
+
+	private evictSkillRuntimes(): void {
+		if (this.skillRuntimes.size <= MAX_CACHED_SKILL_RUNTIMES) return;
+		for (const [key, entry] of this.skillRuntimes) {
+			if (this.skillRuntimes.size <= MAX_CACHED_SKILL_RUNTIMES) break;
+			if (entry.ready) continue;
+			this.skillRuntimes.delete(key);
+		}
+	}
+
+	private invalidateSkillRuntimes(): void {
+		this.skillRuntimes.clear();
+	}
+
 	getManifest(): Record<string, InstalledSkill> {
 		return readSkillsManifest();
 	}
@@ -272,6 +331,7 @@ export class SkillService {
 		if (entry.enabled !== enabled) {
 			entry.enabled = enabled;
 			writeSkillsManifest(manifest);
+			this.invalidateSkillRuntimes();
 			recordSkillResourceEvent({
 				name,
 				type: "skill",
@@ -300,6 +360,7 @@ export class SkillService {
 		}
 		delete manifest[name];
 		writeSkillsManifest(manifest);
+		this.invalidateSkillRuntimes();
 		removeAbilityLedgerEntry("skill", name);
 		recordSkillResourceEvent({
 			name,

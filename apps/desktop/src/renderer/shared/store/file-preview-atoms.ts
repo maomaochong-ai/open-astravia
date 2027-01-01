@@ -8,6 +8,7 @@ import {
 	activityPanelTabByProjectAtom,
 	activityPanelWidthAtom,
 	activityPanelWidthTabAtom,
+	openActivityTabAtom,
 	setActivityTabTransientWidthAtom,
 } from "./activity-atoms";
 import { requestFileExplorerRevealAtom } from "./file-atoms";
@@ -130,8 +131,7 @@ export const openInlineFilePreviewAtom = atom(null, (get, set, value: FilePrevie
  * 额外的 reveal 请求交给文件树自己消费——树可能还没挂载，也可能正开着别的目录。
  */
 export const openFileInActivityWorkspaceAtom = atom(null, (_get, set, input: { workspaceId: string; path: string }) => {
-	set(activityPanelOpenAtom, true);
-	set(activityPanelTabByProjectAtom, (prev) => new Map(prev).set(input.workspaceId, "file"));
+	set(openActivityTabAtom, { workspaceId: input.workspaceId, key: FILE_TAB_KEY });
 	set(openInlineFilePreviewAtom, { name: pathBasename(input.path), path: input.path });
 	set(requestFileExplorerRevealAtom, input.path);
 });
@@ -216,12 +216,14 @@ export const rememberInlineFilePreviewAtom = atom(null, (get, set, cwd: string) 
 /**
  * 回到某个 cwd 时恢复它上次的预览。
  * 当前已有预览（例如聊天里刚点开的文件先于标签挂载写入）时以新预览为准，
- * 不用旧记忆把它顶掉；没有记忆时也不动全局。
+ * 不用旧记忆把它顶掉；没有记忆时也不动全局。返回是否恢复了记忆中的预览。
  */
-export const restoreInlineFilePreviewAtom = atom(null, (get, set, cwd: string) => {
-	if (get(inlineFilePreviewContextAtom) !== null) return;
+export const restoreInlineFilePreviewAtom = atom(null, (get, set, cwd: string): boolean => {
+	if (get(inlineFilePreviewContextAtom) !== null) return false;
 	const remembered = get(inlineFilePreviewByCwdAtom).get(cwd);
-	if (remembered) set(inlineFilePreviewAtom, remembered);
+	if (!remembered) return false;
+	set(inlineFilePreviewAtom, remembered);
+	return true;
 });
 
 /** 主动关闭：删掉这个 cwd 的记忆，切回也不再恢复。 */
@@ -233,6 +235,69 @@ export const forgetInlineFilePreviewAtom = atom(null, (_get, set, cwd: string) =
 		return next;
 	});
 });
+
+/** 挂载中的文件 tab 数；内嵌预览是全局的，只有全部离场才收起。按 store 隔离。 */
+const mountedFileTabCountAtom = atom(0);
+/**
+ * 挂载中的文件 tab 所在 cwd。切换工作区时旧 tab 卸载、新 tab 挂载是两个实例，
+ * 需要它把旧 cwd 的预览存下来；全部离场时清空，让切回同一 cwd 时能重新走恢复分支。
+ */
+const mountedFileTabCwdAtom = atom<string | null>(null);
+
+/**
+ * 文件 tab 进入某个 cwd（首次挂载 / 切换工作区）：
+ * 先记下上一个 cwd 的预览并收起，再恢复当前 cwd 的记忆（已有新预览时保留它）。
+ * 返回这次是否恢复了记忆中的预览。
+ */
+export const enterFileTabPreviewAtom = atom(null, (get, set, cwd: string | null): boolean => {
+	const previousCwd = get(mountedFileTabCwdAtom);
+	if (previousCwd === cwd) return false;
+	if (previousCwd !== null) set(rememberInlineFilePreviewAtom, previousCwd);
+	let restored = false;
+	if (cwd !== null) restored = set(restoreInlineFilePreviewAtom, cwd);
+	set(mountedFileTabCwdAtom, cwd);
+	return restored;
+});
+
+/** 登记一个挂载中的文件 tab。 */
+export const retainFileTabPreviewAtom = atom(null, (get, set) => {
+	set(mountedFileTabCountAtom, get(mountedFileTabCountAtom) + 1);
+});
+
+/** 释放一个挂载中的文件 tab，返回剩余挂载数。 */
+export const releaseFileTabPreviewAtom = atom(null, (get, set): number => {
+	const next = Math.max(0, get(mountedFileTabCountAtom) - 1);
+	set(mountedFileTabCountAtom, next);
+	return next;
+});
+
+/**
+ * 最后一个文件 tab 离场后收起预览：按 cwd 记下再清空全局与 cwd 归属。
+ * 由卸载清理推迟到微任务调用，让同任务内的重挂载（StrictMode、key 变更）保住预览。
+ * 仍挂载着文件 tab 或 cwd 已经切到别处时不做任何事。
+ */
+export const finalizeFileTabPreviewAtom = atom(null, (get, set, cwd: string | null) => {
+	if (get(mountedFileTabCountAtom) !== 0) return;
+	if (get(mountedFileTabCwdAtom) !== cwd) return;
+	if (cwd !== null) set(rememberInlineFilePreviewAtom, cwd);
+	else set(closeInlineFilePreviewAtom);
+	set(mountedFileTabCwdAtom, null);
+});
+
+/**
+ * 文件树的「默认自动预览」：只属于真正的空态。
+ * 直接读 store 的实时值：父级恢复预览的 effect 可能在本次提交前刚写入，
+ * 子组件渲染闭包里的旧值会误判为空，把刚恢复或等待恢复的预览顶成根目录第一个文件。
+ */
+export const openDefaultInlineFilePreviewAtom = atom(
+	null,
+	(get, set, input: { readonly cwd: string; readonly ctx: FilePreviewContext }): boolean => {
+		if (get(inlineFilePreviewContextAtom) !== null) return false;
+		if (get(inlineFilePreviewByCwdAtom).has(input.cwd)) return false;
+		set(inlineFilePreviewAtom, input.ctx);
+		return true;
+	},
+);
 
 export const FILE_PREVIEW_TAB_PREFIX = "file-preview:";
 

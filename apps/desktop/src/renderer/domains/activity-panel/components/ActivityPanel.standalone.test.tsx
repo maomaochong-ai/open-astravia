@@ -11,8 +11,11 @@ import {
 } from "@shared/store/atoms";
 import { enterStandaloneModeAtom, exitStandaloneModeAtom } from "@shared/store/activity-standalone-actions";
 import {
+	standaloneActivityByScopeAtom,
+	standaloneActivityHostAtom,
 	standaloneActivityViewAtom,
 	standaloneAddableTabsAtom,
+	standaloneStateByScopeAtom,
 } from "@shared/store/standalone-activity-atoms";
 import { createActivityWorkspace } from "@shared/workspace/activity-workspace";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
@@ -88,11 +91,14 @@ describe("activity panel standalone mode", () => {
 		// 独立模式下右侧停靠面板收掉。
 		expect(dock().dataset.activityPanelDock).toBe("closed");
 
-		// 切回会话标签：舞台藏起但不卸载内容。
+		// 切回会话标签：舞台藏起但不卸载内容，保留布局避免切回来时整块重排。
 		act(() => store.set(enterStandaloneModeAtom, "file"));
 		const sessionTab = header().getAllByRole("tab")[0] as HTMLElement;
 		act(() => sessionTab.click());
-		expect(stage()?.className).toBe("hidden");
+		expect(stage()?.classList.contains("hidden")).toBe(false);
+		expect(stage()?.classList.contains("invisible")).toBe(true);
+		expect(stage()?.hasAttribute("inert")).toBe(true);
+		expect(stage()?.contains(dockedContent)).toBe(true);
 
 		act(() => store.set(exitStandaloneModeAtom));
 		expect(header().queryAllByRole("tab")).toEqual([]);
@@ -173,6 +179,49 @@ describe("activity panel standalone mode", () => {
 		expect(store.get(activityPanelPreviewAvailableAtom)).toBe(false);
 		act(() => store.set(enterStandaloneModeAtom, "file"));
 		expect(store.get(activityPanelPreviewAvailableAtom)).toBe(true);
+	});
+
+	it("keeps the visible session host when an older kept-alive panel updates or unmounts", () => {
+		const store = createStore();
+		store.set(activityPanelOpenAtom, true);
+		const workspaceA = createActivityWorkspace("/work/a", "/work/a", ["runtime-a"]);
+		const workspaceB = createActivityWorkspace("/work/b", "/work/b", ["runtime-b"]);
+		store.set(
+			standaloneActivityByScopeAtom,
+			new Map([
+				["session-a", { enabled: true, keys: ["file" as const], active: "file" as const }],
+				["session-b", { enabled: true, keys: ["file" as const], active: "file" as const }],
+			]),
+		);
+		const oldPage = render(
+			<Provider store={store}>
+				<ActivityPanel workspace={workspaceA} pluginScenario="project" standaloneScope="session-a" />
+			</Provider>,
+		);
+		render(
+			<Provider store={store}>
+				<header>
+					<StandaloneTabs sessionTitle="title" />
+				</header>
+				<ActivityPanel workspace={workspaceB} pluginScenario="project" standaloneScope="session-b" />
+			</Provider>,
+		);
+		expect(store.get(standaloneActivityHostAtom)?.scope).toBe("session-b");
+
+		// 旧页面因插件/隐藏标签变化重新渲染：不能抢走当前页面的 host。
+		act(() => store.set(hiddenActivityTabsAtom, new Map([["/work/a", ["browser"]]])));
+		expect(store.get(standaloneActivityHostAtom)?.scope).toBe("session-b");
+
+		// 点击会话标签改的是当前会话的布局，当前页面的舞台随之隐藏。
+		const sessionTab = header().getAllByRole("tab")[0] as HTMLElement;
+		act(() => sessionTab.click());
+		expect(store.get(standaloneStateByScopeAtom)("session-b").active).toBeNull();
+		expect(store.get(standaloneStateByScopeAtom)("session-a").active).toBe("file");
+
+		// 旧页面卸载不清空新页面的 host。
+		oldPage.unmount();
+		expect(store.get(standaloneActivityHostAtom)?.scope).toBe("session-b");
+		expect(store.get(standaloneActivityViewAtom).enabled).toBe(true);
 	});
 
 	it("shows a plugin tab opened from the standalone tab bar", async () => {

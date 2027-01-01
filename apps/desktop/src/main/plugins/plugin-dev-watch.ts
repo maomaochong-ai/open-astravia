@@ -10,7 +10,7 @@ import { refreshAgentPlugins } from "./plugin-runtime-service.js";
 const log = getAppLogger("plugin");
 const DEBOUNCE_MS = 80;
 const KILL_GRACE_MS = 3000;
-const STARTUP_TIMEOUT_MS = 15_000;
+const STARTUP_TIMEOUT_MS = 45_000;
 const RESTART_DELAYS_MS = [250, 1000, 3000] as const;
 
 interface DevWatchEntry {

@@ -10,6 +10,7 @@ import {
 	fileTreeCacheAtom,
 	type FsEntry,
 	inlineFilePreviewAtom,
+	openInlineFilePreviewAtom,
 	setActivityPanelWidthTabAtom,
 } from "@shared/store/atoms";
 import {
@@ -74,8 +75,34 @@ function FileTabProbe() {
 			aria-label="file-tab-preview"
 			data-show-preview={String(model.showPreview)}
 			data-preview-path={model.previewPath ?? ""}
+			data-preview-mounted={String(model.previewMounted)}
 		/>
 	);
+}
+
+function createStandaloneFileStore(prefillRootCache: boolean) {
+	const store = createStore();
+	store.set(fileExplorerPreferencesAtom, DEFAULT_FILE_EXPLORER_PREFERENCES);
+	store.set(
+		fileTreeCacheAtom,
+		prefillRootCache ? new Map([[ROOT, DIRECTORIES[ROOT]], [SRC, DIRECTORIES[SRC]]]) : new Map(),
+	);
+	store.set(expandedDirsAtom, prefillRootCache ? new Set([SRC]) : new Set());
+	store.set(inlineFilePreviewAtom, null);
+	const pending = store.get(fileExplorerRevealRequestAtom);
+	if (pending) store.set(clearFileExplorerRevealRequestAtom, pending.id);
+	store.set(setActivityPanelWidthTabAtom, "file");
+	store.set(standaloneActivityHostAtom, {
+		scope: "session-1",
+		workspaceId: ROOT,
+		tabs: [{ key: "file", label: "Files" }],
+		offBar: [],
+	});
+	store.set(
+		standaloneActivityByScopeAtom,
+		new Map([["session-1", { enabled: true, keys: ["file"], active: "file" }]]),
+	);
+	return store;
 }
 
 beforeEach(async () => {
@@ -142,5 +169,68 @@ describe("独立模式下的文件树预览", () => {
 
 		await waitFor(() => expect(output().dataset.previewPath).toBe(MAIN));
 		expect(output().dataset.showPreview).toBe("true");
+	});
+
+	// 切走文件标签（文件 tab 卸载）再切回时，共享的根目录缓存还在：
+	// 文件树的默认自动预览不能抢在恢复之前把上次打开的 main.ts 顶成根目录第一个文件。
+	it("切走文件标签后再切回：根目录缓存仍在时恢复上次预览而不是根目录第一个文件", async () => {
+		const store = createStandaloneFileStore(true);
+		const view = render(
+			<Provider store={store}>
+				<FilesPanel cwd={ROOT} />
+				<FileTabProbe />
+			</Provider>,
+		);
+		await screen.findByText("main.ts");
+		await act(async () => {
+			fireEvent.click(screen.getByText("main.ts"));
+		});
+		await waitFor(() => expect(screen.getByLabelText("file-tab-preview").dataset.previewPath).toBe(MAIN));
+
+		// 切到「对话」：文件标签离场，预览按 cwd 记下并收起。
+		view.unmount();
+		await act(async () => {});
+		expect(store.get(inlineFilePreviewAtom)).toBeNull();
+
+		// 切回「文件」：恢复上次打开的 main.ts，并且直接挂载预览内容，不先空出预览区。
+		render(
+			<Provider store={store}>
+				<FilesPanel cwd={ROOT} />
+				<FileTabProbe />
+			</Provider>,
+		);
+		await act(async () => {});
+		const probe = screen.getByLabelText("file-tab-preview");
+		expect(probe.dataset.showPreview).toBe("true");
+		expect(probe.dataset.previewPath).toBe(MAIN);
+		expect(probe.dataset.previewMounted).toBe("true");
+	});
+
+	// 聊天里先点开的文件写入全局预览，文件标签随后才挂载：新预览优先于旧记忆，
+	// 默认自动预览也不能覆盖它；已有预览时直接挂载内容。
+	it("聊天里先点开的预览在文件标签随后挂载时优先于旧记忆并直接挂载", async () => {
+		const store = createStandaloneFileStore(true);
+		const first = render(
+			<Provider store={store}>
+				<FilesPanel cwd={ROOT} />
+				<FileTabProbe />
+			</Provider>,
+		);
+		await waitFor(() => expect(store.get(inlineFilePreviewAtom)?.path).toBe(README));
+		first.unmount();
+		await act(async () => {});
+		expect(store.get(inlineFilePreviewAtom)).toBeNull();
+
+		store.set(openInlineFilePreviewAtom, { name: "main.ts", path: MAIN });
+		render(
+			<Provider store={store}>
+				<FilesPanel cwd={ROOT} />
+				<FileTabProbe />
+			</Provider>,
+		);
+		const probe = screen.getByLabelText("file-tab-preview");
+		expect(probe.dataset.showPreview).toBe("true");
+		expect(probe.dataset.previewPath).toBe(MAIN);
+		expect(probe.dataset.previewMounted).toBe("true");
 	});
 });

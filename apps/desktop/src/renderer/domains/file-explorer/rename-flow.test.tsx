@@ -4,7 +4,7 @@
  * 重命名的完整渲染层链路：FilesPanel → useFilesPanelModel → useFileTree → FileTree → FileTreeView → 行内输入框。
  *
  * 只挂 FileTreeView 的用例证明不了真实使用路径：重命名草稿、renamingPath atom、键盘提交、
- * 以及 fs.rename 的成败都在上游这几层里。这里用真实组件 + 一个记住目录内容的 fs 桩，
+ * 以及 fs.rename 的成败都由上层调用链负责。这里用真实组件 + 一个记住目录内容的 fs 桩，
  * 走「F2 → 输入中文（组合输入）→ 回车 → 重新读盘看到新名字」这一条用户路径。
  */
 

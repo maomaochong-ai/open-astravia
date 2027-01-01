@@ -1,68 +1,102 @@
-import * as Sentry from "@sentry/electron/renderer";
+import type * as SentryRendererModule from "@sentry/electron/renderer";
 import type { ErrorInfo } from "react";
 import { redactSensitiveText, redactUrl } from "../../shared/sentry-privacy";
 import type { TelemetryContext } from "../../shared/telemetry";
 import { rememberReactComponentStack } from "../shared/lib/react-error-details";
 
+type SentryModule = typeof SentryRendererModule;
+
+let sentry: SentryModule | null = null;
 let initialized = false;
+let pendingContext: TelemetryContext | undefined;
+const pendingErrors: Array<{ error: unknown; componentStack: string | null | undefined }> = [];
 
-export function initializeRendererErrorMonitoring(rendererName: string): void {
-	if (initialized || process.env.ASTRAVIA_SENTRY_ENABLED !== "true") return;
+function applyTelemetryContext(module: SentryModule, context: TelemetryContext): void {
 	try {
-		Sentry.init({
-			beforeBreadcrumb(breadcrumb) {
-				return {
-					...breadcrumb,
-					message: breadcrumb.message ? redactSensitiveText(breadcrumb.message) : breadcrumb.message,
-					data: redactBreadcrumbData(breadcrumb.data),
-				};
-			},
-			beforeSend(event) {
-				return {
-					...event,
-					message: event.message ? redactSensitiveText(event.message) : event.message,
-					exception: event.exception
-						? {
-								...event.exception,
-								values: event.exception.values?.map((value) => ({
-									...value,
-									value: value.value ? redactSensitiveText(value.value) : value.value,
-								})),
-							}
-						: undefined,
-					request: event.request
-						? {
-								...event.request,
-								cookies: undefined,
-								data: undefined,
-								headers: undefined,
-								query_string: undefined,
-								url: redactUrl(event.request.url),
-							}
-						: undefined,
-					user: event.user?.id ? { id: event.user.id } : undefined,
-				};
-			},
-		});
-		Sentry.setTags({ process: "renderer", renderer: rendererName });
-		initialized = true;
-	} catch {
-		initialized = false;
-	}
-}
-
-export function setRendererTelemetryContext(context: TelemetryContext): void {
-	try {
-		Sentry.setUser({ id: context.userId ?? context.distinctId });
-		Sentry.setContext("telemetry", {
+		module.setUser({ id: context.userId ?? context.distinctId });
+		module.setContext("telemetry", {
 			app_session_id: context.appSessionId,
 			posthog_session_id: context.posthogSessionId,
 		});
-		Sentry.setTag("app_session_id", context.appSessionId);
-		if (context.posthogSessionId) Sentry.setTag("posthog_session_id", context.posthogSessionId);
+		module.setTag("app_session_id", context.appSessionId);
+		if (context.posthogSessionId) module.setTag("posthog_session_id", context.posthogSessionId);
 	} catch {
 		// Telemetry must not affect renderer state.
 	}
+}
+
+function captureSentryError(module: SentryModule, error: unknown, componentStack: string | null | undefined): void {
+	try {
+		module.withScope((scope) => {
+			scope.setContext("react", { component_stack: componentStack });
+			module.captureException(error);
+		});
+	} catch {
+		// Error reporting must not replace the original React error flow.
+	}
+}
+
+export function initializeRendererErrorMonitoring(rendererName: string): void {
+	if (initialized || process.env.ASTRAVIA_SENTRY_ENABLED !== "true") return;
+	initialized = true;
+	void import("@sentry/electron/renderer")
+		.then((module) => {
+			try {
+				module.init({
+					beforeBreadcrumb(breadcrumb) {
+						return {
+							...breadcrumb,
+							message: breadcrumb.message ? redactSensitiveText(breadcrumb.message) : breadcrumb.message,
+							data: redactBreadcrumbData(breadcrumb.data),
+						};
+					},
+					beforeSend(event) {
+						return {
+							...event,
+							message: event.message ? redactSensitiveText(event.message) : event.message,
+							exception: event.exception
+								? {
+										...event.exception,
+										values: event.exception.values?.map((value) => ({
+											...value,
+											value: value.value ? redactSensitiveText(value.value) : value.value,
+										})),
+									}
+								: undefined,
+							request: event.request
+								? {
+										...event.request,
+										cookies: undefined,
+										data: undefined,
+										headers: undefined,
+										query_string: undefined,
+										url: redactUrl(event.request.url),
+									}
+								: undefined,
+							user: event.user?.id ? { id: event.user.id } : undefined,
+						};
+					},
+				});
+				module.setTags({ process: "renderer", renderer: rendererName });
+				sentry = module;
+				if (pendingContext) applyTelemetryContext(module, pendingContext);
+				for (const pending of pendingErrors.splice(0)) {
+					captureSentryError(module, pending.error, pending.componentStack);
+				}
+			} catch {
+				sentry = null;
+				initialized = false;
+			}
+		})
+		.catch(() => {
+			initialized = false;
+		});
+}
+
+export function setRendererTelemetryContext(context: TelemetryContext): void {
+	pendingContext = context;
+	if (!sentry) return;
+	applyTelemetryContext(sentry, context);
 }
 
 export function captureReactError(error: unknown, errorInfo: ErrorInfo): void {
@@ -70,13 +104,10 @@ export function captureReactError(error: unknown, errorInfo: ErrorInfo): void {
 	// 循环组件的信息。先记住它给错误页用，再落到渲染日志（renderer console 会被主进程落盘）。
 	rememberReactComponentStack(error, errorInfo.componentStack);
 	logReactError(error, errorInfo.componentStack);
-	try {
-		Sentry.withScope((scope) => {
-			scope.setContext("react", { component_stack: errorInfo.componentStack });
-			Sentry.captureException(error);
-		});
-	} catch {
-		// Error reporting must not replace the original React error flow.
+	if (sentry) {
+		captureSentryError(sentry, error, errorInfo.componentStack);
+	} else if (initialized && pendingErrors.length < 5) {
+		pendingErrors.push({ error, componentStack: errorInfo.componentStack });
 	}
 }
 

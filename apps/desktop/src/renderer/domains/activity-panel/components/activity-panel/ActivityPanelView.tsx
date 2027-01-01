@@ -102,7 +102,11 @@ export function ActivityPanelView({
 			{/* 有标签栏时左上角用 6px 小圆角：这个角露在第一个标签左侧，与标签同档。 */}
 			<Frame compactTopLeft={Boolean(tabBar)}>
 				<ActivityPanelPrimitive.Body ref={model.panelRef}>
-					<div ref={registerDockedOutlet} className="flex min-h-0 flex-1 flex-col" data-resize-pin="start" />
+					<div
+						ref={registerDockedOutlet}
+						className="relative flex min-h-0 flex-1 flex-col"
+						data-resize-pin="start"
+					/>
 				</ActivityPanelPrimitive.Body>
 			</Frame>
 		</>
@@ -142,19 +146,23 @@ export function ActivityPanelView({
 			</ActivityPanelPrimitive.Root>
 			{model.standalone.enabled && (
 				// 盖住会话列，由外层内容行定位；会话在前台时藏起但不卸载。
+				// 隐藏时不用 display:none：保持内部布局与测量结果，切回标签只改可见性，避免整棵重内容重新布局。
 				<div
 					data-activity-standalone-stage=""
-				// 顶栏浮在内容上方时独立舞台从顶栏下缘开始（44px 顶栏 + 8px 间隙），否则内容会被页头压住。
-				className={
-					model.standalone.active !== null
-						? "absolute inset-0 z-10 flex min-w-0 flex-col [[data-header-overlay=true]_&]:top-13"
-						: "hidden"
-				}
-			>
-				{/* 与顶栏标签连成一整块：不画边线与圆角，底色取页面底色。 */}
-				<Frame className="rounded-none border-0 bg-background [--activity-surface:var(--background)]">
-					<div ref={registerStandaloneOutlet} className="flex min-h-0 flex-1 flex-col" />
-				</Frame>
+					// 顶栏浮在内容上方时独立舞台从顶栏下缘开始（44px 顶栏 + 8px 间隙），否则内容会被页头压住。
+					className={
+						model.standalone.active !== null
+							? "absolute inset-0 z-10 flex min-w-0 flex-col [[data-header-overlay=true]_&]:top-13"
+							: "pointer-events-none invisible absolute inset-0 z-10 flex min-w-0 flex-col [[data-header-overlay=true]_&]:top-13"
+					}
+					inert={model.standalone.active === null}
+					aria-hidden={model.standalone.active === null ? true : undefined}
+					data-activity-tab-inactive={model.standalone.active === null ? "" : undefined}
+				>
+					{/* 与顶栏标签连成一整块：不画边线与圆角，底色取页面底色。 */}
+					<Frame className="rounded-none border-0 bg-background [--activity-surface:var(--background)]">
+						<div ref={registerStandaloneOutlet} className="relative flex min-h-0 flex-1 flex-col" />
+					</Frame>
 				</div>
 			)}
 			{model.dockPreviewBounds && (

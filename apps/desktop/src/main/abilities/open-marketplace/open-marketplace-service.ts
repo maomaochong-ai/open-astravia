@@ -120,6 +120,13 @@ interface OpenMarketplaceState {
 	syncedAt: string;
 }
 
+interface ActiveMarketplace {
+	state: OpenMarketplaceState;
+	snapshotRoot: string;
+	manifest: MarketplaceManifest;
+	listedSlugs: ReadonlySet<string>;
+}
+
 export interface OpenMarketplaceServiceOptions {
 	appVersion: string;
 	hostApiVersion?: string;
@@ -325,6 +332,13 @@ export class OpenMarketplaceService {
 	private snapshotCleanupRequested = false;
 	/** 进程内快照：避免同会话反复 list 时对每个 ability 包做全量校验。 */
 	private memorySnapshot: OpenMarketplaceSnapshot | undefined;
+	/**
+	 * 已验证的活动目录缓存。键来自 state 与快照目录，状态文件在同步后替换即自然失效；
+	 * 避免 mcpSetupStatus / install / prepareMcp 等路径反复同步递归扫描整个快照目录。
+	 */
+	private activeMarketplaceCache: { key: string; value: ActiveMarketplace } | undefined;
+	private activeMarketplaceInFlight: { key: string; promise: Promise<ActiveMarketplace | null> } | undefined;
+	private activeMarketplaceLoadSeq = 0;
 
 	constructor(options: OpenMarketplaceServiceOptions) {
 		const marketplaceCache = getApplicationCacheService().namespace("marketplace");
@@ -518,22 +532,47 @@ export class OpenMarketplaceService {
 		);
 	}
 
-	private async readActiveMarketplace(): Promise<{
-		state: OpenMarketplaceState;
-		snapshotRoot: string;
-		manifest: MarketplaceManifest;
-		listedSlugs: ReadonlySet<string>;
-	} | null> {
+	private async readActiveMarketplace(): Promise<ActiveMarketplace | null> {
 		const state = await this.readState();
 		if (!state || !this.matchesCurrentSource(state)) return null;
 		const snapshotRoot = join(this.snapshotsDir, state.marketplaceVersion);
+		const key = JSON.stringify([
+			this.sourceId,
+			this.repository,
+			this.sourceRef,
+			this.archiveUrl,
+			state.schemaVersion,
+			state.marketplaceVersion,
+			state.syncedAt,
+			state.archiveSha256,
+			snapshotRoot,
+		]);
+		if (this.activeMarketplaceCache?.key === key) return this.activeMarketplaceCache.value;
+		if (this.activeMarketplaceInFlight?.key === key) return this.activeMarketplaceInFlight.promise;
+		const seq = ++this.activeMarketplaceLoadSeq;
+		const load = this.loadActiveMarketplace(state, snapshotRoot);
+		this.activeMarketplaceInFlight = { key, promise: load };
+		try {
+			const value = await load;
+			// 状态在加载期间再次变化时，旧键结果不能覆盖新键缓存。
+			if (value && seq === this.activeMarketplaceLoadSeq) this.activeMarketplaceCache = { key, value };
+			return value;
+		} finally {
+			if (this.activeMarketplaceInFlight?.promise === load) this.activeMarketplaceInFlight = undefined;
+		}
+	}
+
+	private async loadActiveMarketplace(
+		state: OpenMarketplaceState,
+		snapshotRoot: string,
+	): Promise<ActiveMarketplace | null> {
 		try {
 			const raw: unknown = JSON.parse(await readFile(join(snapshotRoot, ".astravia", "marketplace.json"), "utf-8"));
 			const manifest = parseMarketplaceManifest(raw);
 			if (manifest.marketplaceVersion !== state.marketplaceVersion) return null;
 			this.assertManifestCompatible(manifest);
 			const catalog = loadMarketplaceCatalog(snapshotRoot, manifest);
-			return {
+			const value: ActiveMarketplace = {
 				state,
 				snapshotRoot,
 				manifest: {
@@ -542,6 +581,7 @@ export class OpenMarketplaceService {
 				},
 				listedSlugs: catalog.listedSlugs,
 			};
+			return value;
 		} catch {
 			return null;
 		}
