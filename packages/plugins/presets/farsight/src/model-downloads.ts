@@ -54,6 +54,24 @@ export interface HostDownloadEvent {
 	id?: string;
 }
 
+export interface ModelSourceResolveRequest {
+	readonly hfRepo: string;
+	readonly hfRevision?: string;
+	readonly hfFile?: string;
+	readonly mirrorMode?: MirrorMode;
+}
+
+export interface ModelSourceResolveResult {
+	readonly mirror: "cn" | "direct";
+	readonly endpoint: string;
+	readonly files: ReadonlyArray<{
+		readonly url: string;
+		readonly filename: string;
+		readonly path: string;
+		readonly size: number;
+	}>;
+}
+
 export interface HostDownloadsApi {
 	start(params: {
 		url: string;
@@ -62,7 +80,10 @@ export interface HostDownloadsApi {
 		overwrite?: boolean;
 		headers?: Record<string, string>;
 		saveDir?: string;
+		size?: number;
 	}): Promise<HostDownloadItem>;
+	/** 宿主侧解析 HuggingFace 清单与镜像；旧宿主缺省时退回渲染层 fetch。 */
+	resolveModelSources?(request: ModelSourceResolveRequest): Promise<ModelSourceResolveResult>;
 	pause(id: string): Promise<void>;
 	resume(id: string): Promise<void>;
 	cancel(id: string): Promise<void>;
@@ -93,6 +114,17 @@ export function setHostDownloadsHost(api: PluginDownloadsApi | HostDownloadsApi 
 		openFile: (id) => (typeof api.openFile === "function" ? api.openFile(id) : Promise.resolve()),
 		showInFolder: (id) => api.showInFolder(id),
 		getDefaultDir: () => api.getDefaultDir(),
+		...(typeof api.resolveModelSources === "function"
+			? {
+					resolveModelSources: (request: ModelSourceResolveRequest) => {
+						const resolver = api.resolveModelSources;
+						if (typeof resolver !== "function") {
+							return Promise.reject(new Error("resolveModelSources unavailable"));
+						}
+						return resolver.call(api, request);
+					},
+				}
+			: {}),
 		onEvent: (handler) => {
 			const subscribe = api.onEvent;
 			if (typeof subscribe !== "function") return () => undefined;
@@ -255,8 +287,29 @@ export async function startModelDownload(
 ): Promise<StartedModelDownload> {
 	if (spec.bundled) throw new Error("内置模型无需下载");
 	const fetchImpl = deps.fetchImpl ?? globalThis.fetch;
-	const mirror = await resolveMirror(deps.mirrorMode ?? "auto", fetchImpl);
-	const files = await resolveModelFiles(spec, mirror, fetchImpl);
+	let mirror: MirrorEndpoint;
+	let files: readonly {
+		readonly url: string;
+		readonly filename: string;
+		readonly path: string;
+		readonly size: number;
+	}[];
+	if (deps.host.resolveModelSources) {
+		const resolved = await deps.host.resolveModelSources({
+			hfRepo: spec.hfRepo,
+			...(spec.hfRevision ? { hfRevision: spec.hfRevision } : {}),
+			...(spec.hfFile ? { hfFile: spec.hfFile } : {}),
+			mirrorMode: deps.mirrorMode ?? "auto",
+		});
+		mirror = {
+			endpoint: resolved.endpoint,
+			label: resolved.mirror === "cn" ? DEFAULT_HF_MIRROR.label : DIRECT_HF_ENDPOINT.label,
+		};
+		files = resolved.files;
+	} else {
+		mirror = await resolveMirror(deps.mirrorMode ?? "auto", fetchImpl);
+		files = await resolveModelFiles(spec, mirror, fetchImpl);
+	}
 	const baseDir = await deps.host.getDefaultDir();
 	const saveDir = modelDownloadDir(baseDir, spec.id);
 	const ids: string[] = [];
@@ -268,6 +321,7 @@ export async function startModelDownload(
 				relativePath: file.path,
 				overwrite: true,
 				saveDir,
+				...(file.size > 0 ? { size: file.size } : {}),
 			});
 			ids.push(item.id);
 		}

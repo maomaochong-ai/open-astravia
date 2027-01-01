@@ -168,6 +168,32 @@ describe("reconcileModelDownloads", () => {
 });
 
 describe("model download orchestration", () => {
+	it("uses host-side model source resolution when the host provides it", async () => {
+		const host = createHost();
+		let requests = 0;
+		host.resolveModelSources = async (request) => {
+			requests += 1;
+			expect(request).toMatchObject({ hfRepo: eou.hfRepo, hfRevision: eou.hfRevision, mirrorMode: "cn" });
+			return {
+				mirror: "cn",
+				endpoint: "https://hf-mirror.com",
+				files: [{ url: "https://hf-mirror.com/file", filename: "model.onnx", path: "nested/model.onnx", size: 42 }],
+			};
+		};
+		const fetchImpl = (async () => {
+			throw new Error("renderer fetch must not be used when host resolver exists");
+		}) as typeof fetch;
+		const started = await startModelDownload(eou, { host, mirrorMode: "cn", fetchImpl });
+		expect(requests).toBe(1);
+		expect(started.mirror.endpoint).toBe("https://hf-mirror.com");
+		const startCall = host.calls.find((call) => call.op === "start");
+		expect(startCall?.args[0]).toMatchObject({
+			url: "https://hf-mirror.com/file",
+			relativePath: "nested/model.onnx",
+			size: 42,
+		});
+	});
+
 	it("downloads a single-file model through the chosen mirror and shared directory", async () => {
 		const host = createHost();
 		let requested = "";

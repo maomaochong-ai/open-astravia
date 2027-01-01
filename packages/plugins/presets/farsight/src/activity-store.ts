@@ -18,6 +18,10 @@ export interface FarsightActivityState {
 	listening: boolean;
 	/** 聆听中的实时部分转写。 */
 	partial: string;
+	/** 当前宿主会话 id；用于把活动面板与执行记录限定在当前会话，避免删除/切换会话后残留旧信息。 */
+	conversationId: string | null;
+	/** 麦克风实时电平（0-100），供顺风耳聆听界面绘制声波。 */
+	levels: readonly number[];
 }
 
 type Listener = (state: FarsightActivityState) => void;
@@ -37,6 +41,8 @@ export class FarsightActivityStore {
 		answer: null,
 		listening: false,
 		partial: "",
+		conversationId: null,
+		levels: [],
 	};
 	private readonly listeners = new Set<Listener>();
 
@@ -100,12 +106,40 @@ export class FarsightActivityStore {
 
 	setListening(listening: boolean): void {
 		if (this.state.listening === listening) return;
-		this.set({ ...this.state, listening, ...(listening ? {} : { partial: "" }) });
+		this.set({
+			...this.state,
+			listening,
+			...(listening ? {} : { partial: "", levels: [] }),
+		});
 	}
 
 	setPartial(partial: string): void {
 		if (this.state.partial === partial) return;
 		this.set({ ...this.state, partial });
+	}
+
+	setLevels(levels: readonly number[]): void {
+		if (
+			this.state.levels.length === levels.length &&
+			this.state.levels.every((value, index) => value === levels[index])
+		) {
+			return;
+		}
+		this.set({ ...this.state, levels: [...levels] });
+	}
+
+	/** 会话切换或会话被删除：清掉只属于旧会话的进行中任务、事件与标注。 */
+	setConversationId(conversationId: string | null): void {
+		const current = this.state.conversationId;
+		if (current === conversationId) return;
+		this.set({
+			...this.state,
+			conversationId,
+			active: null,
+			events: [],
+			annotations: [],
+			answer: null,
+		});
 	}
 
 	pushEvent(event: FarsightActivityEventInput): FarsightActivityEvent {

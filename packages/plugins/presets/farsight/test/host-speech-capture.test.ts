@@ -51,13 +51,17 @@ describe("startHostSpeechCapture", () => {
 		expect(context).toBeDefined();
 		expect(context?.processor.onaudioprocess).not.toBeNull();
 
-		const block = new Float32Array(4096).fill(0.25);
-		context?.processor.onaudioprocess?.({ inputBuffer: { getChannelData: () => block } });
+		const speech = new Float32Array(4096);
+		for (let index = 0; index < speech.length; index += 1) {
+			speech[index] = Math.sin((index / 16_000) * 2 * Math.PI * 440) * 0.25;
+		}
+		for (let frame = 0; frame < 4; frame += 1) {
+			context?.processor.onaudioprocess?.({ inputBuffer: { getChannelData: () => speech } });
+		}
 
-		expect(chunks).toHaveLength(2);
+		expect(chunks.length).toBeGreaterThanOrEqual(2);
 		expect(chunks.every((chunk) => chunk.length === 1600)).toBe(true);
-		expect(chunks[0]?.[0]).toBeCloseTo(0.25);
-		expect(chunks[1]?.[0]).toBeCloseTo(0.25);
+		expect(chunks.some((chunk) => Math.max(...chunk) > 0.1)).toBe(true);
 
 		await capture.stop();
 		expect(context?.processor.onaudioprocess).toBeNull();

@@ -55,6 +55,42 @@ describe("parseCommandLine", () => {
 	});
 });
 
+describe("browser automation commands", () => {
+	it("parses browser command lines and enforces the guide-mode read-only sandbox", () => {
+		expect(parseCommandLine('browser_open "https://example.com"', "drive")).toMatchObject({
+			verb: "browser_open",
+			target: "https://example.com",
+		});
+		expect(parseCommandLine('browser_click "@e2"', "drive")).toMatchObject({
+			verb: "browser_click",
+			target: "@e2",
+		});
+		expect(parseCommandLine('browser_fill "@e3" "hello world"', "drive")).toMatchObject({
+			verb: "browser_fill",
+			target: "@e3",
+			text: "hello world",
+		});
+		expect(parseCommandLine('browser_press "Enter"', "drive")).toMatchObject({
+			verb: "browser_press",
+			target: "Enter",
+		});
+		expect(parseCommandLine("browser_scroll down 420", "drive")).toMatchObject({
+			verb: "browser_scroll",
+			target: "down",
+			dy: 420,
+		});
+		expect(parseCommandLine("browser_reload", "drive")).toMatchObject({ verb: "browser_reload" });
+		expect(parseCommandLine('browser_click "@e1"', "guide")).toBeNull();
+	});
+
+	it("adds browser commands to the planner prompt only when a browser context exists", () => {
+		const withBrowser = buildPlannerSystemPrompt("drive", "zh", { browser: true });
+		expect(withBrowser).toContain('browser_click "@eN"');
+		expect(withBrowser).toContain("browser_fill");
+		expect(buildPlannerSystemPrompt("drive", "zh")).not.toContain("browser_click");
+	});
+});
+
 describe("assessCommandRisk", () => {
 	it("flags destructive element targets and risky shortcuts for confirmation", () => {
 		const map = new Map(elements.map((element) => [element.n, element]));
@@ -111,6 +147,15 @@ describe("buildPlannerSystemPrompt", () => {
 		const prompt = buildPlannerSystemPrompt("drive", "zh");
 		expect(prompt).toContain('point "english visual description" X Y');
 		expect(prompt).toContain("Dexter");
+		expect(prompt).toContain("next");
+		expect(prompt).toContain("untrusted data");
+	});
+
+	it("uses an element-table-only prompt when no screenshot is available", () => {
+		const prompt = buildPlannerSystemPrompt("drive", "zh", { hasScreenshot: false });
+		expect(prompt).toContain("No screenshot is attached");
+		expect(prompt).toContain("press #N");
+		expect(prompt).toContain("Never emit point");
 		expect(prompt).toContain("next");
 		expect(prompt).toContain("untrusted data");
 	});

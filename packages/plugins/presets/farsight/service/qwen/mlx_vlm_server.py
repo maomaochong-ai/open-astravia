@@ -2,7 +2,7 @@
 """Lightweight OpenAI-compatible streaming HTTP server for local MLX-VLM models.
 
 Zero Ollama dependency: loads a locally downloaded MLX 4-bit VLM directory
-(e.g. ~/.opentv/openskydive/mlx-vlm/qwen2.5-vl-7b-4bit) and serves:
+(e.g. ~/.astravia/farsight/mlx-vlm/qwen2.5-vl-7b-4bit) and serves:
   - GET /
   - GET /v1/models
   - POST /v1/chat/completions  (stream=true SSE and stream=false JSON)
@@ -69,7 +69,7 @@ def extract_prompt_and_images(messages: list[dict[str, Any]]) -> tuple[list[dict
                     header, _, b64_data = url.partition(",")
                     ext = ".jpg" if "jpeg" in header or "jpg" in header else ".png"
                     raw = base64.b64decode(b64_data)
-                    fd, tmp_path = tempfile.mkstemp(prefix="openskydive_vlm_", suffix=ext)
+                    fd, tmp_path = tempfile.mkstemp(prefix="farsight_vlm_", suffix=ext)
                     with os.fdopen(fd, "wb") as fh:
                         fh.write(raw)
                     image_paths.append(tmp_path)
@@ -131,7 +131,7 @@ class VlmRequestHandler(BaseHTTPRequestHandler):
                         {
                             "id": MODEL_ID,
                             "object": "model",
-                            "owned_by": "openskydive-local",
+                            "owned_by": "farsight-local",
                         }
                     ],
                 },
@@ -267,7 +267,7 @@ class VlmRequestHandler(BaseHTTPRequestHandler):
 def main() -> None:
     global MODEL, PROCESSOR, CONFIG, MODEL_ID, MODEL_DIR
 
-    parser = argparse.ArgumentParser(description="OpenSkydive local MLX-VLM OpenAI server")
+    parser = argparse.ArgumentParser(description="Astravia Farsight local MLX-VLM OpenAI server")
     parser.add_argument("--model", required=True, help="Path to local MLX VLM model directory")
     parser.add_argument("--model-id", default="qwen2.5-vl-7b-4bit", help="Exposed model identifier")
     parser.add_argument("--host", default="127.0.0.1")

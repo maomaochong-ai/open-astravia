@@ -155,6 +155,7 @@ describe("Qwen local vision managed service", () => {
 		expect(deps.install).toHaveBeenCalledWith(QWEN_SERVICE_ID, [
 			expect.objectContaining({ destination: "qv/server.mjs" }),
 			expect.objectContaining({ destination: "qv/mlx_vlm_server.py" }),
+			expect.objectContaining({ destination: "qv/transformers_vlm_server.py" }),
 		]);
 		expect(deps.writeDataFile).toHaveBeenCalledWith(
 			QWEN_SERVICE_ID,

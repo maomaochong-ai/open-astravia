@@ -2,7 +2,7 @@
 /**
  * 设置页「千里眼」：四个分区标题走本地化键，偏好开关写入与插件共享的 localStorage 键。
  */
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const headerCalls: { title: string; description?: string }[] = [];
@@ -62,6 +62,7 @@ vi.mock("@astravia-org/theme-ui/settings", () => ({
 }));
 
 vi.mock("@astravia-org/ui", () => ({
+	cn: (...parts: Array<string | false | null | undefined>) => parts.filter(Boolean).join(" "),
 	Button: ({ children, ...props }: React.ButtonHTMLAttributes<HTMLButtonElement>) => (
 		<button type="button" {...props}>
 			{children}
@@ -109,6 +110,18 @@ function installAstraviaStub(): void {
 			},
 			downloads: {
 				getDefaultDir: vi.fn().mockResolvedValue("C:/downloads"),
+				resolveModelSources: vi.fn().mockResolvedValue({
+					mirror: "cn",
+					endpoint: "https://hf-mirror.com",
+					files: [
+						{
+							url: "https://hf-mirror.com/ggerganov/whisper.cpp/resolve/main/ggml-base.bin",
+							filename: "ggml-base.bin",
+							path: "ggml-base.bin",
+							size: 1024,
+						},
+					],
+				}),
 				start: vi.fn(),
 				list: vi.fn().mockResolvedValue([]),
 				pause: vi.fn(),
@@ -140,9 +153,10 @@ describe("FarsightSettings", () => {
 	it("renders the four localized section titles and page header", () => {
 		render(<FarsightSettings />);
 
-		expect(headerCalls.at(-1)).toEqual({
+		expect(headerCalls.at(-1)).toMatchObject({
 			title: "tabFarsight",
 			description: "farsight.description",
+			action: expect.anything(),
 		});
 		for (const titleKey of [
 			"section_farsight-permissions",
@@ -333,28 +347,38 @@ describe("FarsightSettings", () => {
 				createdAt: 1,
 			},
 		]);
-		const ensure = vi.fn(async () => undefined);
-		const stop = vi.fn(async () => undefined);
+		let phase = "stopped";
+		const ensure = vi.fn(async () => {
+			phase = "ready";
+		});
+		const stop = vi.fn(async () => {
+			phase = "stopped";
+		});
+		const status = vi.fn(async () => ({ phase, installed: true }));
 		const holder = globalThis as unknown as Record<string, unknown>;
-		holder.__astraviaFarsightRuntime_v1 = { eouService: { ensure, stop } };
+		holder.__astraviaFarsightRuntime_v1 = { eouService: { ensure, stop, status } };
 		try {
 			render(<FarsightSettings />);
 			const start = await screen.findByRole("button", { name: "farsight.models.start" });
 			fireEvent.click(start);
 			await waitFor(() => expect(ensure).toHaveBeenCalledTimes(1));
+			expect(await screen.findByRole("button", { name: "farsight.models.stop" })).toBeTruthy();
+			expect(screen.getByText("farsight.models.running")).toBeTruthy();
 		} finally {
 			delete holder.__astraviaFarsightRuntime_v1;
 		}
 	});
 
-	it("hides manual permission rows on Windows and uses Ollama mode for local vision", async () => {
+	it("hides manual permission rows on Windows and offers the built-in Transformers vision model", async () => {
 		Object.defineProperty(navigator, "platform", { configurable: true, value: "Win32" });
 		Object.defineProperty(navigator, "userAgent", { configurable: true, value: "Mozilla/5.0 (Windows NT 10.0; Win64; x64)" });
 		render(<FarsightSettings />);
 		expect(screen.queryByText("farsight.permission.accessibility")).toBeNull();
 		expect(screen.queryByText("farsight.permission.screen")).toBeNull();
 		expect(screen.queryByText("farsight.permission.crossApp")).toBeNull();
-		expect(await screen.findByText("farsight.models.ollamaMode")).toBeTruthy();
+		expect(await screen.findByText(/farsight\.models\.role\.vlmWin/)).toBeTruthy();
+		expect(screen.getByText("Qwen2.5-VL-3B-Instruct")).toBeTruthy();
+		expect(screen.queryByText("farsight.models.ollamaMode")).toBeNull();
 	});
 
 	it("does not overlap download reconcile polls while a host list call is still pending", async () => {
@@ -440,6 +464,54 @@ describe("FarsightSettings", () => {
 		const select = screen.getByLabelText("farsight.prefs.controlTarget") as HTMLSelectElement;
 		fireEvent.change(select, { target: { value: "frontmost" } });
 		expect(window.localStorage.getItem("astravia.farsight.control-target")).toBe("frontmost");
+	});
+
+	it("surfaces the host model source failure instead of silently marking the model failed", async () => {
+		const downloads = window.astravia.downloads as unknown as {
+			resolveModelSources: ReturnType<typeof vi.fn>;
+			start: ReturnType<typeof vi.fn>;
+		};
+		downloads.resolveModelSources.mockRejectedValueOnce(new Error("模型文件清单读取失败（HTTP 403）"));
+		render(<FarsightSettings />);
+		const download = (await screen.findAllByRole("button", { name: "farsight.models.download" }))[0];
+		fireEvent.click(download!);
+		expect(await screen.findByText("模型文件清单读取失败（HTTP 403）")).toBeTruthy();
+		expect(downloads.start).not.toHaveBeenCalled();
+	});
+
+	it("disables MLX-only models on unsupported platforms", async () => {
+		Object.defineProperty(navigator, "platform", { configurable: true, value: "Linux x86_64" });
+		Object.defineProperty(navigator, "userAgent", { configurable: true, value: "Mozilla/5.0 (X11; Linux x86_64)" });
+		render(<FarsightSettings />);
+		const row = (await screen.findByText("AmphionLive")).closest("div") as HTMLElement;
+		expect(within(row).getByText("farsight.models.state.unsupported")).toBeTruthy();
+		expect(within(row).queryByRole("button", { name: "farsight.models.download" })).toBeNull();
+	});
+
+	it("configures a custom local vision endpoint and enables browser speech when available", () => {
+		const scope = globalThis as unknown as { webkitSpeechRecognition?: unknown };
+		const previous = scope.webkitSpeechRecognition;
+		scope.webkitSpeechRecognition = class {};
+		try {
+			window.localStorage.setItem("astravia.farsight.vision-model", "local-custom:qwen2.5vl:7b");
+			render(<FarsightSettings />);
+			const url = screen.getByLabelText("farsight.brain.customVisionUrl") as HTMLInputElement;
+			expect(url.value).toBe("http://127.0.0.1:11434/v1/chat/completions");
+			fireEvent.change(url, {
+				target: { value: "http://127.0.0.1:8000/v1/chat/completions" },
+			});
+			expect(window.localStorage.getItem("astravia.farsight.custom-vision-url")).toBe(
+				"http://127.0.0.1:8000/v1/chat/completions",
+			);
+			const stt = screen.getByLabelText("farsight.prefs.stt") as HTMLSelectElement;
+			const option = within(stt).getByRole("option", {
+				name: "farsight.prefs.sttBrowser",
+			}) as HTMLOptionElement;
+			expect(option.disabled).toBe(false);
+		} finally {
+			if (previous === undefined) delete scope.webkitSpeechRecognition;
+			else scope.webkitSpeechRecognition = previous;
+		}
 	});
 
 	it("writes the shared preference key when the screen control switch is toggled", () => {

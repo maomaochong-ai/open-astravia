@@ -143,6 +143,19 @@ describe("ModelLibraryView", () => {
 		const whisperCard = container.querySelector('[data-model-id="whisper-base"]') as HTMLElement;
 		fireEvent.click(within(whisperCard).getByRole("button", { name: "下载" }));
 
+vi.mock("@astravia-org/ui/button-group", () => ({
+	ButtonGroup: ({ children, ...props }: React.ComponentProps<"div">) => (
+		<div data-slot="button-group" {...props}>
+			{children}
+		</div>
+	),
+	ButtonGroupItem: ({ label, active, onClick, ...props }: React.ComponentProps<"button"> & { label?: React.ReactNode; active?: boolean }) => (
+		<button type="button" aria-pressed={active ? true : undefined} onClick={onClick} {...props}>
+			{label}
+		</button>
+	),
+}));
+
 vi.mock("@astravia-org/theme-ui/plugin-ui", () => ({
 	SegmentedControl: ({ items, value, onChange }: { items: readonly { key: string; label: string }[]; value: string; onChange: (key: string) => void }) => (
 		<div role="tablist">
@@ -313,6 +326,37 @@ vi.mock("@astravia-org/theme-ui/plugin-ui", () => ({
 		fireEvent.click(startButton);
 		await waitFor(() => {
 			expect(ensure).toHaveBeenCalledTimes(1);
+			expect(within(card).getByRole("button", { name: "停止" })).toBeTruthy();
+		});
+		fireEvent.click(within(card).getByRole("button", { name: "停止" }));
+		await waitFor(() => {
+			expect(stop).toHaveBeenCalledTimes(1);
+			expect(within(card).getByRole("button", { name: "启动" })).toBeTruthy();
+		});
+	});
+
+	it("uses runtime service status so start feedback works when the managed service listens on a dynamic port", async () => {
+		window.localStorage.setItem(MODEL_DOWNLOAD_STATE_KEY, JSON.stringify({ "livekit-eou": "downloaded" }));
+		let phase = "stopped";
+		const ensure = vi.fn(async () => {
+			phase = "ready";
+		});
+		const stop = vi.fn(async () => {
+			phase = "stopped";
+		});
+		const status = vi.fn(async () => ({ phase, installed: true }));
+		setFarsightRuntime({ eouService: { ensure, stop, status } } as unknown as FarsightRuntime);
+		globalThis.fetch = (async () => {
+			throw new Error("fixed health port is not used for managed services");
+		}) as typeof fetch;
+		const { container } = render(<ModelLibraryView />);
+		const card = container.querySelector('[data-model-id="livekit-eou"]') as HTMLElement;
+
+		fireEvent.click(await within(card).findByRole("button", { name: "启动" }));
+
+		await waitFor(() => {
+			expect(ensure).toHaveBeenCalledTimes(1);
+			expect(within(card).getByText("运行中")).toBeTruthy();
 			expect(within(card).getByRole("button", { name: "停止" })).toBeTruthy();
 		});
 		fireEvent.click(within(card).getByRole("button", { name: "停止" }));

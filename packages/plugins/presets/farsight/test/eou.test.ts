@@ -1,10 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
 	decideTurnComplete,
 	isLocallyIncomplete,
 	mergeTranscript,
 	probeLiveKitEou,
 	setLiveKitEouBaseUrl,
+	setLiveKitEouNetwork,
 } from "../src/eou";
 
 describe("local EOU heuristic", () => {
@@ -58,6 +59,35 @@ describe("local EOU heuristic", () => {
 		setLiveKitEouBaseUrl(null);
 		await probeLiveKitEou("打开设置", [], fetchImpl);
 		expect(urls[1]).toBe("http://127.0.0.1:8085/eou");
+	});
+
+	it("routes EOU through the host network proxy to avoid renderer CORS", async () => {
+		const request = vi.fn(async () => ({
+			ok: true,
+			status: 200,
+			statusText: "OK",
+			headers: {},
+			body: { probability: 0.71, threshold: 0.5, complete: true, ms: 5 },
+		}));
+		setLiveKitEouBaseUrl("http://127.0.0.1:45678/");
+		setLiveKitEouNetwork({ request } as unknown as never);
+		try {
+			const result = await probeLiveKitEou("打开设置", [], (async () => {
+				throw new Error("direct fetch should not run");
+			}) as typeof fetch);
+			expect(result).toMatchObject({ complete: true, probability: 0.71 });
+			expect(request).toHaveBeenCalledWith(
+				expect.objectContaining({
+					url: "http://127.0.0.1:45678/eou",
+					method: "POST",
+					responseType: "json",
+					body: expect.objectContaining({ type: "json" }),
+				}),
+			);
+		} finally {
+			setLiveKitEouNetwork(null);
+			setLiveKitEouBaseUrl(null);
+		}
 	});
 
 	it("merges transcript fragments by script", () => {

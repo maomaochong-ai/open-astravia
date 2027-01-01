@@ -1,44 +1,71 @@
+import { Markdown } from "@astravia-org/theme-ui/plugin-ui";
+import { ButtonGroup, ButtonGroupItem } from "@astravia-org/ui/button-group";
 import { useFarsightTranslation } from "./i18n";
-import { SegmentedControl } from "@astravia-org/theme-ui/plugin-ui";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { JSX } from "react";
 import { getFarsightActivityStore } from "./activity-store";
+import { FarsightListeningView } from "./listening-view";
 import { ModelLibraryView } from "./model-library-view";
-import type { ActiveExecution, FarsightActivityEvent, FarsightExecutionRecord, OperationStatus, OperationStep } from "./model";
-import { readFarsightPrefs } from "./preferences";
+import type {
+	ActiveExecution,
+	FarsightActivityEvent,
+	FarsightExecutionRecord,
+	FarsightMode,
+	OperationStatus,
+	OperationStep,
+} from "./model";
+import { readFarsightPrefs, subscribeFarsightPrefs } from "./preferences";
 import { getFarsightRepository } from "./repository";
 import { getFarsightRuntime } from "./runtime";
 
-type ViewId = "overview" | "operations" | "feed" | "history" | "models";
+type ViewId = "overview" | "listen" | "board" | "landings";
 
-const STATUS_TEXT: Record<OperationStatus, string> = {
-	pending: "text-[var(--muted-foreground)]",
-	done: "text-[#34d399]",
-	confirm: "text-[#fbbf24]",
-	running: "text-[#60a5fa]",
-	failed: "text-[#f87171]",
-};
+export const FARSIGHT_ACTIVITY_VIEW_STORAGE_KEY = "astravia.farsight.activity-view";
+const VIEW_IDS: readonly ViewId[] = ["overview", "listen", "board", "landings"];
 
-const STATUS_DOT: Record<OperationStatus, string> = {
-	pending: "bg-[var(--muted-foreground)]",
-	done: "bg-[#34d399]",
-	confirm: "bg-[#fbbf24]",
-	running: "bg-[#60a5fa]",
-	failed: "bg-[#f87171]",
-};
+function isViewId(value: string | null): value is ViewId {
+	return value !== null && (VIEW_IDS as readonly string[]).includes(value);
+}
+
+function readStoredView(): ViewId {
+	try {
+		const stored = window.localStorage.getItem(FARSIGHT_ACTIVITY_VIEW_STORAGE_KEY);
+		if (stored === "feed" || stored === "operations") return "board";
+		if (stored === "history") return "landings";
+		return isViewId(stored) ? stored : "overview";
+	} catch {
+		return "overview";
+	}
+}
+
+function storeView(view: ViewId): void {
+	try {
+		window.localStorage.setItem(FARSIGHT_ACTIVITY_VIEW_STORAGE_KEY, view);
+	} catch {
+		// 受限环境忽略存储失败，当前会话内仍保留 state。
+	}
+}
 
 const RECORD_OP_ICON: Record<OperationStatus, string> = {
 	pending: "icon-[solar--clock-circle-linear] text-[var(--muted-foreground)]",
 	done: "icon-[solar--check-circle-linear] text-[#34d399]",
 	confirm: "icon-[solar--danger-circle-linear] text-[#fbbf24]",
-	running: "icon-[solar--restart-linear] text-[#60a5fa]",
+	running: "icon-[solar--restart-linear] text-[#2dd4bf]",
 	failed: "icon-[solar--close-circle-linear] text-[#f87171]",
 };
 
-function SectionTitle({ children }: { children: string }): JSX.Element {
-	return <h2 className="text-xs font-medium text-[var(--muted-foreground)]">{children}</h2>;
-}
+const FARSIGHT_TEXT = "color-mix(in oklab, #f5b82e 78%, var(--foreground))";
 
+function FarsightMark({ size = "sm", className = "" }: { size?: "sm" | "md" | "hero"; className?: string }): JSX.Element {
+	const box = size === "hero" ? "h-11 w-11 rounded-xl" : size === "md" ? "h-8 w-8 rounded-lg" : "h-6 w-6 rounded-lg";
+	const icon = size === "hero" ? "h-6 w-6" : size === "md" ? "h-4 w-4" : "h-3.5 w-3.5";
+	const tone = size === "hero" ? "bg-black/10 text-[#1b1720]" : "bg-[#f5b82e]/15 text-[#f5b82e]";
+	return (
+		<span className={`flex shrink-0 items-center justify-center ${box} ${tone} ${className}`}>
+			<span className={`icon-[tabler--eye-spark] ${icon}`} />
+		</span>
+	);
+}
 
 function EmptyState({ icon, title, hint }: { icon: string; title: string; hint?: string }): JSX.Element {
 	return (
@@ -61,11 +88,15 @@ const EMPTY_ACTIVITY_STATE: {
 	events: readonly FarsightActivityEvent[];
 	listening: boolean;
 	partial: string;
+	conversationId: string | null;
+	levels: readonly number[];
 } = {
 	active: null,
 	events: [],
 	listening: false,
 	partial: "",
+	conversationId: null,
+	levels: [],
 };
 
 const noop = (): void => undefined;
@@ -93,6 +124,8 @@ function useActivitySnapshot(): {
 	events: readonly FarsightActivityEvent[];
 	listening: boolean;
 	partial: string;
+	conversationId: string | null;
+	levels: readonly number[];
 } {
 	return useSyncExternalStore(
 		subscribeLiveActivityStore,
@@ -123,16 +156,26 @@ function useHistoryRecords(): FarsightExecutionRecord[] {
 				});
 		};
 		load();
-		// 执行完成落盘（repository.subscribe）、active 状态变化（active/重试/删除）与存储/焦点回归都会刷新历史。
+		// 执行完成落盘（repository.subscribe）和活动执行开始/结束刷新历史；步骤流式更新不重复读盘，
+		// 否则概览会随每步 store 通知反复 setState 造成闪烁。
 		const unsubscribeRepository = repository.subscribe?.(load);
 		let store = getFarsightActivityStore();
-		let unsubscribeStore = store?.subscribe(load);
+		let lastActiveKey = "";
+		const onStoreChange = (): void => {
+			const active = store?.getState().active ?? null;
+			const nextKey = active ? `active:${active.id}` : "idle";
+			if (nextKey === lastActiveKey) return;
+			lastActiveKey = nextKey;
+			load();
+		};
+		let unsubscribeStore = store?.subscribe(onStoreChange);
 		const storeTimer = window.setInterval(() => {
 			const next = getFarsightActivityStore();
 			if (next === store) return;
 			unsubscribeStore?.();
 			store = next;
-			unsubscribeStore = store?.subscribe(load);
+			lastActiveKey = "";
+			unsubscribeStore = store?.subscribe(onStoreChange);
 			load();
 		}, 500);
 		const onFocus = (): void => load();
@@ -148,80 +191,132 @@ function useHistoryRecords(): FarsightExecutionRecord[] {
 	return records;
 }
 
-function StepRow({ step, interactive }: { step: OperationStep; interactive: boolean }): JSX.Element {
+function displayStepTarget(
+	t: (key: string, params?: Record<string, string | number>) => string,
+	target: string | undefined,
+	stepText?: string,
+): string {
+	if (!target || target === "-" || target === stepText) return "";
+	if (target === "own-window") return t("capsule.targetOwn");
+	if (target === "frontmost") return t("capsule.targetFrontmost");
+	return target;
+}
+
+function statusLabel(
+	t: (key: string, params?: Record<string, string | number>) => string,
+	status: "running" | "done" | "partial" | "failed",
+): string {
+	if (status === "running") return t("capsule.executing");
+	if (status === "partial") return t("history.partial");
+	if (status === "failed") return t("status.failed");
+	return t("history.done");
+}
+
+function Caption({ children }: { children: string }): JSX.Element {
+	return <h3 className="mb-2 text-[12px] leading-4 text-[var(--muted-foreground)]">{children}</h3>;
+}
+
+function actionTag(step: OperationStep): string {
+	const kind = step.kind?.trim();
+	if (!kind) return "@step";
+	const map: Record<string, string> = {
+		launchApp: "@launch",
+		open_os: "@launch",
+		click: "@click",
+		el_click: "@click",
+		double: "@double",
+		key: "@key",
+		type: "@type",
+		el_type: "@type",
+		scroll: "@scroll",
+		drag: "@drag",
+		wait: "@wait",
+		plan: "@plan",
+		observe: "@observe",
+		file: "@markdown",
+		agent: "@agent",
+		browser: "@browser",
+		builtin_open: "@browser",
+		browser_open: "@browser",
+		browser_click: "@browser",
+		builtin_click: "@browser",
+		browser_fill: "@browser",
+		builtin_fill: "@browser",
+		browser_type: "@browser",
+		builtin_type: "@browser",
+		browser_press: "@browser",
+		builtin_press: "@browser",
+		browser_scroll: "@browser",
+		builtin_scroll: "@browser",
+		browser_back: "@browser",
+		builtin_back: "@browser",
+		browser_reload: "@browser",
+		builtin_reload: "@browser",
+		agent_stop: "@agent",
+		agent_send: "@agent",
+		agent_restart: "@agent",
+		agent_task: "@agent",
+	};
+	return map[kind] ?? `@${kind.replace(/[^a-zA-Z0-9_]/g, "").slice(0, 12) || "step"}`;
+}
+
+type LandingFilter = "all" | "today" | "7d" | "30d";
+
+function landingFileNames(record: FarsightExecutionRecord): string[] {
+	return record.steps
+		.filter((step) => step.kind === "file" && step.status === "done" && step.target?.trim())
+		.map((step) => step.target ?? "");
+}
+
+function isLandingRecord(record: FarsightExecutionRecord): boolean {
+	return landingFileNames(record).length > 0 || Boolean(record.agentSessionPath?.trim());
+}
+
+function filterLandingRecords(
+	records: readonly FarsightExecutionRecord[],
+	filter: LandingFilter,
+	now = Date.now(),
+): FarsightExecutionRecord[] {
+	if (filter === "all") return [...records];
+	const todayStart = new Date(now);
+	todayStart.setHours(0, 0, 0, 0);
+	const todayEnd = todayStart.getTime() + 86_400_000;
+	const start = todayStart.getTime();
+	const lower = filter === "today" ? start : filter === "7d" ? start - 6 * 86_400_000 : start - 29 * 86_400_000;
+	return records.filter((record) => {
+		const started = new Date(record.startedAt).getTime();
+		return !Number.isNaN(started) && started >= lower && started < todayEnd;
+	});
+}
+
+function StepsMini({ steps }: { steps: readonly OperationStep[]; compact?: boolean }): JSX.Element {
 	const { t } = useFarsightTranslation();
-	const runtime = getFarsightRuntime();
-	const companion = runtime?.companion;
+	if (steps.length === 0) return <div className="text-[12px] text-[var(--muted-foreground)]">{t("operations.empty")}</div>;
 	return (
-		<div className="flex items-start gap-2.5 rounded-lg bg-[var(--card)] px-3 py-2">
-			<span className={`mt-0.5 h-4 w-4 shrink-0 ${RECORD_OP_ICON[step.status]}`} />
-			<div className="min-w-0 flex-1">
-				<div className="flex items-center justify-between gap-2">
-					<span className="truncate text-[13px]">{step.text}</span>
-					<span className={`shrink-0 text-[11px] font-medium ${STATUS_TEXT[step.status]}`}>
-						{t(`status.${step.status}`)}
-					</span>
-				</div>
-				<div className="mt-0.5 flex items-center gap-2 text-[11px] text-[var(--muted-foreground)]">
-					{step.kind && <span className="rounded bg-[var(--foreground)]/[0.06] px-1.5 py-0.5">{step.kind}</span>}
-					<span>{step.target}</span>
-					{step.note && <span className="truncate">{step.note}</span>}
-				</div>
-				{interactive && step.status === "confirm" && step.id && (
-					<div className="mt-1.5 flex items-center gap-1.5">
-						<button
-							type="button"
-							data-farsight-confirm=""
-							onClick={() => void companion?.resolveConfirm(step.id ?? "", true)}
-							className="h-6 rounded-full bg-[var(--primary)] px-2.5 text-[11px] font-medium text-[var(--primary-foreground)]"
-						>
-							{t("action.confirm")}
-						</button>
-						<button
-							type="button"
-							data-farsight-confirm=""
-							onClick={() => void companion?.resolveConfirm(step.id ?? "", false)}
-							className="h-6 rounded-full bg-[var(--foreground)]/[0.07] px-2.5 text-[11px]"
-						>
-							{t("action.skip")}
-						</button>
-					</div>
-				)}
-				{interactive && step.status === "failed" && step.id && (
-					<div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-						<button
-							type="button"
-							data-farsight-confirm=""
-							onClick={() => void companion?.retryStep(step.id ?? "")}
-							className="inline-flex h-6 items-center gap-1 rounded-full bg-[var(--foreground)]/[0.07] px-2.5 text-[11px]"
-						>
-							<span className="icon-[solar--refresh-circle-linear] h-3.5 w-3.5" />
-							{t("action.retry")}
-						</button>
-						<button
-							type="button"
-							data-farsight-confirm=""
-							onClick={() => void companion?.recoverWithAgent(step.id ?? "")}
-							className="inline-flex h-6 items-center gap-1 rounded-full bg-[var(--foreground)]/[0.07] px-2.5 text-[11px]"
-						>
-							<span className="icon-[solar--code-square-linear] h-3.5 w-3.5" />
-							{t("action.recover")}
-						</button>
-					</div>
-				)}
-			</div>
-		</div>
+		<ul className="-mx-2 flex flex-col">
+			{steps.map((step, index) => {
+				const detail = [displayStepTarget(t, step.target, step.text), step.note ?? ""].filter(Boolean).join(" · ");
+				return (
+					<li key={step.id ?? index} className="flex min-w-0 items-start gap-3 rounded-lg px-2 py-2 transition-colors hover:bg-foreground/[0.05]">
+						<span className={`${RECORD_OP_ICON[step.status]} mt-0.5 h-4 w-4 shrink-0`} />
+						<div className="min-w-0 flex-1">
+							<div className="text-[13px] leading-5 break-words text-foreground">{step.text}</div>
+							{detail && <div className="truncate text-[12px] leading-4 text-muted-foreground">{detail}</div>}
+						</div>
+						<span className="shrink-0 font-mono text-[12px] leading-5 text-muted-foreground">{actionTag(step)}</span>
+					</li>
+				);
+			})}
+		</ul>
 	);
 }
 
 function OverviewView({
 	active,
-	listening,
-	partial,
+	latestRecord,
 }: {
 	active: ActiveExecution | null;
-	listening: boolean;
-	partial: string;
+	latestRecord: FarsightExecutionRecord | null;
 }): JSX.Element {
 	const { t } = useFarsightTranslation();
 	const prefs = readFarsightPrefs();
@@ -230,30 +325,47 @@ function OverviewView({
 		accessibility: boolean;
 		screenRecording: boolean;
 	} | null>(null);
+	const [permissionsChecked, setPermissionsChecked] = useState(false);
 	useEffect(() => {
 		let cancelled = false;
+		const commit = (next: { microphone: boolean; accessibility: boolean; screenRecording: boolean }): void => {
+			setPermissions((previous) => {
+				if (
+					previous &&
+					previous.microphone === next.microphone &&
+					previous.accessibility === next.accessibility &&
+					previous.screenRecording === next.screenRecording
+				) {
+					return previous;
+				}
+				return next;
+			});
+			setPermissionsChecked(true);
+		};
 		const refresh = (): void => {
 			const companion = getFarsightRuntime()?.companion;
-			if (!companion) {
-				setPermissions(null);
-				return;
-			}
+			if (!companion) return;
 			void Promise.resolve()
 				.then(() => companion.getPermissionStatus())
 				.then((status) => {
 					if (cancelled) return;
-					setPermissions(
-						status
-							? {
-									microphone: status.microphone,
-									accessibility: status.accessibility,
-									screenRecording: status.screenRecording,
-								}
-							: null,
-					);
+					if (!status) {
+						commit({ microphone: false, accessibility: false, screenRecording: false });
+						return;
+					}
+					commit({
+						microphone: status.microphone,
+						accessibility: status.accessibility,
+						screenRecording: status.screenRecording,
+					});
 				})
 				.catch(() => {
-					if (!cancelled) setPermissions(null);
+					if (cancelled) return;
+					// 首次探测失败也要给出明确状态；已有有效快照时保持上一份，避免瞬时失败造成闪烁。
+					setPermissions((previous) =>
+						previous ?? { microphone: false, accessibility: false, screenRecording: false },
+					);
+					setPermissionsChecked(true);
 				});
 		};
 		refresh();
@@ -265,485 +377,171 @@ function OverviewView({
 			window.removeEventListener("focus", refresh);
 		};
 	}, []);
-
-	const visionLabel =
-		prefs.visionModel === "host-agent"
-			? t("overview.vision.host")
-			: prefs.visionModel.startsWith("builtin-local")
-				? t("overview.vision.local")
-				: prefs.visionModel;
-	const sessionRows = [
-		{ label: t("overview.engine"), value: t(`capsule.engine.${prefs.sttEngine}`) },
-		{ label: t("overview.vision"), value: visionLabel },
-		{ label: t("overview.controlMode"), value: t(`capsule.mode.${prefs.mode === "dry-run" ? "dryRun" : prefs.mode}`) },
-	];
 	const permissionItems = [
-		{ label: t("perm.mic"), kind: "mic" as const, granted: permissions?.microphone ?? false },
-		{ label: t("perm.accessibility"), kind: "accessibility" as const, granted: permissions?.accessibility ?? false },
-		{ label: t("perm.screen"), kind: "screen" as const, granted: permissions?.screenRecording ?? false },
+		{ label: t("perm.mic"), granted: permissions?.microphone ?? false },
+		...(prefs.controlTarget === "frontmost" && prefs.screenControl
+			? [
+					{ label: t("perm.accessibility"), granted: permissions?.accessibility ?? false },
+					{ label: t("perm.screen"), granted: permissions?.screenRecording ?? false },
+				]
+			: []),
 	];
 	const missingPermissions = permissionItems.filter((item) => !item.granted);
-	const sessionSection = (
-		<section>
-			<SectionTitle>{t("overview.currentSession")}</SectionTitle>
-			<div className="mt-2 flex flex-col gap-2.5 px-0.5">
-				{sessionRows.map((row) => (
-					<div key={row.label} className="flex items-center justify-between gap-3 text-[13px]">
-						<span className="text-[var(--muted-foreground)]">{row.label}</span>
-						<span className="truncate text-right font-medium">{row.value}</span>
-					</div>
-				))}
-			</div>
-		</section>
-	);
-	const permissionSection =
-		missingPermissions.length > 0 ? (
-			<section className="rounded-xl bg-[var(--card)] px-3 py-2.5">
-				<div className="text-[11px] text-[var(--muted-foreground)]">{t("overview.permissions")}</div>
-				<div className="mt-1.5 flex flex-wrap gap-1.5">
-					{permissionItems.map((item) => (
-						<span
-							key={item.kind}
-							className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] ${
-								item.granted ? "bg-[#34d399]/10 text-[#34d399]" : "bg-[#fbbf24]/10 text-[#fbbf24]"
-							}`}
-						>
-							<span className={`${item.granted ? "icon-[solar--check-circle-linear]" : "icon-[solar--shield-warning-linear]"} h-3.5 w-3.5`} />
-							{item.label} · {t(item.granted ? "perm.granted" : "perm.needed")}
-						</span>
-					))}
-				</div>
-			</section>
-		) : null;
-
-	const steps = active?.steps ?? [];
+	const goal = active?.goal ?? latestRecord?.goal ?? "";
+	const steps = active?.steps ?? latestRecord?.steps ?? [];
 	const total = steps.length;
 	const done = steps.filter((step) => step.status === "done").length;
-	const confirm = steps.filter((step) => step.status === "confirm").length;
-	const failed = steps.filter((step) => step.status === "failed").length;
-	const round = active?.round ?? 0;
-	const segmentColor = (status: OperationStatus): string =>
-		status === "done"
-			? "bg-[#34d399]"
-			: status === "failed"
-				? "bg-[#f87171]"
-				: status === "running"
-					? "bg-[var(--primary)]"
-					: status === "confirm"
-						? "bg-[#fbbf24]"
-						: "bg-[var(--foreground)]/15";
-	const stats = [
-		{ label: t("stat.executed"), value: done, tone: "text-[var(--foreground)]" },
-		{ label: t("stat.pending"), value: confirm, tone: confirm > 0 ? "text-[#fbbf24]" : "text-[var(--foreground)]" },
-		{ label: t("stat.failed"), value: failed, tone: failed > 0 ? "text-[#f87171]" : "text-[var(--foreground)]" },
-		{ label: t("stat.round"), value: round, tone: "text-[var(--foreground)]" },
-	];
+	const trace = active?.trace ?? latestRecord?.trace ?? [];
 	const liveModelText =
-		[...(active?.trace ?? [])]
-			.reverse()
-			.find((entry) => entry.kind === "model" && entry.text.trim().length > 0)?.text ?? "";
-	const headline = active ? t("panel.goal", { goal: active.goal }) : null;
+		[...trace].reverse().find((entry) => entry.kind === "model" && entry.text.trim().length > 0)?.text ?? "";
+	const liveReply = active?.agentReply ?? "";
 	return (
-		<div className="flex flex-col gap-5 px-4 py-4">
-			{headline ? (
-				<div className="text-[13px] leading-relaxed text-[var(--muted-foreground)]">{headline}</div>
-			) : null}
-			{listening ? (
-				<section className="rounded-xl bg-[var(--card)] px-3.5 py-3">
-					<div className="flex items-center gap-2 text-[11px] font-medium text-[var(--muted-foreground)]">
-						<span className="icon-[solar--microphone-3-linear] h-3.5 w-3.5 text-[#fbbf24]" />
-						{t("overview.liveVoice")}
-					</div>
-					<p className="mt-1.5 text-sm leading-relaxed break-words whitespace-pre-wrap">
-						{partial || t("capsule.listening")}
-					</p>
-				</section>
-			) : null}
-			{liveModelText ? (
-				<section className="rounded-xl bg-[var(--card)] px-3.5 py-3">
-					<div className="flex items-center gap-2 text-[11px] font-medium text-[var(--muted-foreground)]">
-						<span className="icon-[solar--magic-stick-3-linear] h-3.5 w-3.5 text-[var(--primary)]" />
-						{t("overview.agentThinking")}
-					</div>
-					<div className="mt-1.5 font-mono text-[12px] leading-5 break-words whitespace-pre-wrap text-[var(--foreground)]/85 select-text">
-						{liveModelText}
-					</div>
-				</section>
-			) : null}
-
-			<section>
-				<SectionTitle>{t("overview.goalDecomposition")}</SectionTitle>
-				<div className="mt-2 flex items-end gap-2">
-					<span className="text-[40px] font-semibold leading-none tracking-tight tabular-nums">
-						{done}/{total}
-					</span>
-					<span className="pb-1.5 text-[13px] text-[var(--muted-foreground)]">{t("overview.stepsDone")}</span>
-				</div>
-				<div
-					className="mt-4 grid gap-1.5"
-					style={{ gridTemplateColumns: `repeat(${Math.max(1, total)}, minmax(0, 1fr))` }}
+		<div className="flex flex-col gap-6 px-[18px] py-4">
+			{goal ? (
+				<section
+					data-farsight-goal-card
+					className="relative h-[108px] shrink-0 overflow-hidden rounded-2xl px-4 py-4"
+					style={{
+						background: "linear-gradient(135deg, #3730a3 0%, #0e7490 100%)",
+						color: "#f8fafc",
+					}}
 				>
-					{total === 0 ? (
-						<span className="h-1.5 rounded-full bg-[var(--foreground)]/12" />
-					) : (
-						steps.map((step, index) => (
+					<span className="sr-only">{t("panel.goal", { goal })}</span>
+					<span
+						aria-hidden
+						className="pointer-events-none absolute -right-10 -top-12 h-36 w-36 rounded-full bg-white/10 blur-2xl"
+					/>
+					<div className="relative flex items-start justify-between gap-3">
+						<div className="min-w-0">
+							<h3 className="text-[12px] leading-4 font-medium opacity-75">{t("overview.goalLabel")}</h3>
+							<p
+								data-farsight-goal
+								className="mt-1.5 line-clamp-2 overflow-hidden text-[20px] leading-[1.35] font-bold tracking-[-0.01em] break-words"
+								title={goal}
+							>
+								{goal}
+							</p>
+						</div>
+						<span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/10 text-white">
+							<span className="icon-[tabler--eye-spark] h-5 w-5" />
+						</span>
+					</div>
+				</section>
+			) : (
+				<section data-farsight-goal-card>
+					<Caption>{t("overview.goalLabel")}</Caption>
+					<p className="text-[15px] leading-[1.5] font-semibold text-foreground">{t("overview.empty")}</p>
+					<p className="mt-1 max-w-[320px] text-[13px] leading-5 text-muted-foreground">{t("overview.emptyHint")}</p>
+				</section>
+			)}
+
+			{permissionsChecked && missingPermissions.length > 0 ? (
+				<section>
+					<Caption>{t("overview.permissions")}</Caption>
+					<div className="flex flex-wrap gap-x-3 gap-y-1">
+						{permissionItems.map((item) => (
 							<span
-								key={step.id ?? index}
-								className={`h-1.5 rounded-full ${segmentColor(step.status)}`}
-							/>
-						))
-					)}
-				</div>
-				<div className="mt-4 flex flex-col">
-					{total === 0 ? (
-						<div className="flex flex-col items-center gap-1 py-4 text-center">
-							<span className="icon-[tabler--eye-spark] h-6 w-6 text-[var(--muted-foreground)]" />
-							<p className="text-[13px] text-[var(--muted-foreground)]">{t("overview.empty")}</p>
-							<p className="max-w-[240px] text-xs text-[var(--muted-foreground)]/80">{t("overview.emptyHint")}</p>
-						</div>
-					) : (
-						steps.map((step, index) => (
-							<div key={step.id ?? index} className="flex items-center gap-3 py-2.5">
-								<span className={`h-4 w-4 shrink-0 ${RECORD_OP_ICON[step.status]}`} />
-								<span className="min-w-0 flex-1 truncate text-[14px]">{step.text}</span>
-								<span className="shrink-0 text-[12px] text-[var(--muted-foreground)]">
-									{step.kind ?? step.target}
-								</span>
-							</div>
-						))
-					)}
-				</div>
-			</section>
-
-			<section>
-				<SectionTitle>{t("overview.executionOverview")}</SectionTitle>
-				<div className="mt-2 grid grid-cols-4 divide-x divide-[var(--border)] rounded-2xl bg-[var(--card)] py-3.5">
-					{stats.map((item) => (
-						<div key={item.label} className="flex flex-col items-center gap-1 px-2">
-							<span className={`text-[24px] font-semibold leading-none tabular-nums ${item.tone}`}>
-								{item.value}
+								key={item.label}
+								className={`inline-flex items-center gap-1 text-[13px] ${
+									item.granted ? "text-[#34d399]" : "text-[#fbbf24]"
+								}`}
+							>
+								<span className={`${item.granted ? "icon-[solar--check-circle-bold]" : "icon-[solar--shield-warning-bold]"} h-4 w-4`} />
+								{item.label} · {t(item.granted ? "perm.granted" : "perm.needed")}
 							</span>
-							<span className="text-[11px] text-[var(--muted-foreground)]">{item.label}</span>
-						</div>
-					))}
-				</div>
-			</section>
-
-			{sessionSection}
-			{permissionSection}
-		</div>
-	);
-}
-
-function OperationsView({ active }: { active: ActiveExecution | null }): JSX.Element {
-	const { t } = useFarsightTranslation();
-	if (!active || active.steps.length === 0) {
-		return <EmptyState icon="icon-[solar--list-linear]" title={t("operations.empty")} />;
-	}
-	const rounds = new Map<number, OperationStep[]>();
-	for (const step of active.steps) {
-		const round = step.round ?? 1;
-		rounds.set(round, [...(rounds.get(round) ?? []), step]);
-	}
-	return (
-		<div className="flex flex-col gap-3 px-3 py-3">
-			{[...rounds.entries()]
-				.sort((a, b) => a[0] - b[0])
-				.map(([round, steps]) => (
-					<div key={round}>
-						<div className="mb-1.5 flex items-center gap-2">
-							<span className="text-[11px] font-medium text-[var(--muted-foreground)]">{t("ops.round", { n: round })}</span>
-							<span className="h-px flex-1 bg-[var(--border)]" />
-						</div>
-						<div className="flex flex-col gap-1.5">
-							{steps.map((step, index) => (
-								<StepRow key={step.id ?? index} step={step} interactive />
-							))}
-						</div>
+						))}
 					</div>
-				))}
-		</div>
-	);
-}
+				</section>
+			) : null}
 
-const FEED_ICON: Record<FarsightActivityEvent["type"], string> = {
-	transcript: "icon-[solar--microphone-3-linear] text-[#fbbf24]",
-	command: "icon-[solar--bolt-circle-linear] text-[var(--primary)]",
-	safety: "icon-[solar--shield-check-linear] text-[#60a5fa]",
-	service: "icon-[solar--server-square-linear] text-[var(--muted-foreground)]",
-};
-
-type FeedEntryKind = "voice" | "thinking" | "action" | "reply";
-
-interface FeedEntry {
-	key: string;
-	kind: FeedEntryKind;
-	text: string;
-	detail?: string;
-}
-
-const FEED_ENTRY_META: Record<FeedEntryKind, { label: string; icon: string }> = {
-	voice: { label: "feed.entry.voice", icon: "icon-[solar--microphone-3-linear] text-[#fbbf24]" },
-	thinking: { label: "feed.entry.thinking", icon: "icon-[solar--magic-stick-3-linear] text-[var(--primary)]" },
-	action: { label: "feed.entry.action", icon: "icon-[solar--bolt-circle-linear] text-[#60a5fa]" },
-	reply: { label: "feed.entry.reply", icon: "icon-[solar--document-text-linear] text-[#34d399]" },
-};
-
-function recordFeedEntries(record: FarsightExecutionRecord): FeedEntry[] {
-	const entries: FeedEntry[] = [
-		{ key: `${record.id}-voice`, kind: "voice", text: record.goal },
-	];
-	for (const entry of record.trace ?? []) {
-		if (entry.kind !== "model" || !entry.text.trim()) continue;
-		entries.push({
-			key: entry.id,
-			kind: "thinking",
-			text: entry.text,
-			detail: entry.round ? `${entry.round}` : undefined,
-		});
-	}
-	for (const [index, step] of record.steps.entries()) {
-		const detail = [
-			step.target && step.target !== "-" && step.target !== "frontmost" ? step.target : "",
-			step.note ?? "",
-		].filter(Boolean).join(" · ");
-		entries.push({
-			key: step.id ?? `${record.id}-step-${index}`,
-			kind: "action",
-			text: step.text,
-			...(detail ? { detail } : {}),
-		});
-	}
-	if (record.agentReply) {
-		entries.push({ key: `${record.id}-reply`, kind: "reply", text: record.agentReply });
-	}
-	return entries;
-}
-
-function FeedEntryRow({ entry }: { entry: FeedEntry }): JSX.Element {
-	const { t } = useFarsightTranslation();
-	const meta = FEED_ENTRY_META[entry.kind];
-	return (
-		<div className="flex gap-2.5">
-			<div className="flex w-4 flex-col items-center pt-0.5">
-				<span className={`${meta.icon} h-3.5 w-3.5 shrink-0`} />
-			</div>
-			<div className="min-w-0 flex-1">
-				<div className="text-[10px] font-medium text-[var(--muted-foreground)]">{t(meta.label)}</div>
-				<div
-					className={`mt-0.5 text-[12px] leading-relaxed break-words whitespace-pre-wrap ${
-						entry.kind === "thinking" ? "font-mono text-[var(--foreground)]/80" : ""
-					}`}
-				>
-					{entry.text}
-				</div>
-				{entry.detail && (
-					<div className="mt-0.5 break-all text-[11px] text-[var(--muted-foreground)]">{entry.detail}</div>
-				)}
-			</div>
-		</div>
-	);
-}
-
-function LegacyEventTimeline({ events }: { events: readonly FarsightActivityEvent[] }): JSX.Element {
-	const { t } = useFarsightTranslation();
-	// 最新的活动排在最上面，时间线向下连接更早的事件；最底部那条不再向下画连接线。
-	const ordered = [...events].reverse();
-	return (
-		<div className="flex flex-col px-3 py-3">
-			{ordered.map((event, index) => {
-				const last = index === ordered.length - 1;
-				const label =
-					event.type === "transcript"
-						? t(`feed.transcriptSource.${event.source}`)
-						: event.type === "command"
-							? t(`feed.via.${event.via}`)
-							: event.type === "safety"
-								? t(event.decision === "confirmed" ? "feed.confirmed" : "feed.skipped")
-								: t("feed.serviceEvent");
-				return (
-					<div key={event.id} data-farsight-feed-event={event.id} className="flex gap-2.5">
-						<div className="flex w-5 flex-col items-center">
-							<span className={`${FEED_ICON[event.type]} h-4 w-4 shrink-0`} />
-							{!last && <span className="w-px flex-1 bg-[var(--border)]" />}
-						</div>
-						<div className={`min-w-0 flex-1 ${last ? "" : "pb-3"}`}>
-							<div className="flex items-center gap-2 text-[11px] text-[var(--muted-foreground)]">
-								<span>{label}</span>
-								<span>{new Date(event.at).toLocaleTimeString()}</span>
-							</div>
-							<div className="text-[13px] break-words">{event.text}</div>
-						</div>
+			{active && liveReply ? (
+				<section>
+					<Caption>{t("feed.entry.reply")}</Caption>
+					<div className="line-clamp-6">
+						<Markdown text={liveReply} className="farsight-markdown text-foreground" />
 					</div>
-				);
-			})}
+				</section>
+			) : liveModelText ? (
+				<section>
+					<Caption>{t("overview.agentThinking")}</Caption>
+					<div className="line-clamp-4">
+						<Markdown
+							text={liveModelText}
+							className="farsight-markdown farsight-markdown--secondary text-muted-foreground"
+						/>
+					</div>
+				</section>
+			) : null}
+
+			{total > 0 && (
+				<section>
+					<div className="flex items-baseline justify-between gap-3">
+						<Caption>{t("overview.goalDecomposition")}</Caption>
+						<span className="text-[13px] text-muted-foreground tabular-nums">
+							<b className="font-semibold text-foreground">{done}</b> / {total}
+						</span>
+					</div>
+					<StepsMini steps={steps.slice(0, 10)} />
+					{steps.length > 10 && (
+						<div className="px-2 text-[12px] text-muted-foreground">+{steps.length - 10}</div>
+					)}
+				</section>
+			)}
 		</div>
 	);
 }
 
-function FeedView({
-	records,
-	active,
-	events,
-	listening,
-	partial,
-	onOpen,
+function formatClock(value: number | string | undefined): string {
+	if (value === undefined) return "";
+	const date = typeof value === "number" ? new Date(value) : new Date(value);
+	return Number.isNaN(date.getTime()) ? "" : date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+}
+
+function FilterBar({
+	filter,
+	onChange,
+	label,
+	count,
 }: {
-	records: FarsightExecutionRecord[];
-	active: ActiveExecution | null;
-	events: readonly FarsightActivityEvent[];
-	listening: boolean;
-	partial: string;
-	onOpen: (id: string) => void;
+	filter: LandingFilter;
+	onChange: (filter: LandingFilter) => void;
+	label: string;
+	count: number;
 }): JSX.Element {
 	const { t } = useFarsightTranslation();
-	const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
-	const toggle = (id: string): void => {
-		setExpanded((prev) => {
-			const next = new Set(prev);
-			if (next.has(id)) next.delete(id);
-			else next.add(id);
-			return next;
-		});
-	};
-	if (records.length === 0 && !active && !listening) {
-		return events.length > 0 ? <LegacyEventTimeline events={events} /> : <EmptyState icon="icon-[solar--chat-round-line-linear]" title={t("feed.empty")} />;
-	}
-	const activeEntries: FeedEntry[] = [];
-	if (active) {
-		activeEntries.push({ key: `${active.id}-voice`, kind: "voice", text: active.goal });
-		for (const entry of active.trace ?? []) {
-			if (entry.kind === "model" && entry.text.trim()) {
-				activeEntries.push({ key: entry.id, kind: "thinking", text: entry.text });
-			}
-		}
-		for (const [index, step] of active.steps.entries()) {
-			activeEntries.push({
-				key: step.id ?? `${active.id}-step-${index}`,
-				kind: "action",
-				text: step.text,
-				...(step.note ? { detail: step.note } : {}),
-			});
-		}
-	}
-	const renderCard = (
-		id: string,
-		goal: string,
-		entries: FeedEntry[],
-		record: FarsightExecutionRecord | null,
-	): JSX.Element => {
-		const isExpanded = expanded.has(id);
-		const hiddenCount = Math.max(0, entries.length - 3);
-		const shown = isExpanded || hiddenCount === 0 ? entries : entries.slice(0, 3);
-		return (
-			<div
-				key={id}
-				role="button"
-				tabIndex={0}
-				onClick={() => record && onOpen(record.id)}
-				onKeyDown={(event) => {
-					if (record && (event.key === "Enter" || event.key === " ")) {
-						event.preventDefault();
-						onOpen(record.id);
-					}
-				}}
-				className="flex cursor-pointer flex-col gap-2 rounded-xl bg-[var(--card)] px-3.5 py-3 text-left transition-colors hover:bg-[var(--accent)]/50"
-			>
-				<div className="flex items-start justify-between gap-2">
-					<div className="min-w-0 flex-1">
-						<div className="flex items-center gap-1.5">
-							<span className="truncate text-sm font-medium">{goal}</span>
-							{record?.agentSessionPath && (
-								<span className="shrink-0 rounded-full bg-[var(--primary)]/12 px-1.5 py-0.5 text-[10px] font-medium text-[var(--primary)]">
-									{t("history.agentSession")}
-								</span>
-							)}
-						</div>
-						<div className="mt-0.5 text-[10px] text-[var(--muted-foreground)]">
-							{record ? new Date(record.startedAt).toLocaleString() : t("feed.active")}
-						</div>
-					</div>
-					<span
-						className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium ${
-							!record
-								? "bg-[var(--primary)]/12 text-[var(--primary)]"
-								: record.status === "partial"
-									? "bg-[#fbbf24]/10 text-[#fbbf24]"
-									: record.status === "failed"
-										? "bg-[#f87171]/10 text-[#f87171]"
-										: "bg-[#34d399]/10 text-[#34d399]"
-						}`}
-					>
-						{!record
-							? t("capsule.executing")
-							: record.status === "partial"
-								? t("history.partial")
-								: record.status === "failed"
-									? t("status.failed")
-									: t("history.done")}
-					</span>
-				</div>
-				<div className="flex flex-col gap-2 border-t border-[var(--border)]/60 pt-2">
-					{shown.map((entry) => (
-						<FeedEntryRow key={entry.key} entry={entry} />
-					))}
-				</div>
-				{hiddenCount > 0 && (
-					<button
-						type="button"
-						onClick={(event) => {
-							event.stopPropagation();
-							toggle(id);
-						}}
-						className="self-start text-[11px] font-medium text-[var(--primary)]"
-					>
-						{isExpanded ? t("feed.collapse") : t("feed.expand", { count: hiddenCount })}
-					</button>
-				)}
-				{record && (
-					<div className="text-right text-[11px] text-[var(--muted-foreground)]">
-						{record.agentSessionPath ? t("feed.viewConversation") : t("feed.viewDetail")}
-					</div>
-				)}
-			</div>
-		);
-	};
 	return (
-		<div className="flex flex-col gap-2.5 px-3 py-3">
-			<p className="px-1 text-[11px] text-[var(--muted-foreground)]">{t("feed.hint")}</p>
-			{listening && (
-				<div className="rounded-xl bg-[var(--card)] px-3.5 py-3">
-					<div className="text-[10px] font-medium text-[var(--muted-foreground)]">{t("feed.liveVoice")}</div>
-					<div className="mt-1 text-sm break-words">{partial || t("capsule.listening")}</div>
-				</div>
-			)}
-			{active && renderCard(`active-${active.id}`, active.goal, activeEntries, null)}
-			{records.map((record) => renderCard(record.id, record.goal, recordFeedEntries(record), record))}
+		<div className="flex items-center gap-3">
+			<ButtonGroup variant="flat" className="shrink-0" role="tablist" aria-label={label}>
+				{(
+					[
+						{ key: "all", label: t("history.filter.all") },
+						{ key: "today", label: t("history.filter.today") },
+						{ key: "7d", label: t("history.filter.7d") },
+						{ key: "30d", label: t("history.filter.30d") },
+					] as const
+				).map((item) => (
+					<ButtonGroupItem
+						key={item.key}
+						label={item.label}
+						active={filter === item.key}
+						aria-pressed={filter === item.key}
+						onClick={() => onChange(item.key)}
+					/>
+				))}
+			</ButtonGroup>
+			<span className="ml-auto shrink-0 text-[12px] tabular-nums text-muted-foreground">{count}</span>
 		</div>
 	);
 }
 
-function HistoryView({ records, onOpen }: { records: FarsightExecutionRecord[]; onOpen: (id: string) => void }): JSX.Element {
-	const { t } = useFarsightTranslation();
-	const [filter, setFilter] = useState<"all" | "today" | "7d" | "30d">("all");
-	if (records.length === 0) {
-		return <EmptyState icon="icon-[solar--history-linear]" title={t("history.empty")} hint={t("history.emptyHint")} />;
-	}
-	const now = Date.now();
-	const startOfToday = new Date();
-	startOfToday.setHours(0, 0, 0, 0);
-	const todayMs = startOfToday.getTime();
-	const filtered = records.filter((record) => {
-		const started = new Date(record.startedAt).getTime();
-		if (Number.isNaN(started)) return filter === "all";
-		const diff = todayMs - started;
-		if (filter === "today") return started >= todayMs;
-		if (filter === "7d") return diff < 7 * 86_400_000;
-		if (filter === "30d") return diff < 30 * 86_400_000;
-		return true;
-	});
+function groupRecordsByDay(
+	records: readonly FarsightExecutionRecord[],
+): Array<{ key: string; records: FarsightExecutionRecord[] }> {
 	const groups = new Map<string, FarsightExecutionRecord[]>();
-	for (const record of filtered) {
+	const todayStart = new Date();
+	todayStart.setHours(0, 0, 0, 0);
+	const todayMs = todayStart.getTime();
+	for (const record of records) {
 		const started = new Date(record.startedAt);
 		const start = new Date(started);
 		start.setHours(0, 0, 0, 0);
@@ -751,302 +549,510 @@ function HistoryView({ records, onOpen }: { records: FarsightExecutionRecord[]; 
 		const key = days === 0 ? "today" : days === 1 ? "yesterday" : days < 7 ? "week" : "earlier";
 		groups.set(key, [...(groups.get(key) ?? []), record]);
 	}
-	const groupOrder = ["today", "yesterday", "week", "earlier"];
+	return ["today", "yesterday", "week", "earlier"]
+		.map((key) => ({ key, records: groups.get(key) ?? [] }))
+		.filter((group) => group.records.length > 0);
+}
+
+function BoardView({
+	records,
+	active,
+	onOpenRecord,
+}: {
+	records: FarsightExecutionRecord[];
+	active: ActiveExecution | null;
+	onOpenRecord: (id: string) => void;
+}): JSX.Element {
+	const { t } = useFarsightTranslation();
+	const [filter, setFilter] = useState<LandingFilter>("all");
+	if (!active && records.length === 0) {
+		return <EmptyState icon="icon-[solar--chat-round-line-linear]" title={t("feed.empty")} />;
+	}
+	const filtered = filterLandingRecords(records, filter);
+	const groups = groupRecordsByDay(filtered);
+	const liveSteps = active?.steps ?? [];
+	const liveStatus = active ? "running" : "done";
 	return (
-		<div className="flex flex-col gap-3 px-3 py-3">
-			<p className="px-1 text-[11px] text-[var(--muted-foreground)]">{t("history.hint")}</p>
-			<SegmentedControl
-				items={[
-					{ key: "all", label: t("history.filter.all") },
-					{ key: "today", label: t("history.filter.today") },
-					{ key: "7d", label: t("history.filter.7d") },
-					{ key: "30d", label: t("history.filter.30d") },
-				]}
-				value={filter}
-				onChange={(key) => setFilter(key as "all" | "today" | "7d" | "30d")}
-				className="rounded-full"
-			/>
-			{filtered.length === 0 ? (
-				<EmptyState icon="icon-[solar--history-linear]" title={t("history.filterEmpty")} />
-			) : null}
-			{groupOrder.map((groupKey) => {
-				const group = groups.get(groupKey);
-				if (!group || group.length === 0) return null;
-				return (
-					<section key={groupKey} className="flex flex-col gap-2">
-						<div className="flex items-center gap-2 px-1 pt-1">
-							<span className="text-[11px] font-medium text-[var(--muted-foreground)]">
-								{t(`history.group.${groupKey}`)}
-							</span>
-							<span className="h-px flex-1 bg-[var(--border)]" />
-							<span className="text-[10px] text-[var(--muted-foreground)]">{group.length}</span>
-						</div>
-						{group.map((record) => {
-							const failed = record.steps.filter((step) => step.status === "failed").length;
-							const done = record.steps.filter((step) => step.status === "done").length;
-							const started = new Date(record.startedAt);
-							const timeLabel = Number.isNaN(started.getTime())
-								? ""
-								: started.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-							const artifacts = [
-								...(record.agentSessionPath ? [t("history.artifactAgent")] : []),
-								...record.steps
-									.filter((step) => /^https?:\/\//i.test(step.target ?? ""))
-									.map((step) => step.target ?? ""),
-							];
-							return (
-								<button
-									key={record.id}
-									type="button"
-									onClick={() => onOpen(record.id)}
-									className="flex flex-col gap-1.5 rounded-xl bg-[var(--card)] px-3.5 py-3 text-left transition-colors hover:bg-[var(--accent)]/50"
-								>
-									<div className="flex items-center justify-between gap-2">
-										<span className="text-xs text-[var(--muted-foreground)]">
-											{timeLabel} · {formatDuration(record.durationMs)}
-										</span>
-										<span
-											className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
-												record.status === "partial"
-													? "bg-[#fbbf24]/10 text-[#fbbf24]"
-													: record.status === "failed"
-														? "bg-[#f87171]/10 text-[#f87171]"
-														: "bg-[#34d399]/10 text-[#34d399]"
-											}`}
+		<div className="flex flex-col gap-4 px-[18px] py-4" data-farsight-board-thread>
+			{active ? (
+				<section
+					data-farsight-live-execution
+					className="flex flex-col gap-2 rounded-xl bg-foreground/[0.03] px-3 py-3"
+				>
+					<div className="flex items-center gap-2">
+						<FarsightMark />
+						<span className="min-w-0 flex-1 truncate text-[13px] font-semibold text-foreground">
+							{active.goal}
+						</span>
+						<span className="shrink-0 text-[12px] font-medium text-[#2dd4bf]">
+							{statusLabel(t, liveStatus)}
+						</span>
+					</div>
+					{liveSteps.length > 0 ? <StepsMini steps={liveSteps.slice(0, 6)} /> : null}
+					{liveSteps.some((step) => step.status === "confirm") ? (
+						<div className="flex flex-col gap-1.5">
+							{liveSteps
+								.filter((step) => step.status === "confirm" && step.id)
+								.map((step) => (
+									<div
+										key={step.id}
+										data-farsight-confirm={step.id}
+										className="flex items-center gap-2 rounded-lg bg-[#fbbf24]/10 px-2.5 py-2 text-[12px]"
+									>
+										<span className="min-w-0 flex-1 break-words text-foreground">{step.text}</span>
+										<button
+											type="button"
+											data-farsight-confirm-accept={step.id}
+											onClick={() => {
+												if (step.id) void getFarsightRuntime()?.companion.resolveConfirm(step.id, true);
+											}}
+											className="shrink-0 rounded-md bg-[var(--primary)] px-2 py-1 text-[11px] font-medium text-[var(--primary-foreground)] outline-none transition-opacity hover:opacity-90 focus-visible:ring-2 focus-visible:ring-ring"
 										>
-											{record.status === "partial"
-												? t("history.partial")
-												: record.status === "failed"
-													? t("status.failed")
-													: t("history.done")}
-										</span>
+											{t("action.confirm")}
+										</button>
+										<button
+											type="button"
+											data-farsight-confirm-skip={step.id}
+											onClick={() => {
+												if (step.id) void getFarsightRuntime()?.companion.resolveConfirm(step.id, false);
+											}}
+											className="shrink-0 rounded-md bg-foreground/[0.06] px-2 py-1 text-[11px] font-medium text-foreground outline-none transition-colors hover:bg-foreground/[0.1] focus-visible:ring-2 focus-visible:ring-ring"
+										>
+											{t("action.skip")}
+										</button>
 									</div>
-									<div className="flex items-center gap-1.5">
-										<span className="truncate text-sm">{record.goal}</span>
-										{record.agentSessionPath && (
-											<span className="shrink-0 rounded-full bg-[var(--primary)]/12 px-1.5 py-0.5 text-[10px] font-medium text-[var(--primary)]">
-												{t("history.agentSession")}
-											</span>
-										)}
-									</div>
-									{record.agentReply && (
-										<div className="line-clamp-2 break-words text-xs leading-relaxed text-[var(--muted-foreground)]">
-											{record.agentReply}
+								))}
+						</div>
+					) : null}
+					{active.agentReply?.trim() ? (
+						<div className="min-w-0">
+							<Markdown text={active.agentReply} className="farsight-markdown text-foreground" />
+						</div>
+					) : (
+						<div className="text-[12px] text-muted-foreground">{t("overview.agentThinking")}…</div>
+					)}
+				</section>
+			) : null}
+			{records.length > 0 ? (
+				<FilterBar filter={filter} onChange={setFilter} label={t("tabs.board")} count={filtered.length} />
+			) : null}
+			{records.length > 0 && filtered.length === 0 ? (
+				<EmptyState icon="icon-[solar--document-text-linear]" title={t("history.filterEmpty")} />
+			) : null}
+			{groups.map((group) => (
+				<section key={group.key} className="flex flex-col gap-2">
+					<div className="flex items-center justify-between px-2">
+						<Caption>{t(`history.group.${group.key}`)}</Caption>
+						<span className="text-[12px] tabular-nums text-muted-foreground">{group.records.length}</span>
+					</div>
+					<ul className="-mx-2 flex flex-col gap-1">
+						{group.records.map((record) => {
+							const done = record.steps.filter((step) => step.status === "done").length;
+							const failed = record.steps.filter((step) => step.status === "failed").length;
+							return (
+								<li key={record.id}>
+									<button
+										type="button"
+										data-farsight-board-record={record.id}
+										onClick={() => onOpenRecord(record.id)}
+										className="flex w-full items-start gap-3 rounded-xl px-2 py-2 text-left outline-none transition-colors hover:bg-foreground/[0.05] focus-visible:bg-foreground/[0.05] focus-visible:ring-2 focus-visible:ring-ring"
+									>
+										<FarsightMark size="md" />
+										<div className="min-w-0 flex-1">
+											<div className="flex min-h-5 items-baseline gap-2">
+												<span
+													className="min-w-0 truncate text-[13px] font-semibold"
+													style={{ color: FARSIGHT_TEXT }}
+												>
+													{t("plugin.name")}
+												</span>
+												<span className="shrink-0 text-[12px] tabular-nums text-muted-foreground">
+													{formatClock(record.startedAt)}
+												</span>
+												<span className="ml-auto shrink-0 text-[12px] text-muted-foreground">
+													{statusLabel(t, record.status)}
+												</span>
+											</div>
+											<div className="text-[12px] leading-[18px] break-words text-muted-foreground">
+												{record.goal}
+											</div>
+											<div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[12px] text-muted-foreground">
+												<span>{formatDuration(record.durationMs)}</span>
+												<span>·</span>
+												<span>{t("history.steps", { n: record.steps.length })}</span>
+												<span>{t("history.completed", { n: done })}</span>
+												{failed > 0 && (
+													<span className="text-[#f87171]">
+														{t("history.failedCount", { n: failed })}
+													</span>
+												)}
+											</div>
 										</div>
-									)}
-									{artifacts.length > 0 && (
-										<div className="flex items-center gap-1.5 text-[11px] text-[var(--muted-foreground)]">
-											<span className="shrink-0">{t("history.artifacts")}</span>
-											<span className="truncate">{artifacts.join(" · ")}</span>
-										</div>
-									)}
-									<div className="flex items-center gap-3 text-xs text-[var(--muted-foreground)]">
-										<span>{t("history.steps", { n: record.steps.length })}</span>
-										<span>{t("history.completed", { n: done })}</span>
-										{failed > 0 && <span className="text-[#f87171]">{t("history.failedCount", { n: failed })}</span>}
-									</div>
-								</button>
+										<span className="mt-0.5 icon-[solar--alt-arrow-right-linear] h-4 w-4 shrink-0 text-muted-foreground" />
+									</button>
+								</li>
 							);
 						})}
-					</section>
-				);
-			})}
+					</ul>
+				</section>
+			))}
 		</div>
 	);
 }
 
-function RecordView({ record, onBack }: { record: FarsightExecutionRecord; onBack: () => void }): JSX.Element {
+function LandingsView({ records }: { records: FarsightExecutionRecord[] }): JSX.Element {
 	const { t } = useFarsightTranslation();
-	const modelEntries = (record.trace ?? []).filter((entry) => entry.kind === "model");
-	const reply =
-		record.agentReply ??
-		(record.steps.length > 0
-			? [
-					`${t("companion.reply.completedSummary", { count: record.steps.length })}`,
-					...record.steps.map((step, index) => {
-						const target = step.target && step.target !== "-" && step.target !== "frontmost" ? ` → ${step.target}` : "";
-						return `${index + 1}. ${step.text}${target}${step.note ? `（${step.note}）` : ""}`;
-					}),
-				].join("\n")
-			: undefined);
+	const [filter, setFilter] = useState<LandingFilter>("all");
+	const landings = records.filter(isLandingRecord);
+	if (landings.length === 0) {
+		return (
+			<EmptyState
+				icon="icon-[solar--document-text-linear]"
+				title={t("history.landingsEmpty")}
+				hint={t("history.landingsEmptyHint")}
+			/>
+		);
+	}
+	const filtered = filterLandingRecords(landings, filter);
+	const groups = groupRecordsByDay(filtered);
 	return (
-		<div className="flex flex-col px-4 py-3">
-			<button type="button" onClick={onBack} className="mb-3 flex items-center gap-1 text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)]">
-				<span className="icon-[solar--alt-arrow-left-linear] h-4 w-4" />
-				{t("action.back")}
-			</button>
-
-			<div className="rounded-lg bg-[var(--card)] px-3.5 py-3">
-				<div className="flex items-center justify-between">
-					<span className="text-xs text-[var(--muted-foreground)]">
-						{t("record.meta", { duration: formatDuration(record.durationMs), rounds: record.rounds })}
-					</span>
-					<span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${record.status === "partial" ? "bg-[#fbbf24]/10 text-[#fbbf24]" : record.status === "failed" ? "bg-[#f87171]/10 text-[#f87171]" : "bg-[#34d399]/10 text-[#34d399]"}`}>
-						{record.status === "partial" ? t("history.partial") : record.status === "failed" ? t("status.failed") : t("history.done")}
-					</span>
-				</div>
-				<div className="mt-1.5 text-sm">{record.goal}</div>
-			</div>
-
-			{record.agentSessionPath && (
-				<section className="mt-4">
-					<button
-						type="button"
-						onClick={() => getFarsightRuntime()?.openSessionRecord?.(record.agentSessionPath ?? "", record.goal)}
-						className="flex w-full items-center justify-between gap-3 rounded-lg bg-[var(--primary)] px-3.5 py-3 text-left text-[var(--primary-foreground)]"
-					>
-						<span>
-							<span className="block text-sm font-medium">{t("record.openConversation")}</span>
-							<span className="mt-0.5 block text-[11px] opacity-80">{t("record.openConversationHint")}</span>
-						</span>
-						<span className="icon-[solar--alt-arrow-right-linear] h-4 w-4 shrink-0" />
-					</button>
-				</section>
-			)}
-
-			<section className="mt-4">
-				<SectionTitle>{t("record.voiceCommand")}</SectionTitle>
-				<div className="mt-1.5 flex items-center gap-2 rounded-lg bg-[var(--card)] px-3 py-2.5">
-					<span className="icon-[solar--microphone-3-linear] h-4 w-4 shrink-0 text-[#fbbf24]" />
-					<span className="text-sm">{record.goal}</span>
-				</div>
-			</section>
-
-			{modelEntries.length > 0 && (
-				<section className="mt-4">
-					<SectionTitle>{t("record.agentThinking")}</SectionTitle>
-					<div className="mt-1.5 flex flex-col gap-2">
-						{modelEntries.map((entry) => (
-							<div key={entry.id} className="rounded-lg bg-[var(--card)] px-3.5 py-3">
-								<div className="flex items-center gap-2">
-									<span className="h-5 w-5 rounded-full bg-[var(--primary)] text-center text-[11px] leading-5 text-[var(--primary-foreground)]">A</span>
-									<span className="text-xs text-[var(--muted-foreground)]">
-										{t("record.agent")}
-										{entry.round ? ` · ${t("record.planRound", { n: entry.round })}` : ""}
-									</span>
-								</div>
-								<div className="mt-2 font-mono text-[12px] leading-5 break-words whitespace-pre-wrap text-[var(--foreground)]/85 select-text">
-									{entry.text || t("record.thinking")}
-								</div>
-							</div>
-						))}
+		<div className="flex flex-col gap-4 px-[18px] py-4">
+			<FilterBar filter={filter} onChange={setFilter} label={t("tabs.landings")} count={filtered.length} />
+			{filtered.length === 0 ? (
+				<EmptyState icon="icon-[solar--document-text-linear]" title={t("history.filterEmpty")} />
+			) : null}
+			{groups.map((group) => (
+				<section key={group.key} className="flex flex-col gap-2">
+					<div className="flex items-center justify-between px-2">
+						<Caption>{t(`history.group.${group.key}`)}</Caption>
+						<span className="text-[12px] tabular-nums text-muted-foreground">{group.records.length}</span>
 					</div>
-				</section>
-			)}
-
-			<section className="mt-4">
-				<SectionTitle>{t("record.execution")}</SectionTitle>
-				<div className="mt-1.5 flex flex-col">
-					{record.steps.map((step, i) => {
-						const last = i === record.steps.length - 1;
-						return (
-							<div key={step.id ?? i} className="flex gap-3">
-								<div className="flex w-4 flex-col items-center">
-									<span className={`h-4 w-4 shrink-0 ${RECORD_OP_ICON[step.status]}`} />
-									{!last && <span className="w-px flex-1 bg-[var(--border)]" />}
-								</div>
-								<div className={`min-w-0 flex-1 ${last ? "" : "pb-2.5"}`}>
-									<span className="text-sm break-words">{step.text}</span>
-									{step.target &&
-										step.target !== "-" &&
-										step.target !== "frontmost" &&
-										step.target !== step.text && (
-											<div className="mt-0.5 break-all text-[11px] text-[var(--muted-foreground)] select-text">
-												{step.target}
+					<ul className="-mx-2 flex flex-col gap-3">
+						{group.records.map((record) => {
+							const files = landingFileNames(record);
+							const previewGroup = files.map((file) => ({
+								path: file,
+								name: file.split(/[\\/]/).pop() ?? file,
+							}));
+							const failed = record.steps.filter((step) => step.status === "failed").length;
+							const done = record.steps.filter((step) => step.status === "done").length;
+							return (
+								<li
+									key={record.id}
+									data-farsight-landing={record.id}
+									className="flex items-start gap-3 rounded-xl px-2 py-2"
+								>
+									<FarsightMark size="md" />
+									<div className="min-w-0 flex-1">
+										<div className="flex min-h-5 items-baseline gap-2">
+											<span
+												className="min-w-0 truncate text-[13px] font-semibold"
+												style={{ color: FARSIGHT_TEXT }}
+											>
+												{t("plugin.name")}
+											</span>
+											<span className="shrink-0 text-[12px] tabular-nums text-muted-foreground">
+												{formatClock(record.startedAt)}
+											</span>
+											<span className="ml-auto shrink-0 text-[12px] text-muted-foreground">
+												{statusLabel(t, record.status)}
+											</span>
+										</div>
+										<div className="text-[12px] leading-[18px] break-words text-muted-foreground">
+											{record.goal}
+										</div>
+										<div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[12px] text-muted-foreground">
+											<span>{formatDuration(record.durationMs)}</span>
+											<span>·</span>
+											<span>{t("history.steps", { n: record.steps.length })}</span>
+											<span>{t("history.completed", { n: done })}</span>
+											{failed > 0 && (
+												<span className="text-[#f87171]">
+													{t("history.failedCount", { n: failed })}
+												</span>
+											)}
+										</div>
+										{files.length > 0 ? (
+											<div className="mt-2 flex flex-col gap-1">
+												{files.map((file) => {
+													const name = file.split(/[\\/]/).pop() ?? file;
+													return (
+														<button
+															key={file}
+															type="button"
+															data-farsight-deliverable-file={file}
+															onClick={() =>
+																getFarsightRuntime()?.previewFile?.(
+																	{ path: file, name },
+																	previewGroup,
+																)
+															}
+															className="flex w-full items-center gap-2 rounded-lg bg-foreground/[0.04] px-2.5 py-1.5 text-left text-[12px] text-foreground outline-none transition-colors hover:bg-foreground/[0.08] focus-visible:ring-2 focus-visible:ring-ring"
+														>
+															<span className="icon-[solar--document-text-linear] h-3.5 w-3.5 shrink-0 text-[#fbbf24]" />
+															<span className="min-w-0 flex-1 truncate">{name}</span>
+															<span className="icon-[solar--arrow-right-up-linear] h-3 w-3 shrink-0 text-muted-foreground" />
+														</button>
+													);
+												})}
 											</div>
-										)}
-									{step.note && <div className="text-[11px] text-[var(--muted-foreground)]">{step.note}</div>}
-								</div>
-							</div>
-						);
-					})}
-				</div>
-			</section>
-
-			{reply && (
-				<section className="mt-4">
-					<SectionTitle>{t("record.agentReply")}</SectionTitle>
-					<div className="mt-1.5 rounded-lg bg-[var(--card)] px-3.5 py-3">
-						<div className="flex items-center gap-2">
-							<span className="h-5 w-5 rounded-full bg-[var(--primary)] text-center text-[11px] leading-5 text-[var(--primary-foreground)]">A</span>
-							<span className="text-xs text-[var(--muted-foreground)]">{t("record.agent")}</span>
-						</div>
-						<p className="mt-2 text-sm leading-6 break-words whitespace-pre-wrap select-text">{reply}</p>
-					</div>
+										) : null}
+										{record.agentSessionPath ? (
+											<button
+												type="button"
+												data-farsight-deliverable-session={record.agentSessionPath}
+												onClick={() =>
+													getFarsightRuntime()?.openSessionRecord?.(
+														record.agentSessionPath ?? "",
+														record.goal,
+													)
+												}
+												className="mt-2 flex w-full items-center gap-2 rounded-lg bg-foreground/[0.04] px-2.5 py-1.5 text-left text-[12px] text-foreground outline-none transition-colors hover:bg-foreground/[0.08] focus-visible:ring-2 focus-visible:ring-ring"
+											>
+												<span className="icon-[solar--chat-round-line-linear] h-3.5 w-3.5 shrink-0 text-[#2dd4bf]" />
+												<span className="min-w-0 flex-1 truncate">{t("history.agentSession")}</span>
+												<span className="icon-[solar--arrow-right-up-linear] h-3 w-3 shrink-0 text-muted-foreground" />
+											</button>
+										) : null}
+									</div>
+								</li>
+							);
+						})}
+					</ul>
 				</section>
-			)}
+			))}
 		</div>
 	);
 }
 
 const VIEW_TABS = [
-	{ key: "overview", label: "tabs.overview", icon: "icon-[solar--widget-2-linear]" },
-	{ key: "operations", label: "tabs.operations", icon: "icon-[solar--list-linear]" },
-	{ key: "feed", label: "tabs.feed", icon: "icon-[solar--chat-round-line-linear]" },
-	{ key: "history", label: "tabs.history", icon: "icon-[solar--history-linear]" },
-	{ key: "models", label: "tabs.models", icon: "icon-[solar--database-linear]" },
+	{ key: "overview", label: "tabs.overview" },
+	{ key: "listen", label: "tabs.listen" },
+	{ key: "board", label: "tabs.board" },
+	{ key: "landings", label: "tabs.landings" },
 ] as const;
 
 export function FarsightActivityPanel(): JSX.Element {
 	const { t } = useFarsightTranslation();
-	const [view, setView] = useState<ViewId>("overview");
-	const records = useHistoryRecords();
-	const { active, events, listening, partial } = useActivitySnapshot();
-	const [openRecordId, setOpenRecordId] = useState<string | null>(null);
-
-	const openHistoryRecord = (id: string): void => {
-		const target = records.find((record) => record.id === id);
-		if (target?.agentSessionPath) {
-			const opener = getFarsightRuntime()?.openSessionRecord;
-			if (opener) {
-				opener(target.agentSessionPath, target.goal);
-				return;
-			}
-		}
-		setOpenRecordId(id);
+	const [view, setViewState] = useState<ViewId>(readStoredView);
+	const [modelsOpen, setModelsOpen] = useState(false);
+	const [columns, setColumns] = useState<1 | 2>(1);
+	const [prefsMode, setPrefsMode] = useState<FarsightMode>(() => readFarsightPrefs().mode);
+	useEffect(() => subscribeFarsightPrefs((next) => setPrefsMode(next.mode)), []);
+	const rootRef = useRef<HTMLDivElement | null>(null);
+	const setView = (next: ViewId): void => {
+		storeView(next);
+		setViewState(next);
+		setModelsOpen(false);
 	};
-	const openRecord = records.find((record) => record.id === openRecordId) ?? null;
-	if (openRecord) {
-		return <RecordView record={openRecord} onBack={() => setOpenRecordId(null)} />;
+	const allRecords = useHistoryRecords();
+	const snapshot = useActivitySnapshot();
+	const { listening, partial, conversationId, levels, events } = snapshot;
+	const active =
+		snapshot.active &&
+		(snapshot.active.sessionId === undefined || snapshot.active.sessionId === conversationId)
+			? snapshot.active
+			: null;
+	const records = useMemo(
+		() => (conversationId ? allRecords.filter((record) => record.sessionId === conversationId) : []),
+		[allRecords, conversationId],
+	);
+	const lastTranscript = useMemo(() => {
+		for (let index = events.length - 1; index >= 0; index -= 1) {
+			const event = events[index];
+			if (event?.type === "transcript") return event.text;
+		}
+		return "";
+	}, [events]);
+
+	useEffect(() => {
+		if (!listening) return;
+		storeView("listen");
+		setViewState("listen");
+		setModelsOpen(false);
+	}, [listening]);
+
+	useEffect(() => {
+		const root = rootRef.current;
+		if (!root) return;
+		const fit = (width: number): void => {
+			if (width > 0) setColumns(width >= 880 ? 2 : 1);
+		};
+		fit(root.getBoundingClientRect().width);
+		if (typeof ResizeObserver === "undefined") return;
+		const observer = new ResizeObserver(([entry]) => {
+			if (entry) fit(entry.contentRect.width);
+		});
+		observer.observe(root);
+		return () => observer.disconnect();
+	}, [modelsOpen]);
+
+	const openRecord = (id: string): void => {
+		getFarsightRuntime()?.openRecordView?.("execution", id);
+	};
+	if (modelsOpen) {
+		return (
+			<div className="flex h-full flex-col bg-[var(--background)] text-[var(--foreground)]">
+				<header className="flex shrink-0 items-center gap-2 px-[18px] pt-3 pb-2">
+					<button
+						type="button"
+						onClick={() => setModelsOpen(false)}
+						aria-label={t("action.back")}
+						className="flex items-center gap-1 rounded-md px-1.5 py-1 text-[12px] text-[var(--muted-foreground)] hover:bg-foreground/[0.05] hover:text-[var(--foreground)]"
+					>
+						<span className="icon-[solar--alt-arrow-left-linear] h-3.5 w-3.5" />
+						{t("action.back")}
+					</button>
+					<span className="text-[13px] font-semibold">{t("tabs.models")}</span>
+				</header>
+				<div className="min-h-0 flex-1 overflow-auto">
+					<ModelLibraryView />
+				</div>
+			</div>
+		);
+	}
+
+	const latest = records[0] ?? null;
+	const steps = active?.steps ?? latest?.steps ?? [];
+	const done = steps.filter((step) => step.status === "done").length;
+	const round = active?.round ?? latest?.rounds ?? 0;
+	const status: "running" | "done" | "partial" | "failed" = active ? "running" : (latest?.status ?? "done");
+	const footer = (
+		<div
+			data-farsight-footer
+			className="flex shrink-0 items-center gap-2 px-[18px] py-2 text-[12px] text-[var(--muted-foreground)]"
+		>
+			<span className="min-w-0 flex-1 truncate tabular-nums">
+				{statusLabel(t, status)} · {t("stat.round")} {round} · {done}/{steps.length}
+			</span>
+			{active ? (
+				<button
+					type="button"
+					onClick={() => getFarsightRuntime()?.companion.cancel()}
+					className="shrink-0 rounded-md bg-foreground/[0.06] px-2 py-1 text-[12px] text-[var(--foreground)] transition-colors hover:bg-foreground/[0.1]"
+				>
+					{t("action.stop")}
+				</button>
+			) : null}
+		</div>
+	);
+
+	const renderView = (target: ViewId): JSX.Element => {
+		if (target === "listen") {
+			return (
+				<FarsightListeningView
+					listening={listening}
+					partial={partial}
+					lastText={lastTranscript}
+					levels={levels}
+					active={active}
+					mode={prefsMode}
+				/>
+			);
+		}
+		if (target === "board") {
+			return <BoardView records={records} active={active} onOpenRecord={openRecord} />;
+		}
+		if (target === "landings") return <LandingsView records={records} />;
+		return <OverviewView active={active} latestRecord={latest} />;
+	};
+
+	const header = (
+		<header className="flex shrink-0 items-center justify-between gap-2 px-[18px] pt-3 pb-1">
+			<div className="flex min-w-0 items-center gap-2">
+				<span className="icon-[tabler--eye-spark] h-4.5 w-4.5 shrink-0 text-[var(--primary)]" />
+				<span className="truncate text-[14px] font-semibold">{t("tab.label")}</span>
+			</div>
+			<div className="flex shrink-0 items-center gap-2">
+				<button
+					type="button"
+					onClick={() => setModelsOpen(true)}
+					aria-label={t("tabs.models")}
+					title={t("tabs.models")}
+					className="flex h-6 w-6 items-center justify-center rounded-md text-[var(--muted-foreground)] transition-colors hover:bg-foreground/[0.05] hover:text-[var(--foreground)]"
+				>
+					<span className="icon-[solar--database-linear] h-3.5 w-3.5" />
+				</button>
+				<span
+					className={`inline-flex items-center gap-1.5 text-[12px] font-medium ${
+						active ? "text-[#2dd4bf]" : listening ? "text-[#f5b82e]" : "text-[var(--muted-foreground)]"
+					}`}
+				>
+					<span
+						className={`h-1.5 w-1.5 rounded-full ${
+							active ? "animate-pulse bg-[#2dd4bf]" : listening ? "bg-[#34d399]" : "bg-[var(--muted-foreground)]/60"
+						}`}
+					/>
+					{active ? t("panel.watching") : listening ? t("capsule.listening") : t("panel.idle")}
+				</span>
+			</div>
+		</header>
+	);
+
+	if (columns === 2) {
+		const rightView: ViewId = view === "landings" ? "landings" : view === "listen" ? "listen" : "board";
+		return (
+			<div
+				ref={rootRef}
+				data-farsight-panel
+				data-farsight-columns="2"
+				className="flex h-full flex-col bg-[var(--background)] text-[var(--foreground)]"
+			>
+				{header}
+				<div className="flex min-h-0 flex-1">
+					<div className="flex min-h-0 w-[38%] max-w-[400px] shrink-0 flex-col">
+						<div className="min-h-0 flex-1 overflow-auto">{renderView("overview")}</div>
+						{footer}
+					</div>
+					<div className="flex min-h-0 min-w-0 flex-1 gap-3 pt-3 pr-3 pb-3">
+						<section
+							data-farsight-side-card
+							className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-xl bg-foreground/[0.03]"
+						>
+							<div className="flex h-12 shrink-0 items-center px-3">
+								<ButtonGroup variant="flat" className="shrink-0" role="tablist" aria-label={t("tab.label")}>
+									{VIEW_TABS.filter((tab) => tab.key !== "overview").map((tab) => (
+										<ButtonGroupItem
+											key={tab.key}
+											label={t(tab.label)}
+											active={rightView === tab.key}
+											aria-pressed={rightView === tab.key}
+											onClick={() => setView(tab.key as ViewId)}
+										/>
+									))}
+								</ButtonGroup>
+							</div>
+							<div className="min-h-0 flex-1 overflow-auto">{renderView(rightView)}</div>
+						</section>
+					</div>
+				</div>
+			</div>
+		);
 	}
 
 	return (
-		<div className="flex h-full flex-col bg-[var(--background)] text-[var(--foreground)]">
-			<header className="flex shrink-0 items-center justify-between px-4 pt-3 pb-1">
-				<div className="flex items-center gap-2">
-					<span className="icon-[tabler--eye-spark] h-5 w-5 text-[var(--muted-foreground)]" />
-					<span className="text-sm font-semibold">{t("tab.label")}</span>
-					<span className="rounded-full bg-[var(--muted)] px-2 py-0.5 text-[11px] text-[var(--muted-foreground)]">
-						{active ? t("panel.watching") : listening ? t("capsule.listening") : t("panel.idle")}
-					</span>
-				</div>
-			</header>
-
-			<div className="flex shrink-0 items-center overflow-x-auto px-4 pb-2 [scrollbar-width:none]">
-				<SegmentedControl
-					items={VIEW_TABS.map((tab) => ({ key: tab.key, label: t(tab.label), icon: tab.icon }))}
-					value={view}
-					onChange={(key) => setView(key as ViewId)}
-					className="rounded-full"
-				/>
+		<div
+			ref={rootRef}
+			data-farsight-panel
+			data-farsight-columns="1"
+			className="flex h-full flex-col bg-[var(--background)] text-[var(--foreground)]"
+		>
+			{header}
+			<div className="flex shrink-0 items-center gap-3 px-[18px] pt-1.5 pb-2">
+				<ButtonGroup variant="flat" className="shrink-0" role="tablist" aria-label={t("tab.label")}>
+					{VIEW_TABS.map((tab) => (
+						<ButtonGroupItem
+							key={tab.key}
+							label={t(tab.label)}
+							active={view === tab.key}
+							aria-pressed={view === tab.key}
+							onClick={() => setView(tab.key as ViewId)}
+						/>
+					))}
+				</ButtonGroup>
 			</div>
-
-			<div className="flex min-h-0 flex-1 flex-col overflow-auto">
-				{view === "overview" && <OverviewView active={active} listening={listening} partial={partial} />}
-				{view === "operations" && <OperationsView active={active} />}
-				{view === "feed" && (
-					<FeedView
-						records={records}
-						active={active}
-						events={events}
-						listening={listening}
-						partial={partial}
-						onOpen={openHistoryRecord}
-					/>
-				)}
-				{view === "history" && <HistoryView records={records} onOpen={openHistoryRecord} />}
-				{view === "models" && <ModelLibraryView />}
-			</div>
+			<div className="min-h-0 flex-1 overflow-auto">{renderView(view)}</div>
+			{footer}
 		</div>
 	);
 }

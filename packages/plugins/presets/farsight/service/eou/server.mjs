@@ -13,6 +13,9 @@ function sendJson(response, status, body) {
 		"content-type": "application/json; charset=utf-8",
 		"content-length": payload.length,
 		"cache-control": "no-store",
+		"access-control-allow-origin": "*",
+		"access-control-allow-headers": "content-type",
+		"access-control-allow-methods": "GET, POST, OPTIONS",
 	});
 	response.end(payload);
 }
@@ -41,6 +44,15 @@ async function readJsonBody(request) {
 export function createEouServer({ runner, host = DEFAULT_HOST, port = 0 } = {}) {
 	const server = createServer(async (request, response) => {
 		const url = new URL(request.url ?? "/", "http://127.0.0.1");
+		if (request.method === "OPTIONS") {
+			response.writeHead(204, {
+				"access-control-allow-origin": "*",
+				"access-control-allow-headers": "content-type",
+				"access-control-allow-methods": "GET, POST, OPTIONS",
+			});
+			response.end();
+			return;
+		}
 		if (request.method === "GET" && (url.pathname === "/health" || url.pathname === "/")) {
 			const health = runner?.health ? runner.health() : { ok: false, error: "runner 未初始化" };
 			sendJson(response, health.ok ? 200 : 503, health);

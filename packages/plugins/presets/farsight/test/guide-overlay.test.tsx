@@ -1,8 +1,12 @@
 // @vitest-environment jsdom
 import { act, cleanup, render } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { FarsightActivityStore, setFarsightActivityStore } from "../src/activity-store";
 import { FarsightGuideOverlay } from "../src/guide-overlay";
+
+vi.mock("../src/i18n", () => ({
+	useFarsightTranslation: () => ({ locale: "zh", t: (key: string) => key }),
+}));
 
 afterEach(() => {
 	cleanup();
@@ -77,6 +81,103 @@ describe("FarsightGuideOverlay", () => {
 			],
 		});
 		const view = render(<FarsightGuideOverlay />);
+		expect(view.container.querySelector("[data-farsight-guide-overlay]")).toBeNull();
+	});
+
+	it("draws the Dart cursor and click label for own-window actions", () => {
+		const store = new FarsightActivityStore();
+		setFarsightActivityStore(store);
+		const view = render(<FarsightGuideOverlay />);
+		act(() => {
+			store.beginExecution({ goal: "点击发送", mode: "drive", target: "own-window", steps: [] });
+			store.updateExecution({
+				steps: [
+					{
+						id: "click-1",
+						text: "点击「发送」",
+						target: "#0",
+						status: "running",
+						kind: "click",
+						guide: "target",
+						point: { x: 500, y: 400 },
+						round: 1,
+					},
+				],
+			});
+		});
+		const overlay = view.container.querySelector("[data-farsight-cursor-overlay]");
+		expect(overlay).toBeTruthy();
+		expect(overlay?.querySelector("[data-farsight-cursor]")).toBeTruthy();
+		expect(overlay?.textContent).toContain("千里眼");
+		expect(overlay?.textContent).toContain("点击「发送」");
+		expect(overlay?.querySelector(".farsight-cursor-ring")).toBeTruthy();
+	});
+
+	it("does not draw the renderer cursor for the frontmost target", () => {
+		const store = new FarsightActivityStore();
+		setFarsightActivityStore(store);
+		const view = render(<FarsightGuideOverlay />);
+		act(() => {
+			store.beginExecution({ goal: "点击", mode: "drive", target: "frontmost", steps: [] });
+			store.updateExecution({
+				steps: [
+					{
+						id: "click-1",
+						text: "点击",
+						target: "#0",
+						status: "running",
+						kind: "click",
+						guide: "target",
+						point: { x: 100, y: 100 },
+						round: 1,
+					},
+				],
+			});
+		});
+		expect(view.container.querySelector("[data-farsight-cursor-overlay]")).toBeNull();
+	});
+
+	it("clears the cursor after the active run ends and lets the user dismiss guide annotations", () => {
+		const store = new FarsightActivityStore();
+		setFarsightActivityStore(store);
+		const view = render(<FarsightGuideOverlay />);
+		act(() => {
+			store.beginExecution({ goal: "点击发送", mode: "drive", target: "own-window", steps: [] });
+			store.updateExecution({
+				steps: [
+					{
+						id: "click-1",
+						text: "点击「发送」",
+						target: "#0",
+						status: "running",
+						kind: "click",
+						guide: "target",
+						point: { x: 500, y: 400 },
+						round: 1,
+					},
+				],
+			});
+		});
+		expect(view.container.querySelector("[data-farsight-cursor-overlay]")).toBeTruthy();
+		act(() => {
+			store.clearActive();
+		});
+		expect(view.container.querySelector("[data-farsight-cursor-overlay]")).toBeNull();
+
+		act(() => {
+			store.upsertAnnotation({
+				id: "s1",
+				text: "点击设置",
+				target: "#1",
+				status: "done",
+				guide: "point",
+				point: { x: 100, y: 200 },
+			});
+		});
+		expect(view.container.querySelector('[data-guide="point"]')).toBeTruthy();
+		act(() => {
+			window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+		});
 		expect(view.container.querySelector("[data-farsight-guide-overlay]")).toBeNull();
 	});
 

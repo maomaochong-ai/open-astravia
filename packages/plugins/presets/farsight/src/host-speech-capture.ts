@@ -3,6 +3,8 @@
  * 宿主只负责识别；没有这段采集，start() 之后识别器永远收不到音频，表现就是「在聆听但不出字」。
  */
 
+import { SpeechNoiseGate } from "./audio-enhance";
+
 export interface HostSpeechCapture {
 	stop(): Promise<void>;
 }
@@ -42,25 +44,24 @@ export async function startHostSpeechCapture(onSamples: (samples: Float32Array) 
 		sink.gain.value = 0;
 
 		const ratio = context.sampleRate / TARGET_SAMPLE_RATE;
+		const gate = new SpeechNoiseGate({ sampleRate: context.sampleRate });
 		let previous: number | undefined;
 		let position = 0;
 		let chunk = new Float32Array(CHUNK_SAMPLES);
 		let offset = 0;
-		const readAt = (input: Float32Array, index: number): number => {
+		const readAt = (frame: Float32Array, index: number): number => {
 			if (previous !== undefined) {
 				if (index <= 0) return previous;
-				return input[Math.min(index - 1, input.length - 1)] ?? 0;
+				return frame[Math.min(index - 1, frame.length - 1)] ?? 0;
 			}
-			return input[Math.min(index, input.length - 1)] ?? 0;
+			return frame[Math.min(index, frame.length - 1)] ?? 0;
 		};
-		processor.onaudioprocess = (event) => {
-			const input = event.inputBuffer.getChannelData(0);
-			if (!input || input.length === 0) return;
-			const sourceLength = input.length + (previous !== undefined ? 1 : 0);
+		const processFrame = (frame: Float32Array): void => {
+			const sourceLength = frame.length + (previous !== undefined ? 1 : 0);
 			while (position < sourceLength) {
 				const base = Math.floor(position);
 				const fraction = position - base;
-				chunk[offset] = readAt(input, base) * (1 - fraction) + readAt(input, base + 1) * fraction;
+				chunk[offset] = readAt(frame, base) * (1 - fraction) + readAt(frame, base + 1) * fraction;
 				offset += 1;
 				position += ratio;
 				if (offset === CHUNK_SAMPLES) {
@@ -70,7 +71,12 @@ export async function startHostSpeechCapture(onSamples: (samples: Float32Array) 
 				}
 			}
 			position -= sourceLength - 1;
-			previous = input[input.length - 1];
+			previous = frame[frame.length - 1];
+		};
+		processor.onaudioprocess = (event) => {
+			const input = event.inputBuffer.getChannelData(0);
+			if (!input || input.length === 0) return;
+			for (const frame of gate.process(input)) processFrame(frame);
 		};
 		source.connect(processor);
 		processor.connect(sink);
