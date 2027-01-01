@@ -286,3 +286,22 @@ node apps/desktop/scripts/startup-report.mjs --dir "$env:USERPROFILE\.astravia\d
 - 第 5 节列出的 `viewer-change-gate.ts` 与 `viewer-emit-coalescer.ts` 位于 `apps/desktop/src/main/conversations/`（`ipc/session.ts` 引用），清单原文只写了文件名。
 - 本人拥有路径内的基准版本性能提交均已落地：`live-animations.ts` 与基准实现逐行一致（仅命名前缀不同）；`window-resize.ts`、`inactive-window-animations.ts`、`app-monitor/bounded-lru.ts` 与基准版本逐字节一致；`shiki-highlighter.ts` 与 `SyntaxHighlightedCode.tsx` 在本仓库已有更进一步的缓存/定时器修复。
 - 本轮验证：桌面端 2 文件 4 项、theme-ui 3 文件 9 项通过；`check:quick` 7 个代码/测试文件通过；`docs/performance/*.md` 关键词检索无命中。临时 `node_modules` 目录链接已删除。
+
+## 12. 2027-01-01 正式版 0.6.78 主进程卡顿修复
+
+详细日志证据、根因与验证记录见 [official-app-main-loop-lag-2027-01-01.md](./official-app-main-loop-lag-2027-01-01.md)。
+
+| # | 优化点 | 状态 | 当前实现证据 / 测试 |
+|---|---|---|---|
+| 59 | 开放能力市场已验证活动目录缓存 + 并发读取合并且随状态失效 | ✅ | `apps/desktop/src/main/abilities/open-marketplace/open-marketplace-service.ts`（`activeMarketplaceCache`、`activeMarketplaceInFlight`，键含状态与快照目录）；`open-marketplace-service.test.ts` 覆盖缓存复用与状态变化失效 |
+| 60 | 打包版系统插件首次缓存后不再扫描/读取系统目录，开发版保留目录指纹刷新 | ✅ | `apps/desktop/src/main/plugins/plugin-system-catalog.ts`；`plugin-system-catalog.test.ts`（打包版不增加目录访问、开发版可见目录变化） |
+| 61 | 技能列表复用按 cwd/条件/技能路径键控的运行时，后续走 `refreshSkillsIfChanged` 快路径并支持失效与 LRU 淘汰 | ✅ | `apps/desktop/src/main/skills/skill-service.ts`；`skill-service.test.ts`（重复 list 不重复全量加载、文件/插件路径/启停变化可见、cwd 隔离） |
+| 62 | 蜂群会话推送改为单 IPC 监听器 + `subscriptionId` 分发，消除 MaxListeners 警告 | ✅ | `apps/desktop/src/preload/apis/agent-swarm.ts`（`SwarmSessionDispatcher`）；`agent-swarm.test.ts`（多订阅共享 1 个监听器、释放清理） |
+| 63 | 插件注册表进程内缓存，写入与变更广播时失效 | ✅ | `apps/desktop/src/main/plugins/plugin-catalog.ts`（`pluginRegistryCache`、`readPluginRegistry`/`writePluginRegistry`）；插件安装/重载/系统目录测试通过 |
+
+### 12.1 本轮验证记录（2027-01-01）
+
+- 定向测试：开放能力市场服务 38 项、系统插件目录 6 项、插件安装/重载 12 项、技能服务缓存 3 项、preload 蜂群订阅 2 项、渲染端 `useLiveSwarmSessions` 5 项通过（工作副本临时借用依赖目录与临时 Vitest 配置，验证后已删除）。
+- `bun run check:quick -- <本轮改动文件>` 通过；桌面端 TypeScript 检查通过。
+- `docs/performance/*.md` 按约束做大小写不敏感禁用词检索，0 命中。
+- 未运行真实 Electron UI/正式版实机复测或新 profile 采集；首次市场目录校验、技能指纹遍历、外部插件错误日志行为仍在剩余风险中说明。
