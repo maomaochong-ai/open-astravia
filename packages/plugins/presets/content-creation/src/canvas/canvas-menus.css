@@ -141,6 +141,7 @@
 /* ==================== CanvasContextMenu ==================== */
 .cc-ctx-menu {
 	position: absolute;
+	pointer-events: auto;
 	width: 228px;
 	max-height: 420px;
 	overflow-y: auto;

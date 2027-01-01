@@ -103,7 +103,7 @@ const CANVAS_BACKGROUND = (
 );
 const CREATE_MENU_SIZE = { width: 320, height: 420 };
 const CONNECTION_MENU_SIZE = { width: 320, height: 340 };
-const CONTEXT_MENU_SIZE = { width: 228, height: 132 };
+const CONTEXT_MENU_SIZE = { width: 228, height: 160 };
 const DEFAULT_EDGE_OPTIONS = { interactionWidth: 28 };
 const EDGE_TYPES = { semantic: ContentSemanticEdge };
 const PRO_OPTIONS = { hideAttribution: true };
@@ -1164,6 +1164,7 @@ export function GraphWorkspace({
 	>(
 		(event, node) => {
 			event.preventDefault();
+			event.stopPropagation();
 			const position = clampOverlay(event.clientX, event.clientY, CONTEXT_MENU_SIZE);
 			if (!position) return;
 			applyNodeSelection([node.id]);
@@ -1178,6 +1179,7 @@ export function GraphWorkspace({
 	>(
 		(event, edge) => {
 			event.preventDefault();
+			event.stopPropagation();
 			const position = clampOverlay(event.clientX, event.clientY, CONTEXT_MENU_SIZE);
 			if (!position) return;
 			setCanvasMenu(null);
@@ -1204,6 +1206,7 @@ export function GraphWorkspace({
 	>(
 		(event) => {
 			event.preventDefault();
+			event.stopPropagation();
 			openCanvasMenu(event.clientX, event.clientY);
 		},
 		[openCanvasMenu],

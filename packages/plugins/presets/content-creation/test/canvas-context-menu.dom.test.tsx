@@ -64,6 +64,16 @@ describe("CanvasContextMenu keyboard navigation", () => {
 		expect(onDelete).toHaveBeenCalledOnce();
 	});
 
+	it("closes on outside pointerdown but stays open for clicks inside the menu", () => {
+		const onClose = vi.fn();
+		render(<NodeCanvasContextMenu left={0} top={0} locked={false} onDuplicate={vi.fn()} onToggleLock={vi.fn()} onDelete={vi.fn()} onClose={onClose} />);
+		const menu = screen.getByTestId("canvas-context-menu");
+		fireEvent.pointerDown(menu);
+		expect(onClose).not.toHaveBeenCalled();
+		fireEvent.pointerDown(document.body);
+		expect(onClose).toHaveBeenCalledOnce();
+	});
+
 	it("closes on Escape", () => {
 		const onClose = vi.fn();
 		render(<EdgeCanvasContextMenu left={0} top={0} onDelete={vi.fn()} onClose={onClose} />);
