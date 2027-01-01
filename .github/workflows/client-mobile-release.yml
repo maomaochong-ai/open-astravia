@@ -229,19 +229,3 @@ jobs:
           RELEASE_VERSION: ${{ needs.prepare.outputs.release-version }}
         run: node scripts/release/publish-github-installers.mjs --platform ios --directory apps/mobile/client-apple/build/ios
 
-  # 官网按钮指向 R2 的 client-mobile/ 直链，文件名不带版本号（Astravia-ios.ipa /
-  # Astravia-arm64-v8a.apk）：href 固定，发新版本不用改页面。
-  # android 可能因为没配签名凭据整条跳过，所以只要两边至少有一个成功就上传。
-  publish-r2:
-    name: publish mobile installers → R2 client-mobile
-    needs: [prepare, ios, android]
-    if: |
-      always() &&
-      needs.prepare.outputs.should-publish == 'true' &&
-      (needs.ios.result == 'success' || needs.android.result == 'success')
-    uses: ./.github/workflows/upload-release-to-r2.yml
-    with:
-      version: ${{ needs.prepare.outputs.release-version }}
-      prefix: client-mobile
-      patterns: "*.ipa,*.apk"
-    secrets: inherit

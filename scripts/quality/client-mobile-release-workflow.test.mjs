@@ -5,8 +5,8 @@ import { describe, expect, it } from "vitest";
 
 /**
  * 手机端产物走独立的 client-mobile-release 流水线，与桌面专用的 desktop-release 并行：
- * 一次 tag 推送要让 GitHub Release 带上 IPA / APK，同时把这两个文件送进 R2 的
- * client-mobile/，官网按钮才点得动。这里把整条链路钉住，防止哪天为了「统一发布」
+ * 一次 tag 推送要让 GitHub Release 带上 IPA / APK，官网下载入口直接指向 GitHub Release
+ * 的固定文件名，不依赖 R2 镜像；这里把整条链路钉住，防止哪天为了「统一发布」
  * 又把它塞回桌面流水线，或者反过来把手机 job 当成桌面专属顺手删掉。
  */
 const workflow = readFileSync(join(import.meta.dirname, "../../.github/workflows/client-mobile-release.yml"), "utf8");
@@ -21,7 +21,8 @@ const r2Inputs = parse(r2Workflow).on.workflow_call.inputs;
 
 describe("Mobile release workflow contracts", () => {
 	it("keeps the phone pipeline separate from the desktop release", () => {
-		expect(Object.keys(jobs)).toEqual(["prepare", "quality", "android", "ios", "publish-r2"]);
+		expect(Object.keys(jobs)).toEqual(["prepare", "quality", "android", "ios"]);
+		expect(jobs["publish-r2"]).toBeUndefined();
 		// 桌面流水线里不该再有手机端的 job：桌面签名公证动辄两小时，
 		// 不该被 Android 密钥缺失或 iOS 归档失败拖住，反之亦然。
 		const desktopJobs = parse(desktopWorkflow).jobs;
@@ -138,17 +139,14 @@ describe("Mobile release workflow contracts", () => {
 		expect(gradle).not.toContain("ASTRAVIA_ANDROID_VERSION_NAME");
 	});
 
-	it("uploads mobile installers to the stable client-mobile prefix", () => {
-		const mobile = jobs["publish-r2"];
-		expect(mobile.uses).toBe("./.github/workflows/upload-release-to-r2.yml");
-		expect(mobile.needs).toEqual(["prepare", "ios", "android"]);
-		expect(mobile.with.prefix).toBe("client-mobile");
-		expect(mobile.with.patterns).toBe("*.ipa,*.apk");
-		expect(mobile.with.version).toBe("$" + "{{ needs.prepare.outputs.release-version }}");
-		expect(mobile.secrets).toBe("inherit");
-		// android 任务在缺签名密钥时会整条跳过，所以必须容忍 skipped 的依赖。
-		expect(mobile.if).toContain("always()");
-		expect(mobile.if).toContain("needs.ios.result == 'success' || needs.android.result == 'success'");
+	it("publishes mobile installers to GitHub Release without requiring R2", () => {
+		expect(jobs["publish-r2"]).toBeUndefined();
+		expect(workflow).not.toContain("upload-release-to-r2.yml");
+		// 两端产物都挂到同一个 GitHub Release，官网按 latest/download 的固定文件名直链下载。
+		const iosPublish = jobs.ios.steps.find((step) => step.name === "Add IPA to GitHub Release");
+		const androidPublish = jobs.android.steps.find((step) => step.name === "Add Android APK to GitHub Release");
+		expect(iosPublish.run).toContain("publish-github-installers.mjs --platform ios");
+		expect(androidPublish.run).toContain("publish-github-installers.mjs --platform android");
 	});
 
 	it("keeps the R2 upload reusable by letting callers filter release assets", () => {

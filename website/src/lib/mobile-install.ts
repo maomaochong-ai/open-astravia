@@ -2,9 +2,8 @@
  * 官网的手机端安装入口（纯函数 + 一个挂载函数，便于直接单元测试）。
  *
  * 两条路径的性质完全不同，页面上必须说清楚，否则用户下完发现装不上：
- * - Android：每次发版由 CI 用固定密钥签名的 APK 先传到 GitHub Release，再由
- *   `client-mobile-release` 流水线的 `publish-r2` 挑出 ipa / apk 传到 R2 的 client-mobile/。
- *   官网只认这个固定文件名，所以发新版本不需要改页面。
+ * - Android / iOS：每次发版由 CI 把 APK / IPA 上传到 GitHub Release，官网直接使用
+ *   `releases/latest/download/<固定文件名>` 直链，不依赖 R2 镜像，因此发新版本不需要改页面。
  * - iOS：还没上架 App Store，也没有付费开发者账号时无法生成 Ad Hoc 描述文件。
  *   可用的做法是发一个未签名 IPA，用户用 Sideloadly / AltStore 之类工具以自己的
  *   Apple ID 签名安装。免费账号签出来的 App 每 7 天到期，必须重签。
@@ -15,9 +14,9 @@
 export type MobilePlatform = "ios" | "android" | "desktop";
 
 export interface MobileInstallOptions {
-	/** iOS 产物目录，默认指向 R2 的 client-mobile/。 */
+	/** iOS 产物目录，默认指向 GitHub Release 的 latest/download。 */
 	readonly iosBase?: string;
-	/** Android APK 直链，默认指向同一个 R2 目录。 */
+	/** Android APK 直链，默认指向同一 GitHub Release 目录。 */
 	readonly androidUrl?: string;
 }
 
