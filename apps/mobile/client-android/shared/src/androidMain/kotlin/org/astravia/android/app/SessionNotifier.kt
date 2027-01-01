@@ -241,7 +241,7 @@ object SessionNotifier {
                 .putExtra(QuestionReplyReceiver.EXTRA_REQUEST_ID, requestId)
                 .apply {
                     if (desktopKey != null) putExtra(EXTRA_DESKTOP_KEY, desktopKey)
-                    if (answer != null) putExtra(EXTRA_ANSWER, answer)
+                    if (answer != null) putExtra(QuestionReplyReceiver.EXTRA_ANSWER, answer)
                 }
         // A typed reply needs a mutable intent for the system to add the text to.
         val mutability = if (answer == null) PendingIntent.FLAG_MUTABLE else PendingIntent.FLAG_IMMUTABLE

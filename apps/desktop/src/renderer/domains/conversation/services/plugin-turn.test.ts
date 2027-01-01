@@ -36,7 +36,9 @@ describe("plugin conversation turn channel", () => {
 				recordRef: { recordType: "execution", recordId: "exec-1", title: "任务" },
 			})?.recordRef,
 		).toEqual({ recordType: "execution", recordId: "exec-1", title: "任务" });
-		expect(asPluginConversationTurn({ ...turn(), recordRef: { recordType: "", recordId: "x" } })?.recordRef).toBeUndefined();
+		expect(
+			asPluginConversationTurn({ ...turn(), recordRef: { recordType: "", recordId: "x" } })?.recordRef,
+		).toBeUndefined();
 	});
 
 	it("upserts the same feed item for streaming updates and ignores other runtimes", () => {

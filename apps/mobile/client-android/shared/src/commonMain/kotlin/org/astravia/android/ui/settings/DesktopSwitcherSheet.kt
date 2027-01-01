@@ -143,7 +143,7 @@ fun DesktopSwitcherSheet(
     if (target != null) {
         AstraviaConfirmDialog(
             title = stringResource(Res.string.work_settings_unpair),
-            message = stringResource(Res.string.work_settings_unpair_confirm),
+            message = stringResource(Res.string.work_settings_unpair),
             confirmLabel = stringResource(Res.string.work_settings_unpair),
             onConfirm = {
                 unpairTarget = null
