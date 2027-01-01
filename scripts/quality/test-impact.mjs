@@ -250,6 +250,15 @@ const EXPLICIT_DEPENDENCY_SOURCES = new Map([
 	["sherpa-onnx-win-x64", PLATFORM_NATIVE_PACKAGE_TESTS],
 	["sherpa-onnx-darwin-arm64", PLATFORM_NATIVE_PACKAGE_TESTS],
 	["sherpa-onnx-darwin-x64", PLATFORM_NATIVE_PACKAGE_TESTS],
+	// 图标集合由 Tailwind/Iconify 按 class 解析，桌面源码没有静态 import；
+	// 依赖变动由文件树图标渲染测试覆盖。
+	[
+		"@iconify-json/vscode-icons",
+		[
+			"src/renderer/domains/file-explorer/FileTreeView.test.tsx",
+			"src/renderer/domains/file-explorer/file-explorer-display.flow.test.tsx",
+		],
+	],
 ]);
 
 /**
