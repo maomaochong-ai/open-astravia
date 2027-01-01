@@ -2,6 +2,7 @@
  * 本地精修语音识别：麦克风整句采集 → 16kHz WAV → SenseVoiceSmall 优先、Whisper 回退。
  * 全部指向本机回环端点，不上传云端；服务不可达时返回 null，由调用方回退流式识别。
  */
+import { SpeechNoiseGate } from "./audio-enhance";
 import { resampleToInt16 } from "./duplex-client";
 
 export const SENSEVOICE_TRANSCRIBE_URL = "http://127.0.0.1:8081/v1/audio/transcriptions";
@@ -259,6 +260,7 @@ export class LocalUtteranceCapture {
 	private context: AudioContextLike | null = null;
 	private processor: ScriptProcessorLike | null = null;
 	private source: MediaStreamSourceLike | null = null;
+	private gate: SpeechNoiseGate | null = null;
 	private chunks: Float32Array[] = [];
 	private startedAt = 0;
 	private lastVoiceAt = 0;
@@ -283,6 +285,7 @@ export class LocalUtteranceCapture {
 		this.source = source;
 		const processor = context.createScriptProcessor(2048, 1, 1);
 		this.processor = processor;
+		this.gate = new SpeechNoiseGate({ sampleRate: context.sampleRate });
 		const threshold = this.options.speechThreshold ?? DEFAULT_SPEECH_THRESHOLD;
 		const silenceMs = this.options.silenceMs ?? DEFAULT_SILENCE_MS;
 		const maxMs = this.options.maxUtteranceMs ?? DEFAULT_MAX_UTTERANCE_MS;
@@ -291,7 +294,7 @@ export class LocalUtteranceCapture {
 		processor.onaudioprocess = (event) => {
 			if (this.released) return;
 			const input = event.inputBuffer.getChannelData(0);
-			this.chunks.push(new Float32Array(input));
+			for (const frame of this.gate?.process(input) ?? [input]) this.chunks.push(new Float32Array(frame));
 			let sumSq = 0;
 			for (let i = 0; i < input.length; i += 1) sumSq += input[i] * input[i];
 			const rms = Math.sqrt(sumSq / Math.max(1, input.length));
@@ -355,6 +358,7 @@ export class LocalUtteranceCapture {
 			for (const track of this.stream.getTracks()) track.stop();
 			this.stream = null;
 		}
+		this.gate = null;
 		this.chunks = [];
 	}
 }

@@ -12,6 +12,7 @@ import {
 	formatDownloadSpeed,
 	formatModelSizeMb,
 	isModelPlatformSupported,
+	isVisionModelName,
 	modelDownloadDir,
 	readFarsightMirrorMode,
 	reconcileFarsightDownloads,
@@ -20,14 +21,16 @@ import {
 	writeFarsightMirrorMode,
 } from "../farsight/model-library";
 import { SETTINGS_SECTION } from "../registry";
+import { FarsightGuideRow, FarsightGuideStage } from "./FarsightGuide";
 import { useSettingsPageHeader } from "./useSettingsPageHeader";
 
 type Mode = "drive" | "guide" | "dry-run";
-type SttEngine = "stream" | "local" | "duplex";
+type SttEngine = "stream" | "local" | "duplex" | "browser";
 type ControlTarget = "own-window" | "frontmost";
 
 interface FarsightPrefs {
 	visionModel: string;
+	customVisionUrl: string;
 	mode: Mode;
 	sttEngine: SttEngine;
 	ttsOn: boolean;
@@ -40,6 +43,7 @@ interface FarsightPrefs {
 
 const PREF_KEYS = {
 	visionModel: "astravia.farsight.vision-model",
+	customVisionUrl: "astravia.farsight.custom-vision-url",
 	mode: "astravia.farsight.mode",
 	sttEngine: "astravia.farsight.stt-engine",
 	ttsOn: "astravia.farsight.tts",
@@ -65,8 +69,10 @@ function readPrefs(): FarsightPrefs {
 	const target = get(PREF_KEYS.controlTarget);
 	return {
 		visionModel: get(PREF_KEYS.visionModel) || "host-agent",
+		customVisionUrl:
+			get(PREF_KEYS.customVisionUrl)?.trim() || "http://127.0.0.1:11434/v1/chat/completions",
 		mode: mode === "guide" || mode === "dry-run" ? mode : "drive",
-		sttEngine: stt === "local" || stt === "duplex" ? stt : "stream",
+		sttEngine: stt === "local" || stt === "duplex" || stt === "browser" ? stt : "stream",
 		ttsOn: bool(PREF_KEYS.ttsOn, true),
 		screenControl: bool(PREF_KEYS.screenControl, true),
 		controlTarget: target === "frontmost" ? "frontmost" : "own-window",
@@ -85,6 +91,7 @@ function writePrefs(patch: Partial<FarsightPrefs>): void {
 		}
 	};
 	if (patch.visionModel !== undefined) put(PREF_KEYS.visionModel, patch.visionModel);
+	if (patch.customVisionUrl !== undefined) put(PREF_KEYS.customVisionUrl, patch.customVisionUrl);
 	if (patch.mode !== undefined) put(PREF_KEYS.mode, patch.mode);
 	if (patch.sttEngine !== undefined) put(PREF_KEYS.sttEngine, patch.sttEngine);
 	if (patch.ttsOn !== undefined) put(PREF_KEYS.ttsOn, patch.ttsOn ? "1" : "0");
@@ -109,9 +116,32 @@ interface PermissionState {
 
 const MODELS = FARSIGHT_MODELS;
 
+interface FarsightRuntimeServiceStatus {
+	phase: string;
+	installed: boolean;
+	message?: string;
+}
+
 interface FarsightServiceRuntimeHandle {
-	eouService?: { ensure(): Promise<void>; stop?(): Promise<void> };
-	qwenService?: { ensure(modelDir: string): Promise<void>; stop?(): Promise<void> };
+	eouService?: {
+		ensure(): Promise<void>;
+		stop?(): Promise<void>;
+		status?(): Promise<FarsightRuntimeServiceStatus>;
+	};
+	qwenService?: {
+		ensure(modelDir: string): Promise<void>;
+		stop?(): Promise<void>;
+		status?(): Promise<FarsightRuntimeServiceStatus>;
+	};
+}
+
+function runtimeServiceFor(
+	runtime: FarsightServiceRuntimeHandle | undefined,
+	modelId: string,
+): { stop?(): Promise<void>; status?(): Promise<FarsightRuntimeServiceStatus> } | undefined {
+	if (modelId.startsWith("qwen2.5-vl-")) return runtime?.qwenService;
+	if (modelId === "livekit-eou") return runtime?.eouService;
+	return undefined;
 }
 
 function readFarsightServiceRuntime(): FarsightServiceRuntimeHandle | undefined {
@@ -179,7 +209,17 @@ export function FarsightSettings(): JSX.Element {
 	const navigate = useNavigate();
 	// 模型角色、档位与下载状态是动态拼接的键，运行时在 settings 命名空间内查找。
 	const tx = t as unknown as (key: string) => string;
-	useSettingsPageHeader({ title: t("tabFarsight"), description: t("farsight.description") });
+	const [guideOpen, setGuideOpen] = useState(false);
+	useSettingsPageHeader({
+		title: t("tabFarsight"),
+		description: t("farsight.description"),
+		action: (
+			<Button size="sm" variant="secondary" aria-label={t("farsight.guide.title")} onClick={() => setGuideOpen(true)}>
+				<span className="icon-[solar--question-circle-linear] h-3.5 w-3.5" aria-hidden="true" />
+				{t("farsight.guide.open")}
+			</Button>
+		),
+	});
 	const [prefs, setPrefs] = useState<FarsightPrefs>(readPrefs);
 	const [permissions, setPermissions] = useState<PermissionState>({
 		microphone: "unknown",
@@ -193,11 +233,13 @@ export function FarsightSettings(): JSX.Element {
 	const [speeds, setSpeeds] = useState<Record<string, number>>({});
 	const speedSamplesRef = useRef<Record<string, DownloadSpeedSample>>({});
 	const [health, setHealth] = useState<Record<string, boolean>>({});
+	const [serviceStatus, setServiceStatus] = useState<Record<string, FarsightRuntimeServiceStatus>>({});
 	const [serviceBusy, setServiceBusy] = useState<string | null>(null);
 	const [ollamaModels, setOllamaModels] = useState<string[]>([]);
 	const [downloadsLoaded, setDownloadsLoaded] = useState(false);
 	const [ollamaProbed, setOllamaProbed] = useState(false);
 	const [serviceError, setServiceError] = useState<{ modelId: string; message: string } | null>(null);
+	const [downloadErrors, setDownloadErrors] = useState<Record<string, string>>({});
 	const [mirrorMode, setMirrorMode] = useState<FarsightMirrorMode>(readFarsightMirrorMode);
 	const [busyModel, setBusyModel] = useState<string | null>(null);
 	const reconcileInFlightRef = useRef(false);
@@ -230,7 +272,33 @@ export function FarsightSettings(): JSX.Element {
 			try {
 				await Promise.all(
 					MODELS.filter((model) => Boolean(model.healthUrl)).map(async (model) => {
+						if (!isModelPlatformSupported(model)) return;
 						let ok = false;
+						const runtime = readFarsightServiceRuntime();
+						const service = runtimeServiceFor(runtime, model.id);
+						if (service?.status) {
+							try {
+								const status = await service.status();
+								ok = status.phase === "ready";
+								if (!cancelled) {
+									setServiceStatus((prev) => {
+										const current = prev[model.id];
+										if (
+											current?.phase === status.phase &&
+											current.installed === status.installed &&
+											current.message === status.message
+										) {
+											return prev;
+										}
+										return { ...prev, [model.id]: status };
+									});
+									setHealth((prev) => (prev[model.id] === ok ? prev : { ...prev, [model.id]: ok }));
+								}
+								return;
+							} catch {
+								// 旧宿主未提供状态查询时回退到 HTTP 健康检查。
+							}
+						}
 						try {
 							const controller = new AbortController();
 							const timer = window.setTimeout(() => controller.abort(), 800);
@@ -279,7 +347,7 @@ export function FarsightSettings(): JSX.Element {
 					const names: string[] = [];
 					for (const entry of payload.models ?? []) {
 						const name = typeof entry.name === "string" ? entry.name : entry.model ?? "";
-						if (!name || !/(?:vl|vision|llava|moondream|minicpm-v)/i.test(name) || names.includes(name)) continue;
+						if (!name || !isVisionModelName(name) || names.includes(name)) continue;
 						names.push(name);
 					}
 					if (!cancelled) setOllamaModels(names.sort());
@@ -408,12 +476,30 @@ export function FarsightSettings(): JSX.Element {
 
 	const downloadModel = async (model: (typeof MODELS)[number]): Promise<void> => {
 		if (model.bundled || busyModel) return;
+		if (!isModelPlatformSupported(model)) return;
 		setBusyModel(model.id);
+		setDownloadErrors((prev) => {
+			const next = { ...prev };
+			delete next[model.id];
+			return next;
+		});
 		try {
 			// 清理旧记录但保留 .part 断点文件，下一次 start 会从断点继续。
 			await forEachDownload(model.id, (id) => window.astravia.downloads.remove(id, false));
-			const mirror = await resolveMirror(mirrorMode);
-			const files = await resolveModelFiles(model, mirror);
+			const resolveSources = window.astravia.downloads.resolveModelSources;
+			let files: readonly { url: string; filename: string; path: string; size: number }[];
+			if (typeof resolveSources === "function") {
+				const resolved = await resolveSources({
+					hfRepo: model.hfRepo,
+					...(model.hfRevision ? { hfRevision: model.hfRevision } : {}),
+					...(model.hfFile ? { hfFile: model.hfFile } : {}),
+					mirrorMode,
+				});
+				files = resolved.files;
+			} else {
+				const mirror = await resolveMirror(mirrorMode);
+				files = await resolveModelFiles(model, mirror);
+			}
 			const baseDir = await window.astravia.downloads.getDefaultDir();
 			const saveDir = modelDownloadDir(baseDir, model.id);
 			const ids: string[] = [];
@@ -425,6 +511,7 @@ export function FarsightSettings(): JSX.Element {
 						relativePath: file.path,
 						overwrite: true,
 						saveDir,
+						...(file.size > 0 ? { size: file.size } : {}),
 					});
 					ids.push(item.id);
 				}
@@ -439,8 +526,12 @@ export function FarsightSettings(): JSX.Element {
 			});
 			setModelState(model.id, "downloading");
 			void reconcileFromHost();
-		} catch {
+		} catch (error) {
 			setModelState(model.id, "failed");
+			setDownloadErrors((prev) => ({
+				...prev,
+				[model.id]: error instanceof Error ? error.message : String(error),
+			}));
 		} finally {
 			setBusyModel(null);
 		}
@@ -480,18 +571,46 @@ export function FarsightSettings(): JSX.Element {
 		});
 	};
 
+	const waitForServiceSettled = async (
+		modelId: string,
+		service: { status?(): Promise<FarsightRuntimeServiceStatus> } | undefined,
+	): Promise<void> => {
+		if (!service?.status) return;
+		for (let attempt = 0; attempt < 40; attempt += 1) {
+			const status = await service.status().catch(() => null);
+			if (status) {
+				setServiceStatus((prev) => ({ ...prev, [modelId]: status }));
+				if (status.phase === "ready") {
+					setHealth((prev) => ({ ...prev, [modelId]: true }));
+					return;
+				}
+				if (status.phase === "failed") {
+					setHealth((prev) => ({ ...prev, [modelId]: false }));
+					throw new Error(status.message || t("farsight.models.startFailedGeneric"));
+				}
+			}
+			await new Promise((resolve) => window.setTimeout(resolve, 400));
+		}
+		await reconcileFromHost();
+	};
+
 	const startService = async (modelId: string): Promise<void> => {
 		const runtime = readFarsightServiceRuntime();
-		if (!runtime) return;
+		if (!runtime) {
+			setServiceError({ modelId, message: t("farsight.models.serviceUnavailable") });
+			return;
+		}
+		const service = runtimeServiceFor(runtime, modelId);
 		setServiceBusy(modelId);
 		setServiceError(null);
 		try {
-			if (modelId === "qwen2.5-vl-7b") {
+			if (modelId.startsWith("qwen2.5-vl-")) {
 				const baseDir = await window.astravia.downloads.getDefaultDir();
 				await runtime.qwenService?.ensure(modelDownloadDir(baseDir, modelId));
 			} else {
 				await runtime.eouService?.ensure();
 			}
+			await waitForServiceSettled(modelId, service);
 			await reconcileFromHost();
 		} catch (error) {
 			setServiceError({ modelId, message: error instanceof Error ? error.message : String(error) });
@@ -502,11 +621,15 @@ export function FarsightSettings(): JSX.Element {
 
 	const stopService = async (modelId: string): Promise<void> => {
 		const runtime = readFarsightServiceRuntime();
-		const service = modelId === "qwen2.5-vl-7b" ? runtime?.qwenService : runtime?.eouService;
+		const service = runtimeServiceFor(runtime, modelId);
 		if (!service?.stop) return;
 		setServiceBusy(modelId);
+		setServiceError(null);
 		try {
 			await service.stop();
+			const status = await service.status?.().catch(() => null);
+			if (status) setServiceStatus((prev) => ({ ...prev, [modelId]: status }));
+			setHealth((prev) => ({ ...prev, [modelId]: false }));
 			await reconcileFromHost();
 		} catch {
 			// 停止失败保留原健康状态。
@@ -522,16 +645,20 @@ export function FarsightSettings(): JSX.Element {
 				? t("farsight.permission.notRequired")
 				: t("farsight.permission.required");
 
-	const qwenModel = MODELS.find((model) => model.id === "qwen2.5-vl-7b");
-	const qwenRunning = health["qwen2.5-vl-7b"] === true;
-	const qwenDownloaded = modelStates["qwen2.5-vl-7b"] === "downloaded";
+	const qwenModel =
+		MODELS.find((model) => model.id.startsWith("qwen2.5-vl-") && isModelPlatformSupported(model)) ??
+		MODELS.find((model) => model.id === "qwen2.5-vl-7b");
+	const qwenModelId = qwenModel?.id ?? "qwen2.5-vl-7b";
+	const qwenRunning = health[qwenModelId] === true;
+	const qwenDownloaded = modelStates[qwenModelId] === "downloaded";
 	const qwenAvailable = qwenDownloaded || qwenRunning;
 	const visionOptions = [
 		{ value: "host-agent", label: t("farsight.brain.host"), group: t("farsight.brain.groupHost") },
+		{ value: "local-custom:qwen2.5vl:7b", label: t("farsight.brain.customLocal"), group: t("farsight.brain.groupLocal") },
 		...(qwenAvailable
 			? [
 					{
-						value: "builtin-local:qwen2.5-vl-7b",
+						value: `builtin-local:${qwenModelId}`,
 						label: qwenRunning
 							? `${t("farsight.brain.builtin")} · ${t("farsight.models.running")}`
 							: t("farsight.brain.builtin"),
@@ -564,6 +691,14 @@ export function FarsightSettings(): JSX.Element {
 		health["whisper-base"] === true;
 	const amphionAvailable = modelStates["amphion-live"] === "downloaded" || health["amphion-live"] === true;
 	const idleSuffix = ` · ${t("farsight.models.state.idle")}`;
+	const browserSttSupported =
+		typeof window !== "undefined" &&
+		Boolean(
+			(window as unknown as { SpeechRecognition?: unknown; webkitSpeechRecognition?: unknown })
+				.SpeechRecognition ??
+				(window as unknown as { SpeechRecognition?: unknown; webkitSpeechRecognition?: unknown })
+					.webkitSpeechRecognition,
+		);
 	const sttOptions = [
 		{ value: "stream", label: t("farsight.prefs.sttStream") },
 		{
@@ -575,6 +710,13 @@ export function FarsightSettings(): JSX.Element {
 			value: "duplex",
 			label: `${t("farsight.prefs.sttDuplex")}${amphionAvailable ? "" : idleSuffix}`,
 			...(amphionAvailable ? {} : { disabled: true }),
+		},
+		{
+			value: "browser",
+			label: browserSttSupported
+				? t("farsight.prefs.sttBrowser")
+				: `${t("farsight.prefs.sttBrowser")} · ${t("farsight.prefs.sttBrowserUnavailable")}`,
+			...(browserSttSupported ? {} : { disabled: true }),
 		},
 	];
 
@@ -606,6 +748,8 @@ export function FarsightSettings(): JSX.Element {
 	const isMacPlatform =
 		typeof navigator !== "undefined" &&
 		/mac/i.test(`${navigator.platform ?? ""} ${navigator.userAgent ?? ""}`);
+	const supportsFrontmostTarget =
+		typeof navigator === "undefined" || /mac|win/i.test(`${navigator.platform ?? ""} ${navigator.userAgent ?? ""}`);
 	const modelStateTone = (state: string): string => {
 		if (state === "downloaded") return "text-emerald-400";
 		if (state === "failed") return "text-destructive";
@@ -711,7 +855,7 @@ export function FarsightSettings(): JSX.Element {
 				<SettingRow
 					title={t("farsight.brain.model")}
 					description={t("farsight.brain.modelHint")}
-					border={false}
+					border={visionValue.startsWith("local-custom")}
 				>
 					<MotionSelect
 						value={visionValue}
@@ -721,6 +865,22 @@ export function FarsightSettings(): JSX.Element {
 						aria-label={t("farsight.brain.model")}
 					/>
 				</SettingRow>
+				{visionValue.startsWith("local-custom") ? (
+					<SettingRow
+						title={t("farsight.brain.customVisionUrl")}
+						description={t("farsight.brain.customVisionUrlHint")}
+						border={false}
+					>
+						<input
+							type="url"
+							value={prefs.customVisionUrl}
+							onChange={(event) => update({ customVisionUrl: event.currentTarget.value })}
+							placeholder="http://127.0.0.1:11434/v1/chat/completions"
+							aria-label={t("farsight.brain.customVisionUrl")}
+							className="h-8 w-[260px] max-w-full rounded-md border border-border bg-background px-2.5 text-[12px] text-foreground outline-none focus:border-primary/60"
+						/>
+					</SettingRow>
+				) : null}
 			</SettingSection>
 
 			<SettingSection
@@ -740,7 +900,7 @@ export function FarsightSettings(): JSX.Element {
 						aria-label={t("farsight.prefs.mode")}
 					/>
 				</SettingRow>
-				<SettingRow title={t("farsight.prefs.stt")}>
+				<SettingRow title={t("farsight.prefs.stt")} description={t("farsight.prefs.sttHint")}>
 					<MotionSelect
 						value={prefs.sttEngine}
 						onValueChange={(next) =>
@@ -758,13 +918,23 @@ export function FarsightSettings(): JSX.Element {
 						aria-label={t("farsight.prefs.screenControl")}
 					/>
 				</SettingRow>
-				<SettingRow title={t("farsight.prefs.controlTarget")}>
+				<SettingRow
+					title={t("farsight.prefs.controlTarget")}
+					description={t("farsight.prefs.controlTargetHint")}
+				>
 					<MotionSelect
 						value={prefs.controlTarget}
+						disabled={!prefs.screenControl}
 						onValueChange={(next) => update({ controlTarget: next as ControlTarget })}
 						options={[
 							{ value: "own-window", label: t("farsight.prefs.controlTargetOwn") },
-							{ value: "frontmost", label: t("farsight.prefs.controlTargetFrontmost") },
+							{
+								value: "frontmost",
+								label: supportsFrontmostTarget
+									? t("farsight.prefs.controlTargetFrontmost")
+									: `${t("farsight.prefs.controlTargetFrontmost")} · ${t("farsight.prefs.controlTargetUnsupported")}`,
+								disabled: !supportsFrontmostTarget,
+							},
 						]}
 						triggerClassName="min-w-[150px]"
 						aria-label={t("farsight.prefs.controlTarget")}
@@ -779,14 +949,23 @@ export function FarsightSettings(): JSX.Element {
 				<SettingRow title={t("farsight.prefs.tts")}>
 					<Switch
 						checked={prefs.ttsOn}
-						onCheckedChange={(ttsOn) => update({ ttsOn })}
+						onCheckedChange={(ttsOn) => {
+							update({ ttsOn });
+							if (ttsOn) {
+								const speak = window.astravia?.speechInput?.speak;
+								if (typeof speak === "function") {
+									void speak.call(window.astravia.speechInput, t("farsight.prefs.ttsEnabledSample")).catch(
+										() => undefined,
+									);
+								}
+							}
+						}}
 						aria-label={t("farsight.prefs.tts")}
 					/>
 				</SettingRow>
 				<SettingRow
 					title={t("farsight.prefs.capsule")}
 					description={t("farsight.prefs.capsuleHint")}
-					border={false}
 				>
 					<MotionSelect
 						value={prefs.hidden ? "hidden" : prefs.collapsed ? "orb" : "expanded"}
@@ -802,13 +981,14 @@ export function FarsightSettings(): JSX.Element {
 						aria-label={t("farsight.prefs.capsule")}
 					/>
 				</SettingRow>
+				<FarsightGuideRow />
 			</SettingSection>
 
 			<SettingSection
 				section={SETTINGS_SECTION["farsight-models"]}
 				title={t(SETTINGS_SECTION["farsight-models"].titleKey)}
 			>
-				<SettingRow title={t("farsight.models.mirror")} description={t("farsight.models.mirrorHint")}>
+				<SettingRow title={t("farsight.models.mirror")} description={t("farsight.models.mirrorHint")} border={false}>
 					<MotionSelect
 						value={mirrorMode}
 						onValueChange={(next) => {
@@ -828,7 +1008,7 @@ export function FarsightSettings(): JSX.Element {
 				{[
 					{ key: "voice", ids: ["streaming-asr", "sensevoice", "amphion-live", "whisper-base"] },
 					{ key: "turn", ids: ["livekit-eou"] },
-					{ key: "vision", ids: ["qwen2.5-vl-7b", "dexter-0.8b"] },
+					{ key: "vision", ids: ["qwen2.5-vl-7b", "qwen2.5-vl-3b", "dexter-0.8b"] },
 				].map((group) => (
 					<div key={group.key} className="mx-4 mb-3 flex flex-col overflow-hidden rounded-xl border border-border/50 bg-card/30">
 						<div className="px-4 pt-3 pb-2">
@@ -841,30 +1021,41 @@ export function FarsightSettings(): JSX.Element {
 							const model = MODELS.find((entry) => entry.id === modelId);
 							if (!model) return null;
 							const supported = isModelPlatformSupported(model);
-							const usesOllama = model.id === "qwen2.5-vl-7b" && !supported;
-							const state = modelStates[model.id] ?? (model.bundled ? "bundled" : "idle");
-							const downloadable = !model.bundled && !usesOllama;
+							const storedState = modelStates[model.id] ?? (model.bundled ? "bundled" : "idle");
+							const state = !supported && !model.bundled ? "unsupported" : storedState;
+							const downloadable = !model.bundled && supported;
+							const downloadError = downloadErrors[model.id];
 							const modelProgress = progress[model.id];
 							const busy = busyModel === model.id;
 							const sizeText = formatModelSizeMb(model.expectedMb ?? 0);
 							const canStartService =
-								(model.id === "livekit-eou" && state === "downloaded") ||
-								(model.id === "qwen2.5-vl-7b" && (usesOllama || state === "downloaded"));
-							const stateLabel = usesOllama ? t("farsight.models.ollamaMode") : tx(`farsight.models.state.${state}`);
-							const titleBadge = health[model.id] ? (
-								<span className="shrink-0 rounded-full bg-emerald-500/15 px-1.5 py-0.5 text-[10px] leading-none font-medium text-emerald-400 whitespace-nowrap">
-									{t("farsight.models.running")}
+								supported &&
+								storedState === "downloaded" &&
+								(model.id === "livekit-eou" || model.id.startsWith("qwen2.5-vl-"));
+							const servicePhase = serviceStatus[model.id]?.phase;
+							const serviceStarting = servicePhase === "starting" || servicePhase === "installing";
+							const startBusy = serviceBusy === model.id && !health[model.id] && !serviceStarting;
+							const stopBusy = serviceBusy === model.id && (health[model.id] || servicePhase === "stopping");
+							const badgeTone = health[model.id] || storedState === "downloaded"
+								? "bg-emerald-500/15 text-emerald-400"
+								: storedState === "failed" || servicePhase === "failed"
+									? "bg-destructive/15 text-destructive"
+									: storedState === "downloading" || storedState === "paused" || serviceStarting || serviceBusy === model.id
+										? "bg-amber-500/15 text-amber-400"
+										: "bg-foreground/8 text-muted-foreground";
+							const titleBadge = (
+								<span className={`shrink-0 rounded-full px-1.5 py-0.5 text-[10px] leading-none font-medium whitespace-nowrap ${badgeTone}`}>
+									{health[model.id]
+										? t("farsight.models.running")
+										: serviceStarting || startBusy
+											? tx("farsight.models.starting")
+											: stopBusy
+												? tx("farsight.models.stopping")
+												: servicePhase === "failed"
+													? tx("farsight.models.state.failed")
+													: tx(`farsight.models.state.${state}`)}
 								</span>
-							) : state === "downloaded" ? (
-								<span className="shrink-0 rounded-full bg-emerald-500/15 px-1.5 py-0.5 text-[10px] leading-none font-medium text-emerald-400 whitespace-nowrap">
-									{t("farsight.models.state.downloaded")}
-								</span>
-							) : state === "bundled" ? (
-								<span className="shrink-0 rounded-full bg-foreground/8 px-1.5 py-0.5 text-[10px] leading-none font-medium text-muted-foreground whitespace-nowrap">
-									{t("farsight.models.state.bundled")}
-								</span>
-							) : null;
-							const rightStateLabel = health[model.id] || state === "downloaded" || state === "bundled" ? "" : stateLabel;
+							);
 							const progressText =
 								downloadable &&
 								(state === "downloading" || state === "paused") &&
@@ -872,21 +1063,19 @@ export function FarsightSettings(): JSX.Element {
 								modelProgress.total > 0
 									? `${Math.round(modelProgress.received / 1048576)} / ${Math.round(modelProgress.total / 1048576)} MB${speeds[model.id] ? ` · ${formatDownloadSpeed(speeds[model.id])}` : ""}`
 									: "";
+							const requirementText = !supported && model.requirementKey ? tx(model.requirementKey) : "";
+							const noteText = model.noteKey ? tx(model.noteKey) : "";
 							return (
 								<SettingRow
 									key={model.id}
 									title={model.name}
 									titleBadge={titleBadge}
-									description={`${tx(model.roleKey)}${sizeText ? ` · ${sizeText}` : ""}${progressText ? ` · ${progressText}` : ""}${usesOllama ? ` · ${t("farsight.models.ollamaHint")}` : ""}`}
+									descriptionMultiline
+									description={`${tx(model.roleKey)}${sizeText ? ` · ${sizeText}` : ""}${progressText ? ` · ${progressText}` : ""}${requirementText ? ` · ${requirementText}` : ""}${noteText ? ` · ${noteText}` : ""}`}
 									border={index < group.ids.length - 1}
 								>
-									<div className="grid w-[248px] grid-cols-[80px_minmax(0,1fr)] items-center gap-x-3 gap-y-1">
-										<span
-											className={`text-right text-[12px] ${health[model.id] ? "text-emerald-400" : modelStateTone(state)}`}
-										>
-											{rightStateLabel}
-										</span>
-										<div className="flex min-h-7 items-center justify-end gap-1.5">
+									<div className="flex w-[184px] flex-col items-end gap-1">
+										<div className="flex min-h-7 w-full flex-wrap items-center justify-end gap-1.5">
 										{downloadable &&
 											state !== "downloaded" &&
 											state !== "downloading" &&
@@ -962,12 +1151,18 @@ export function FarsightSettings(): JSX.Element {
 												type="button"
 												variant={health[model.id] ? "field" : "primary"}
 												size="sm"
-												disabled={busy || serviceBusy === model.id}
+												disabled={busy || serviceBusy === model.id || serviceStarting}
 												onClick={() =>
 													void (health[model.id] ? stopService(model.id) : startService(model.id))
 												}
 											>
-												{health[model.id] ? t("farsight.models.stop") : t("farsight.models.start")}
+												{serviceStarting || startBusy
+													? tx("farsight.models.starting")
+													: stopBusy
+														? tx("farsight.models.stopping")
+														: health[model.id]
+															? t("farsight.models.stop")
+															: t("farsight.models.start")}
 											</Button>
 										)}
 										{downloadable && state === "downloaded" && (
@@ -993,9 +1188,17 @@ export function FarsightSettings(): JSX.Element {
 											</>
 										)}
 										</div>
-										{serviceError?.modelId === model.id && (
-											<span className="col-span-2 rounded-md bg-destructive/10 px-2 py-1 text-left text-[11px] leading-snug break-words text-destructive">
-												{serviceError.message}
+										{downloadError && (
+											<span className="w-full rounded-md bg-destructive/10 px-2 py-1 text-left text-[11px] leading-snug break-words text-destructive">
+												{downloadError}
+											</span>
+										)}
+										{(serviceError?.modelId === model.id ||
+											(serviceStatus[model.id]?.phase === "failed" && serviceStatus[model.id]?.message)) && (
+											<span className="w-full rounded-md bg-destructive/10 px-2 py-1 text-left text-[11px] leading-snug break-words text-destructive">
+												{serviceError?.modelId === model.id
+													? serviceError.message
+													: serviceStatus[model.id]?.message}
 											</span>
 										)}
 									</div>
@@ -1005,6 +1208,7 @@ export function FarsightSettings(): JSX.Element {
 					</div>
 				))}
 			</SettingSection>
+			{guideOpen ? <FarsightGuideStage onClose={() => setGuideOpen(false)} /> : null}
 		</SettingsPageShellView>
 	);
 }

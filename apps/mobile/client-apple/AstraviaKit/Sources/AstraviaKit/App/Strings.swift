@@ -66,6 +66,7 @@ public enum L10n {
 		public static var unpairedScan: String { tr("home.unpairedScan") }
 		public static var search: String { tr("home.search") }
 		public static var connectComputer: String { tr("home.connectComputer") }
+		public static var computers: String { tr("home.computers") }
 		public static var tasks: String { tr("home.tasks") }
 		public static var pickProject: String { tr("home.pickProject") }
 		public static var allSessions: String { tr("home.allSessions") }
@@ -434,6 +435,9 @@ public enum L10n {
 
 	public enum Settings {
 		public static var title: String { tr("settings.title") }
+		public static var computers: String { tr("settings.computers") }
+		public static var currentComputer: String { tr("settings.currentComputer") }
+		public static var switchComputerHint: String { tr("settings.switchComputerHint") }
 		public static var rescan: String { tr("settings.rescan") }
 		public static var scanToConnect: String { tr("settings.scanToConnect") }
 		public static var latency: String { tr("settings.latency") }
@@ -456,6 +460,7 @@ public enum L10n {
 		public static var scanHint: String { tr("pair.scanHint") }
 		public static var scanDescription: String { tr("pair.scanDescription") }
 		public static var listening: String { tr("pair.listening") }
+		public static var notConnected: String { tr("pair.notConnected") }
 		public static var manual: String { tr("pair.manual") }
 		public static var invite: String { tr("pair.invite") }
 		public static var inviteCodeTitle: String { tr("pair.inviteCodeTitle") }

@@ -114,8 +114,9 @@ export interface StoredContentData {
 }
 
 export type ImportedContentAsset = { name: string; mimeType: string; width?: number; height?: number } & (
-	| { file: File; data?: never }
-	| { data: string; file?: never }
+	| { file: File; data?: never; sourcePath?: never }
+	| { data: string; file?: never; sourcePath?: never }
+	| { sourcePath: string; file?: never; data?: never }
 );
 
 export type ImportedContentReference = ImportedContentAsset;

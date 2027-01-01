@@ -1309,7 +1309,7 @@ describe("GraphWorkspace mouse interactions", () => {
 			renderBase();
 			act(() => {
 				(reactFlowCapture.props?.onNodeContextMenu as (event: unknown, node: { id: string }) => void)(
-					{ preventDefault: () => undefined, clientX: 490, clientY: 390 },
+					{ preventDefault: () => undefined, stopPropagation: () => undefined, clientX: 490, clientY: 390 },
 					{ id: "n1" },
 				);
 			});
@@ -1317,7 +1317,7 @@ describe("GraphWorkspace mouse interactions", () => {
 				type: "node",
 				nodeId: "n1",
 				left: 264,
-				top: 260,
+				top: 232,
 			});
 		} finally {
 			rectSpy.mockRestore();

@@ -8,11 +8,12 @@ describe("PluginContentArtifactStore", () => {
 	const stat = vi.fn<PluginFsApi["stat"]>();
 	const readBinaryFile = vi.fn<PluginFsApi["readBinaryFile"]>();
 	const putBlob = vi.fn<PluginStorageApi["putBlob"]>();
+	const putBlobFromPath = vi.fn<NonNullable<PluginStorageApi["putBlobFromPath"]>>();
 	const readBlob = vi.fn<PluginStorageApi["readBlob"]>();
 	const persistArtifact = vi.fn<PluginArtifactsApi["persist"]>();
 	const releaseArtifact = vi.fn<PluginArtifactsApi["release"]>();
 	const fs = { createDirectory, writeFile, stat, readBinaryFile } as unknown as PluginFsApi;
-	const storage = { putBlob, readBlob } as unknown as PluginStorageApi;
+	const storage = { putBlob, putBlobFromPath, readBlob } as unknown as PluginStorageApi;
 	const artifactApi = { persist: persistArtifact, release: releaseArtifact } as unknown as PluginArtifactsApi;
 	const artifacts = new PluginContentArtifactStore(fs, storage, artifactApi);
 
@@ -77,6 +78,29 @@ describe("PluginContentArtifactStore", () => {
 		expect(writeFile).toHaveBeenCalledWith("C:/project/output/direct.png", "aW1hZ2U=", "base64");
 		expect(persistArtifact).not.toHaveBeenCalled();
 		expect(releaseArtifact).not.toHaveBeenCalled();
+	});
+
+	it("imports large local files by path without reading bytes through the renderer", async () => {
+		putBlobFromPath.mockResolvedValue({
+			id: "blob-large",
+			url: "astravia-media://local/stream?path=large.mp4",
+			mimeType: "video/mp4",
+		});
+
+		await expect(
+			artifacts.putImported("blob-large", {
+				name: "large.mp4",
+				mimeType: "video/mp4",
+				sourcePath: "C:/media/large.mp4",
+			}),
+		).resolves.toEqual({ blobId: "blob-large", mimeType: "video/mp4" });
+		expect(putBlobFromPath).toHaveBeenCalledWith({
+			id: "blob-large",
+			path: "C:/media/large.mp4",
+			mimeType: "video/mp4",
+		});
+		expect(readBinaryFile).not.toHaveBeenCalled();
+		expect(putBlob).not.toHaveBeenCalled();
 	});
 
 	it("loads reference bytes lazily from the source handle", async () => {

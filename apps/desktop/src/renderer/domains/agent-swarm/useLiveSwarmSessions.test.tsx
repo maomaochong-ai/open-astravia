@@ -142,6 +142,174 @@ describe("useLiveSwarmSessions", () => {
 		expect(view.result.current.sessions[0]?.status).toBe("completed");
 	});
 
+	it("shows a lazily created swarm from the coordinator push without waiting for the poll", async () => {
+		const handlers = new Map<string, (next: SwarmSessionDocument) => void>();
+		const unsubscribe = vi.fn();
+		const subscribeCoordinator = vi.fn(async (id: string, handler: (next: SwarmSessionDocument) => void) => {
+			handlers.set(id, handler);
+			return unsubscribe;
+		});
+		const subscribe = vi.fn(async () => vi.fn());
+		const load = vi.fn(async () => [] as SwarmSessionDocument[]);
+		Object.defineProperty(window, "astravia", {
+			configurable: true,
+			value: { agentSwarm: { subscribe, subscribeCoordinator } },
+		});
+		const view = renderHook(({ coordinatorIds }) => useLiveSwarmSessions(load, "key", coordinatorIds), {
+			initialProps: { coordinatorIds: ["coordinator-new"] },
+		});
+		await waitFor(() => expect(subscribeCoordinator).toHaveBeenCalledWith("coordinator-new", expect.any(Function)));
+		expect(view.result.current.sessions).toHaveLength(0);
+
+		const created = document({ id: "swarm-new", updatedAt: 2 });
+		act(() => handlers.get("coordinator-new")?.(created));
+		expect(view.result.current.sessions.map((session) => session.id)).toEqual(["swarm-new"]);
+
+		act(() => handlers.get("coordinator-new")?.(document({ id: "swarm-new", status: "paused", updatedAt: 3 })));
+		expect(view.result.current.sessions[0]?.status).toBe("paused");
+
+		view.unmount();
+		expect(unsubscribe).toHaveBeenCalled();
+	});
+
+	it("does not let an in-flight empty poll wipe out a swarm pushed during that load", async () => {
+		let resolveLoad: ((sessions: readonly SwarmSessionDocument[]) => void) | undefined;
+		const handlers = new Map<string, (next: SwarmSessionDocument) => void>();
+		const subscribeCoordinator = vi.fn(async (id: string, handler: (next: SwarmSessionDocument) => void) => {
+			handlers.set(id, handler);
+			return vi.fn();
+		});
+		const load = vi.fn(
+			() =>
+				new Promise<readonly SwarmSessionDocument[]>((resolve) => {
+					resolveLoad = resolve;
+				}),
+		);
+		Object.defineProperty(window, "astravia", {
+			configurable: true,
+			value: { agentSwarm: { subscribe: vi.fn(async () => vi.fn()), subscribeCoordinator } },
+		});
+		const view = renderHook(() => useLiveSwarmSessions(load, "key", ["coordinator-new"]));
+		await waitFor(() => expect(subscribeCoordinator).toHaveBeenCalled());
+
+		act(() => handlers.get("coordinator-new")?.(document({ id: "swarm-new", updatedAt: 2 })));
+		expect(view.result.current.sessions).toHaveLength(1);
+
+		await act(async () => {
+			resolveLoad?.([]);
+		});
+		expect(view.result.current.sessions.map((session) => session.id)).toEqual(["swarm-new"]);
+	});
+
+	it("subscribes every coordinator id and moves subscriptions when the ids change", async () => {
+		const handlers = new Map<string, (next: SwarmSessionDocument) => void>();
+		const unsubscribes = new Map<string, ReturnType<typeof vi.fn>>();
+		const subscribeCoordinator = vi.fn(async (id: string, handler: (next: SwarmSessionDocument) => void) => {
+			handlers.set(id, handler);
+			const unsubscribe = vi.fn();
+			unsubscribes.set(id, unsubscribe);
+			return unsubscribe;
+		});
+		const load = vi.fn(async () => [] as SwarmSessionDocument[]);
+		Object.defineProperty(window, "astravia", {
+			configurable: true,
+			value: { agentSwarm: { subscribe: vi.fn(async () => vi.fn()), subscribeCoordinator } },
+		});
+		const view = renderHook(({ ids }) => useLiveSwarmSessions(load, "key", ids), {
+			initialProps: { ids: ["coordinator-a", "coordinator-b"] },
+		});
+		await waitFor(() => {
+			expect(subscribeCoordinator).toHaveBeenCalledWith("coordinator-a", expect.any(Function));
+			expect(subscribeCoordinator).toHaveBeenCalledWith("coordinator-b", expect.any(Function));
+		});
+
+		act(() => handlers.get("coordinator-a")?.(document({ id: "swarm-a", updatedAt: 2 })));
+		act(() => handlers.get("coordinator-b")?.(document({ id: "swarm-b", updatedAt: 3 })));
+		expect(view.result.current.sessions.map((session) => session.id)).toEqual(["swarm-b", "swarm-a"]);
+
+		view.rerender({ ids: ["coordinator-b", "coordinator-c"] });
+		await waitFor(() => expect(subscribeCoordinator).toHaveBeenCalledWith("coordinator-c", expect.any(Function)));
+		expect(unsubscribes.get("coordinator-a")).toHaveBeenCalled();
+
+		view.unmount();
+		expect(unsubscribes.get("coordinator-b")).toHaveBeenCalled();
+		expect(unsubscribes.get("coordinator-c")).toHaveBeenCalled();
+	});
+
+	it("drops an in-flight load after unmount instead of resubscribing", async () => {
+		let resolveLoad: ((sessions: readonly SwarmSessionDocument[]) => void) | undefined;
+		const subscribe = vi.fn(async () => vi.fn());
+		const subscribeCoordinator = vi.fn(async () => vi.fn());
+		const load = vi.fn(
+			() =>
+				new Promise<readonly SwarmSessionDocument[]>((resolve) => {
+					resolveLoad = resolve;
+				}),
+		);
+		Object.defineProperty(window, "astravia", {
+			configurable: true,
+			value: { agentSwarm: { subscribe, subscribeCoordinator } },
+		});
+		const view = renderHook(() => useLiveSwarmSessions(load, "key", ["coordinator-a"]));
+		await waitFor(() => expect(subscribeCoordinator).toHaveBeenCalled());
+		view.unmount();
+		await act(async () => {
+			resolveLoad?.([document()]);
+		});
+		expect(subscribe).not.toHaveBeenCalled();
+	});
+
+	it("does not let an in-flight load with the same timestamp overwrite a newer coordinator push", async () => {
+		let resolveLoad: ((sessions: readonly SwarmSessionDocument[]) => void) | undefined;
+		const handlers = new Map<string, (next: SwarmSessionDocument) => void>();
+		const subscribeCoordinator = vi.fn(async (id: string, handler: (next: SwarmSessionDocument) => void) => {
+			handlers.set(id, handler);
+			return vi.fn();
+		});
+		const load = vi.fn(
+			() =>
+				new Promise<readonly SwarmSessionDocument[]>((resolve) => {
+					resolveLoad = resolve;
+				}),
+		);
+		Object.defineProperty(window, "astravia", {
+			configurable: true,
+			value: { agentSwarm: { subscribe: vi.fn(async () => vi.fn()), subscribeCoordinator } },
+		});
+		const view = renderHook(() => useLiveSwarmSessions(load, "key", ["coordinator-a"]));
+		await waitFor(() => expect(subscribeCoordinator).toHaveBeenCalled());
+		act(() =>
+			handlers.get("coordinator-a")?.(document({ id: "swarm-a", status: "completed", updatedAt: 5 })),
+		);
+		await act(async () => {
+			resolveLoad?.([document({ id: "swarm-a", status: "running", updatedAt: 5 })]);
+		});
+		expect(view.result.current.sessions[0]?.status).toBe("completed");
+	});
+
+	it("does not let a coordinator push pull a completed swarm back to an older state", async () => {
+		const handlers = new Map<string, (next: SwarmSessionDocument) => void>();
+		const subscribeCoordinator = vi.fn(async (id: string, handler: (next: SwarmSessionDocument) => void) => {
+			handlers.set(id, handler);
+			return vi.fn();
+		});
+		const load = vi.fn(async () => [] as SwarmSessionDocument[]);
+		Object.defineProperty(window, "astravia", {
+			configurable: true,
+			value: { agentSwarm: { subscribe: vi.fn(async () => vi.fn()), subscribeCoordinator } },
+		});
+		const view = renderHook(() => useLiveSwarmSessions(load, "key", ["coordinator-a"]));
+		await waitFor(() => expect(subscribeCoordinator).toHaveBeenCalled());
+
+		act(() => handlers.get("coordinator-a")?.(document({ id: "swarm-a", status: "completed", updatedAt: 5 })));
+		act(() =>
+			handlers.get("coordinator-a")?.(
+				document({ id: "swarm-a", status: "paused", pauseReason: "app-restart", updatedAt: 5 }),
+			),
+		);
+		expect(view.result.current.sessions[0]?.status).toBe("completed");
+	});
+
 	it("shares unchanged workers and posts when a push changes one worker", async () => {
 		const { view, push } = mount();
 		await waitFor(() => expect(view.result.current.sessions).toHaveLength(1));

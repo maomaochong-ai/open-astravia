@@ -33,6 +33,20 @@ describe("resolveVisionEndpoint", () => {
 			model: "qwen2.5vl:7b",
 		});
 	});
+
+	it("maps local-custom specs to the configured custom local endpoint", () => {
+		expect(
+			resolveVisionEndpoint(
+				"local-custom:qwen2.5vl:7b",
+				"http://127.0.0.1:9000/v1/chat/completions",
+			),
+		).toEqual({
+			endpoint: "http://127.0.0.1:9000/v1/chat/completions",
+			model: "qwen2.5vl:7b",
+		});
+		expect(resolveVisionEndpoint("local-custom:qwen2.5vl:7b", "not-a-url")).toBeNull();
+		expect(usesLocalVisionEndpoint("local-custom:qwen2.5vl:7b")).toBe(true);
+	});
 });
 
 describe("Ollama vision model detection", () => {

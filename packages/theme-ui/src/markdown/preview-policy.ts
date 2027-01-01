@@ -1,11 +1,28 @@
 export const MAX_PREVIEW_LENGTH = 256_000;
 export const MARKDOWN_PREVIEW_FRAME_NAME = "astravia-markdown-preview";
 
-/** No same-origin, popups, forms, downloads, navigation of ancestors or host bridge. */
-export function createPreviewDocument(source: string): string {
+export interface PreviewDocumentOptions {
+	scripts?: boolean;
+	theme?: "light" | "dark";
+}
+
+export const previewThemeSurfaces = {
+	light: { background: "#ffffff", foreground: "#0b0c0e", colorScheme: "light" },
+	dark: { background: "#0f1115", foreground: "#f4f5f6", colorScheme: "dark" },
+} as const;
+
+/**
+ * No same-origin, popups, forms, downloads, navigation of ancestors or host bridge.
+ * Inline scripts stay opt-in and run in an opaque-origin sandbox with network, frames and
+ * workers still blocked; external resources never load. The default document surface follows
+ * the host theme while page CSS can still override it.
+ */
+export function createPreviewDocument(source: string, options: PreviewDocumentOptions = {}): string {
+	const scripts = options.scripts === true;
+	const surface = previewThemeSurfaces[options.theme === "dark" ? "dark" : "light"];
 	const policy = [
 		"default-src 'none'",
-		"script-src 'none'",
+		`script-src ${scripts ? "'unsafe-inline'" : "'none'"}`,
 		"style-src 'unsafe-inline'",
 		"img-src data: blob:",
 		"font-src data:",
@@ -18,14 +35,15 @@ export function createPreviewDocument(source: string): string {
 	].join("; ");
 	// The trusted outer frame also restricts child navigation. A child's own CSP alone
 	// cannot prevent scripts assigning location or a meta refresh from navigating itself.
-	const document = `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${policy}"><meta name="referrer" content="no-referrer">${source}`;
+	const document = `<!doctype html><meta charset="utf-8"><meta name="color-scheme" content="${surface.colorScheme}"><meta http-equiv="Content-Security-Policy" content="${policy}"><meta name="referrer" content="no-referrer"><style>html{background:${surface.background};color:${surface.foreground};color-scheme:${surface.colorScheme}}</style>${source}`;
 	const escaped = document
 		.replaceAll("&", "&amp;")
 		.replaceAll('"', "&quot;")
 		.replaceAll("<", "&lt;")
 		.replaceAll(">", "&gt;");
 	const outerPolicy = policy.replace("frame-src 'none'", "frame-src about:");
-	return `<!doctype html><meta http-equiv="Content-Security-Policy" content="${outerPolicy}"><style>html,body,iframe{margin:0;width:100%;height:100%;border:0}body{overflow:hidden}</style><iframe title="HTML" sandbox="" referrerpolicy="no-referrer" srcdoc="${escaped}"></iframe>`;
+	const sandbox = scripts ? ' sandbox="allow-scripts"' : ' sandbox=""';
+	return `<!doctype html><meta http-equiv="Content-Security-Policy" content="${outerPolicy}"><style>html,body,iframe{margin:0;width:100%;height:100%;border:0}html,body{background:${surface.background}}body{overflow:hidden;color-scheme:${surface.colorScheme}}</style><iframe title="HTML"${sandbox} referrerpolicy="no-referrer" srcdoc="${escaped}"></iframe>`;
 }
 
 /**

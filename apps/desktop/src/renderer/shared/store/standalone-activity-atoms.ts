@@ -1,6 +1,7 @@
 import type { ActivityTabKey } from "@shared/lib/project-profile";
-import { atom } from "jotai";
+import { atom, getDefaultStore } from "jotai";
 import type { ReactNode } from "react";
+import { newSessionInputDraftKey } from "./session-input-draft-logic";
 
 /**
  * 会话页的两种布局：分栏（对话 + 右侧活动面板）与独立模式（没有右侧面板，
@@ -130,13 +131,34 @@ export const claimNewSessionLayoutAtom = atom(
 	},
 );
 
-/** 进入新会话页时总是先看到输入框：上次离开时停在别的标签，也切回来，标签照旧留着。 */
-export const showNewSessionTabAtom = atom(null, (get, set, scope: string) => {
+/** 某个 scope 回到会话标签：只把前台切回会话，已打开的标签与是否独立模式照旧保留。 */
+export const showSessionTabAtom = atom(null, (get, set, scope: string) => {
 	const map = get(standaloneActivityStateAtom);
 	const state = map.get(scope);
 	if (!state || state.active === null) return;
 	set(standaloneActivityByScopeAtom, new Map(map).set(scope, { ...state, active: null }));
 });
+
+/** 进入新会话页时总是先看到输入框：上次离开时停在别的标签，也切回来，标签照旧留着。 */
+export const showNewSessionTabAtom = atom(null, (_get, set, scope: string) => {
+	set(showSessionTabAtom, scope);
+});
+
+/**
+ * 从侧栏/项目列表打开会话（或会话切换落地到新 scope）时，先回到该会话的「会话」标签。
+ * 标签布局和独立模式记忆保留，只是不把上次停留的面板标签当成本次打开的落点。
+ */
+export function revealSessionTab(scope: string, store = getDefaultStore()): void {
+	store.set(showSessionTabAtom, scope);
+}
+
+/**
+ * 走「新建会话」入口前调用：独立模式停在该项目之前打开的某个面板标签上时，切回「新会话」标签。
+ * 新会话页已经挂着时再点同一项目的新会话不会重挂载页面，页面挂载时的重置不会触发。
+ */
+export function revealNewSessionTab(cwd: string): void {
+	getDefaultStore().set(showNewSessionTabAtom, newSessionInputDraftKey(cwd));
+}
 
 /** 加一张标签（已有则不重复），`focus` 决定是否切过去。 */
 export function addStandaloneTab(
@@ -199,6 +221,72 @@ export interface StandaloneActivityHost {
 }
 
 export const standaloneActivityHostAtom = atom<StandaloneActivityHost | null>(null);
+
+interface StandaloneActivityHostEntry {
+	readonly token: symbol;
+	readonly host: StandaloneActivityHost;
+}
+
+/**
+ * 按 scope 登记挂载中的活动面板。独立模式的全局视图只跟随当前 host 对应的 scope；
+ * 页面过渡或保活时旧面板重新渲染/卸载，不能把当前页面的 host 抢走或抹掉。
+ */
+const standaloneActivityHostRegistryAtom = atom<ReadonlyMap<string, StandaloneActivityHostEntry>>(new Map());
+const standaloneActivityHostTokenAtom = atom<symbol | null>(null);
+
+export const registerStandaloneActivityHostAtom = atom(
+	null,
+	(
+		get,
+		set,
+		{ scope, token, host }: { readonly scope: string; readonly token: symbol; readonly host: StandaloneActivityHost },
+	) => {
+		const registry = new Map(get(standaloneActivityHostRegistryAtom));
+		registry.set(scope, { token, host });
+		set(standaloneActivityHostRegistryAtom, registry);
+		set(standaloneActivityHostTokenAtom, token);
+		set(standaloneActivityHostAtom, host);
+	},
+);
+
+/** 更新已登记面板的 host 数据；只有它仍是当前 host 时才同步全局视图。 */
+export const updateStandaloneActivityHostAtom = atom(
+	null,
+	(
+		get,
+		set,
+		{ scope, token, host }: { readonly scope: string; readonly token: symbol; readonly host: StandaloneActivityHost },
+	) => {
+		const registry = get(standaloneActivityHostRegistryAtom);
+		const entry = registry.get(scope);
+		if (!entry || entry.token !== token) return;
+		if (entry.host !== host) {
+			const next = new Map(registry);
+			next.set(scope, { token, host });
+			set(standaloneActivityHostRegistryAtom, next);
+		}
+		if (get(standaloneActivityHostTokenAtom) === token && get(standaloneActivityHostAtom) !== host) {
+			set(standaloneActivityHostAtom, host);
+		}
+	},
+);
+
+/** 注销面板；只清理自己登记的那一条以及当前指向自己的 host。 */
+export const unregisterStandaloneActivityHostAtom = atom(
+	null,
+	(get, set, { scope, token }: { readonly scope: string; readonly token: symbol }) => {
+		const registry = get(standaloneActivityHostRegistryAtom);
+		const entry = registry.get(scope);
+		if (!entry || entry.token !== token) return;
+		const next = new Map(registry);
+		next.delete(scope);
+		set(standaloneActivityHostRegistryAtom, next);
+		if (get(standaloneActivityHostTokenAtom) === token) {
+			set(standaloneActivityHostTokenAtom, null);
+			set(standaloneActivityHostAtom, null);
+		}
+	},
+);
 
 export interface StandaloneActivityView {
 	readonly enabled: boolean;

@@ -78,6 +78,11 @@ export interface SwarmWorker {
 /** 一次落地或丢弃的记录：合回了哪些文件、从哪里撤销或恢复。 */
 export interface SwarmLandingRecord {
 	readonly id: string;
+	/**
+	 * 修订号：新记录从 1 开始，撤销、恢复或重新丢弃同一条记录时递增。
+	 * 旧记录没有该字段时按 1 读取（见 {@link swarmLandingRev}）。
+	 */
+	readonly rev?: number;
 	readonly workerId: string;
 	readonly files: readonly string[];
 	/** 旧记录没有该字段时按 `landed` 处理。 */

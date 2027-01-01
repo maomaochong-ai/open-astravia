@@ -8,6 +8,7 @@ export const SPEECH_INPUT_CHANNELS = {
 	AUDIO: "astravia:speech-input:audio",
 	STOP: "astravia:speech-input:stop",
 	CANCEL: "astravia:speech-input:cancel",
+	SPEAK: "astravia:speech-input:speak",
 	EVENT: "astravia:speech-input:event",
 } as const;
 
@@ -19,6 +20,7 @@ export function createSpeechInputApi(ipc: IpcRenderer): Pick<DesktopApi, "speech
 			pushAudio: (sessionId, samples) => ipc.send(SPEECH_INPUT_CHANNELS.AUDIO, sessionId, samples),
 			stop: (sessionId) => ipc.invoke(SPEECH_INPUT_CHANNELS.STOP, sessionId),
 			cancel: (sessionId) => ipc.invoke(SPEECH_INPUT_CHANNELS.CANCEL, sessionId),
+			speak: (text) => ipc.invoke(SPEECH_INPUT_CHANNELS.SPEAK, text),
 			onEvent: (handler) => onIpcEvent(ipc, SPEECH_INPUT_CHANNELS.EVENT, handler),
 		},
 	};

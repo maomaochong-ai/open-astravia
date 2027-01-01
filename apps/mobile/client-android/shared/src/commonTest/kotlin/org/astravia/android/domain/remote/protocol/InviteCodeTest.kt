@@ -74,21 +74,16 @@ class InviteCodeTest {
         }
 
     @Test
-    fun looksANewCodeUpOnTheDefaultRelayThenOnTheOldOne() =
+    fun looksANewCodeUpOnTheDeployedDefaultRelay() =
         runTest {
             val envelope = InviteCode.seal("astravia://pair?v=2&p=room", "K7Q29MXD", "482913", nonce)
             val body = """{"envelope":{"v":1,"nonce":"${envelope.nonce}","ciphertext":"${envelope.ciphertext}"}}"""
             val relays = listOf(InviteCode.DEFAULT_RELAY_BASE_URL) + InviteCode.LEGACY_RELAY_BASE_URLS
-            val old = InviteCode.boxUrl(InviteCode.LEGACY_RELAY_BASE_URLS[0], "K7Q29MXD")
+            assertEquals(listOf(InviteCode.DEFAULT_RELAY_BASE_URL), relays)
             val asked = mutableListOf<String>()
-            val onOld = InviteCodeLookup { url -> asked += url; if (url == old) 200 to body else 404 to "" }
-            assertEquals(InviteLookup.Found("astravia://pair?v=2&p=room"), onOld.lookup("K7Q29MXD", "482913", relays))
+            val onDefault = InviteCodeLookup { url -> asked += url; 200 to body }
+            assertEquals(InviteLookup.Found("astravia://pair?v=2&p=room"), onDefault.lookup("K7Q29MXD", "482913", relays))
             assertEquals(relays.map { InviteCode.boxUrl(it, "K7Q29MXD") }, asked)
-
-            asked.clear()
-            val onNew = InviteCodeLookup { url -> asked += url; 200 to body }
-            assertEquals(InviteLookup.Found("astravia://pair?v=2&p=room"), onNew.lookup("K7Q29MXD", "482913", relays))
-            assertEquals(1, asked.size)
-            assertEquals(InviteLookup.NotFound, InviteCodeLookup { url -> if (url == old) null else 404 to "" }.lookup("K7Q29MXD", "482913", relays))
+            assertEquals(InviteLookup.Unreachable, InviteCodeLookup { null }.lookup("K7Q29MXD", "482913", relays))
         }
 }

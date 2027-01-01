@@ -93,7 +93,7 @@ export function ModelLibraryEntry({ onOpen }: { onOpen: () => void }): JSX.Eleme
 		<button
 			type="button"
 			onClick={onOpen}
-			className="flex w-full items-center gap-2.5 rounded-lg bg-[var(--card)] px-3 py-2.5 text-left transition-colors hover:bg-[var(--accent)]/50"
+			className="flex w-full items-center gap-2.5 rounded-lg bg-foreground/[0.03] px-3 py-2.5 text-left transition-colors hover:bg-foreground/[0.06]"
 		>
 			<span className="icon-[solar--database-linear] h-4 w-4 shrink-0 text-[var(--muted-foreground)]" />
 			<span className="min-w-0 flex-1">
@@ -110,13 +110,17 @@ export function ModelLibraryView(): JSX.Element {
 	const { t } = useFarsightTranslation();
 	const [states, setStates] = useState<Record<string, string>>(() => readModelDownloadStates());
 	const [health, setHealth] = useState<Record<string, boolean>>({});
+	const [serviceStatus, setServiceStatus] = useState<Record<string, { phase: string; message?: string }>>({});
+	const [serviceError, setServiceError] = useState<{ modelId: string; message: string } | null>(null);
 	const [progress, setProgress] = useState<Record<string, ModelDownloadProgress>>({});
 	const [speeds, setSpeeds] = useState<Record<string, number>>({});
 	const speedSamplesRef = useRef<Record<string, DownloadSpeedSample>>({});
 	const [mirrorMode, setMirrorMode] = useState<MirrorMode>(() => readMirrorMode());
 	const [busyModel, setBusyModel] = useState<string | null>(null);
 	const [serviceBusy, setServiceBusy] = useState<string | null>(null);
+	const [downloadErrors, setDownloadErrors] = useState<Record<string, string>>({});
 	const [hostAvailable] = useState<boolean>(() => getHostDownloads() !== null);
+	const [refreshNonce, setRefreshNonce] = useState(0);
 
 	// 本机模型服务运行状态每 5 秒重新探测一次，服务启停后无需重开面板。
 	useEffect(() => {
@@ -128,6 +132,31 @@ export function ModelLibraryView(): JSX.Element {
 			try {
 				await Promise.all(
 					LOCAL_MODEL_SPECS.filter((spec) => Boolean(spec.healthUrl)).map(async (spec) => {
+						if (!isModelSupportedOnPlatform(spec)) return;
+						const runtime = getFarsightRuntime();
+						const service =
+							spec.id.startsWith("qwen2.5-vl-")
+								? runtime?.qwenService
+								: spec.id === EOU_SERVICE_ID
+									? runtime?.eouService
+									: undefined;
+						if (service?.status) {
+							try {
+								const status = await service.status();
+								const ok = status.phase === "ready";
+								if (!cancelled) {
+									setServiceStatus((prev) => {
+										const current = prev[spec.id];
+										if (current?.phase === status.phase && current.message === status.message) return prev;
+										return { ...prev, [spec.id]: status };
+									});
+									setHealth((prev) => (prev[spec.id] === ok ? prev : { ...prev, [spec.id]: ok }));
+								}
+								return;
+							} catch {
+								// 旧宿主未提供状态查询时回退到 HTTP 健康检查。
+							}
+						}
 						const ok = await probeModelService(spec);
 						if (!cancelled) {
 							setHealth((prev) => (prev[spec.id] === ok ? prev : { ...prev, [spec.id]: ok }));
@@ -190,7 +219,7 @@ export function ModelLibraryView(): JSX.Element {
 			window.clearInterval(timer);
 			window.removeEventListener("focus", onFocus);
 		};
-	}, [states]);
+	}, [states, refreshNonce]);
 
 	const setModelState = (modelId: string, status: string): void => {
 		const next = { ...readModelDownloadStates(), [modelId]: status };
@@ -209,14 +238,23 @@ export function ModelLibraryView(): JSX.Element {
 
 	const downloadModel = async (spec: LocalModelSpec): Promise<void> => {
 		const host = getHostDownloads();
-		if (!host || spec.bundled) return;
+		if (!host || spec.bundled || !isModelSupportedOnPlatform(spec)) return;
 		setBusyModel(spec.id);
+		setDownloadErrors((prev) => {
+			const next = { ...prev };
+			delete next[spec.id];
+			return next;
+		});
 		setModelState(spec.id, "downloading");
 		try {
 			const started = await startModelDownload(spec, { host, mirrorMode });
 			setModelIds(spec.id, started.ids);
-		} catch {
+		} catch (error) {
 			setModelState(spec.id, "failed");
+			setDownloadErrors((prev) => ({
+				...prev,
+				[spec.id]: error instanceof Error ? error.message : String(error),
+			}));
 		} finally {
 			setBusyModel(null);
 		}
@@ -258,15 +296,55 @@ export function ModelLibraryView(): JSX.Element {
 	};
 
 	const refreshHealth = async (spec: LocalModelSpec): Promise<void> => {
+		const service = serviceForSpec(spec);
+		if (service?.status) {
+			try {
+				const status = await service.status();
+				setServiceStatus((prev) => ({ ...prev, [spec.id]: status }));
+				setHealth((prev) => ({ ...prev, [spec.id]: status.phase === "ready" }));
+				return;
+			} catch {
+				// 回退到 HTTP 探测。
+			}
+		}
 		const ok = await probeModelService(spec);
 		setHealth((prev) => ({ ...prev, [spec.id]: ok }));
 	};
 
+	const serviceForSpec = (spec: LocalModelSpec) => {
+		const runtime = getFarsightRuntime();
+		if (spec.id.startsWith("qwen2.5-vl-")) return runtime?.qwenService;
+		if (spec.id === EOU_SERVICE_ID) return runtime?.eouService;
+		return undefined;
+	};
+
+	const waitForServiceSettled = async (spec: LocalModelSpec, service: ReturnType<typeof serviceForSpec>): Promise<void> => {
+		if (!service?.status) return;
+		for (let attempt = 0; attempt < 40; attempt += 1) {
+			const status = await service.status().catch(() => null);
+			if (status) {
+				setServiceStatus((prev) => ({ ...prev, [spec.id]: status }));
+				if (status.phase === "ready") {
+					setHealth((prev) => ({ ...prev, [spec.id]: true }));
+					return;
+				}
+				if (status.phase === "failed") {
+					setHealth((prev) => ({ ...prev, [spec.id]: false }));
+					throw new Error(status.message || t("models.startFailed", { reason: "unknown" }));
+				}
+			}
+			await new Promise((resolve) => window.setTimeout(resolve, 400));
+		}
+		await refreshHealth(spec);
+	};
+
 	const startService = async (spec: LocalModelSpec): Promise<void> => {
 		setServiceBusy(spec.id);
+		setServiceError(null);
 		try {
 			const runtime = getFarsightRuntime();
-			if (spec.id === "qwen2.5-vl-7b") {
+			const service = serviceForSpec(spec);
+			if (spec.id.startsWith("qwen2.5-vl-")) {
 				const host = getHostDownloads();
 				if (!host) throw new Error("download manager unavailable");
 				const dir = modelDownloadDir(await host.getDefaultDir(), spec.id);
@@ -274,11 +352,14 @@ export function ModelLibraryView(): JSX.Element {
 			} else {
 				await runtime?.eouService?.ensure();
 			}
+			await waitForServiceSettled(spec, service);
 			await refreshHealth(spec);
 		} catch (error) {
+			const message = error instanceof Error ? error.message : String(error);
+			setServiceError({ modelId: spec.id, message });
 			getFarsightRuntime()?.store.pushEvent({
 				type: "service",
-				text: t("models.startFailed", { reason: error instanceof Error ? error.message : String(error) }),
+				text: t("models.startFailed", { reason: message }),
 			});
 		} finally {
 			setServiceBusy(null);
@@ -287,10 +368,13 @@ export function ModelLibraryView(): JSX.Element {
 
 	const stopService = async (spec: LocalModelSpec): Promise<void> => {
 		setServiceBusy(spec.id);
+		setServiceError(null);
 		try {
-			const runtime = getFarsightRuntime();
-			if (spec.id === "qwen2.5-vl-7b") await runtime?.qwenService?.stop?.();
-			else await runtime?.eouService?.stop?.();
+			const service = serviceForSpec(spec);
+			await service?.stop?.();
+			const status = await service?.status?.().catch(() => null);
+			if (status) setServiceStatus((prev) => ({ ...prev, [spec.id]: status }));
+			setHealth((prev) => ({ ...prev, [spec.id]: false }));
 			await refreshHealth(spec);
 		} catch {
 			// 停止失败保留原健康状态。
@@ -302,36 +386,60 @@ export function ModelLibraryView(): JSX.Element {
 	const primaryButton = "h-6 rounded-full bg-[var(--primary)] px-2.5 text-[11px] font-medium text-[var(--primary-foreground)] disabled:opacity-40";
 	const secondaryButton = "h-6 rounded-full bg-[var(--foreground)]/[0.07] px-2.5 text-[11px] disabled:opacity-40";
 	const dangerButton = "h-6 rounded-full bg-[#f87171]/10 px-2.5 text-[11px] text-[#f87171] disabled:opacity-40";
+	const mirrorLabel = t(MIRROR_OPTIONS.find((option) => option.key === mirrorMode)?.labelKey ?? "models.mirror.auto");
+	const installedMb = LOCAL_MODEL_SPECS.filter(
+		(spec) => spec.bundled || states[spec.id] === "downloaded",
+	).reduce((sum, spec) => sum + spec.expectedMb, 0);
 
 	return (
-		<div className="flex flex-col gap-3 px-3 py-3">
+		<div className="flex flex-col gap-3 px-[18px] py-3">
 			<div className="flex items-center justify-between gap-2">
-				<span className="text-[11px] text-[var(--muted-foreground)]">{t("models.mirror")}</span>
-				<div className="inline-flex items-center rounded-full bg-[var(--foreground)]/[0.06] p-0.5">
-					{MIRROR_OPTIONS.map((option) => {
-						const isActive = mirrorMode === option.key;
-						return (
-							<button
-								key={option.key}
-								type="button"
-								aria-pressed={isActive}
-								onClick={() => {
-									setMirrorMode(option.key);
-									writeMirrorMode(option.key);
-								}}
-								className={`inline-flex h-6 shrink-0 items-center rounded-full px-2.5 text-[11px] font-medium whitespace-nowrap transition-colors ${
-									isActive
-										? "bg-[var(--foreground)]/[0.1] text-[var(--foreground)]"
-										: "text-[var(--foreground)] hover:bg-[var(--foreground)]/[0.07]"
-								}`}
-							>
-								{t(option.labelKey)}
-							</button>
-						);
-					})}
+				<span className="text-[11px] text-[var(--muted-foreground)]">
+					<span>{t("models.mirror")}</span>
+					<span> · {mirrorLabel}</span>
+				</span>
+				<div className="flex items-center gap-1.5">
+					<div className="inline-flex items-center rounded-full bg-[var(--foreground)]/[0.06] p-0.5">
+						{MIRROR_OPTIONS.map((option) => {
+							const isActive = mirrorMode === option.key;
+							return (
+								<button
+									key={option.key}
+									type="button"
+									aria-pressed={isActive}
+									onClick={() => {
+										setMirrorMode(option.key);
+										writeMirrorMode(option.key);
+									}}
+									className={`inline-flex h-6 shrink-0 items-center rounded-full px-2.5 text-[11px] font-medium whitespace-nowrap transition-colors ${
+										isActive
+											? "bg-[var(--foreground)]/[0.1] text-[var(--foreground)]"
+											: "text-[var(--foreground)] hover:bg-[var(--foreground)]/[0.07]"
+									}`}
+								>
+									{t(option.labelKey)}
+								</button>
+							);
+						})}
+					</div>
+					<button
+						type="button"
+						onClick={() => setRefreshNonce((value) => value + 1)}
+						title={t("models.refresh")}
+						aria-label={t("models.refresh")}
+						className="inline-flex h-6 items-center gap-1 rounded-full bg-[var(--foreground)]/[0.06] px-2 text-[11px] text-[var(--foreground)] transition-colors hover:bg-[var(--foreground)]/[0.1]"
+					>
+						<span className="icon-[solar--refresh-linear] h-3.5 w-3.5" />
+						{t("models.refresh")}
+					</button>
 				</div>
 			</div>
-			<p className="text-[11px] text-[var(--muted-foreground)]">{t("models.hint")}</p>
+			<div className="flex items-center justify-between gap-2 text-[11px] text-[var(--muted-foreground)]">
+				<span>{t("models.hint")}</span>
+				<span className="shrink-0 tabular-nums">
+					{t("models.installedTotal", { size: formatModelSizeMb(installedMb) })}
+				</span>
+			</div>
 			{!hostAvailable && (
 				<p className="rounded-lg bg-[#fbbf24]/10 px-3 py-2 text-[11px] text-[#fbbf24]">
 					{t("models.hostUnavailable")}
@@ -340,7 +448,7 @@ export function ModelLibraryView(): JSX.Element {
 			{[
 				{ key: "voice", ids: ["streaming-asr", "sensevoice", "amphion-live", "whisper-base"] },
 				{ key: "turn", ids: ["livekit-eou"] },
-				{ key: "vision", ids: ["qwen2.5-vl-7b", "dexter-0.8b"] },
+				{ key: "vision", ids: ["qwen2.5-vl-7b", "qwen2.5-vl-3b", "dexter-0.8b"] },
 			].map((group) => (
 				<div key={group.key} className="flex flex-col gap-1.5">
 					<div className="pt-1">
@@ -355,41 +463,84 @@ export function ModelLibraryView(): JSX.Element {
 						.map((spec) => {
 							const model = spec!;
 							const supported = isModelSupportedOnPlatform(model);
-							const usesOllama = model.id === "qwen2.5-vl-7b" && !supported;
-							const state = model.bundled ? "bundled" : usesOllama ? "ollama" : statusOf(states[model.id] ?? "idle");
-							const downloadable = !model.bundled && !usesOllama;
+							const state = model.bundled
+								? "bundled"
+								: !supported
+									? "unsupported"
+									: statusOf(states[model.id] ?? "idle");
+							const downloadable = !model.bundled && supported;
+							const downloadError = downloadErrors[model.id];
 							const modelProgress = progress[model.id];
 							const busy = busyModel === model.id;
 							const actionsDisabled = !hostAvailable || busy;
+							const servicePhase = serviceStatus[model.id]?.phase;
+							const serviceStarting = servicePhase === "starting" || servicePhase === "installing";
+							const startBusy = serviceBusy === model.id && !health[model.id] && !serviceStarting;
+							const stopBusy = serviceBusy === model.id && (health[model.id] || servicePhase === "stopping");
 							const canManageService =
-								(model.id === EOU_SERVICE_ID && state === "downloaded") ||
-								(model.id === "qwen2.5-vl-7b" && (usesOllama || state === "downloaded"));
+								supported &&
+								((model.id === EOU_SERVICE_ID || model.id.startsWith("qwen2.5-vl-")) && state === "downloaded");
 							return (
-								<div key={model.id} data-model-id={model.id} className="rounded-lg bg-[var(--card)] px-3 py-2.5">
+								<div key={model.id} data-model-id={model.id} className="rounded-lg bg-foreground/[0.03] px-3 py-2.5">
 									<div className="flex items-start justify-between gap-2">
 										<div className="min-w-0 flex-1">
 											<div className="flex flex-wrap items-center gap-1.5">
 												<span className="truncate text-[13px] font-medium">
 													{model.nameKey ? t(model.nameKey) : model.name}
 												</span>
-												{health[model.id] && (
+												{health[model.id] ? (
 													<span className="rounded-full bg-[#34d399]/10 px-2 py-0.5 text-[11px] font-medium text-[#34d399]">
 														{t("models.running")}
 													</span>
-												)}
+												) : serviceStarting || startBusy ? (
+													<span className="rounded-full bg-[#fbbf24]/10 px-2 py-0.5 text-[11px] font-medium text-[#fbbf24]">
+														{t("models.starting")}
+													</span>
+												) : stopBusy ? (
+													<span className="rounded-full bg-[#fbbf24]/10 px-2 py-0.5 text-[11px] font-medium text-[#fbbf24]">
+														{t("models.stopping")}
+													</span>
+												) : null}
 											</div>
 											<div className="mt-0.5 text-[11px] leading-relaxed text-[var(--muted-foreground)]">
 												{model.roleKey ? t(model.roleKey) : model.role}
 											</div>
 											<div className="mt-0.5 text-[11px] text-[var(--muted-foreground)]">
 												{model.format} · {formatModelSizeMb(model.expectedMb)}
-												{usesOllama ? ` · ${t("models.ollamaHint")}` : !supported ? ` · ${t("models.platformOnly")}` : ""}
+												{!supported ? ` · ${t(model.requirementKey ?? "models.platformOnly")}` : ""}
+												{model.noteKey ? ` · ${t(model.noteKey)}` : ""}
 											</div>
 										</div>
 										<span className={`shrink-0 text-[11px] font-medium ${STATE_TEXT[state] ?? ""}`}>
-											{usesOllama ? t("models.ollamaMode") : t(`models.state.${state}`)}
+											{t(`models.state.${state}`)}
 										</span>
 									</div>
+									{downloadError && (
+										<div className="mt-1.5 rounded-md bg-[#f87171]/10 px-2 py-1 text-[11px] leading-snug break-words text-[#f87171]">
+											{downloadError}
+										</div>
+									)}
+									{(serviceError?.modelId === model.id ||
+										(serviceStatus[model.id]?.phase === "failed" && serviceStatus[model.id]?.message)) && (
+										<div className="mt-1.5 rounded-md bg-[#f87171]/10 px-2 py-1 text-[11px] leading-snug break-words text-[#f87171]">
+											{serviceError?.modelId === model.id
+												? serviceError.message
+												: serviceStatus[model.id]?.message}
+										</div>
+									)}
+									{downloadable &&
+										(state === "downloading" || state === "paused") &&
+										modelProgress &&
+										modelProgress.totalBytes > 0 && (
+											<div className="mt-2 h-1.5 overflow-hidden rounded-full bg-foreground/[0.06]">
+												<div
+													className="h-full rounded-full bg-[var(--primary)] transition-[width]"
+													style={{
+														width: `${Math.min(100, Math.max(0, (modelProgress.receivedBytes / modelProgress.totalBytes) * 100))}%`,
+													}}
+												/>
+											</div>
+										)}
 									<div className="mt-2 flex flex-wrap items-center justify-end gap-1.5">
 										{downloadable && (state === "downloading" || state === "paused") && (
 											<ProgressText progress={modelProgress} speed={speeds[model.id]} />
@@ -448,20 +599,20 @@ export function ModelLibraryView(): JSX.Element {
 											(health[model.id] ? (
 												<button
 													type="button"
-													disabled={serviceBusy === model.id}
+													disabled={serviceBusy === model.id || serviceStarting}
 													onClick={() => void stopService(model)}
 													className={secondaryButton}
 												>
-													{t("models.stop")}
+													{stopBusy ? t("models.stopping") : t("models.stop")}
 												</button>
 											) : (
 												<button
 													type="button"
-													disabled={serviceBusy === model.id}
+													disabled={serviceBusy === model.id || serviceStarting}
 													onClick={() => void startService(model)}
 													className={primaryButton}
 												>
-													{t("models.start")}
+													{serviceStarting || startBusy ? t("models.starting") : t("models.start")}
 												</button>
 											))}
 										{downloadable && state === "downloaded" && (

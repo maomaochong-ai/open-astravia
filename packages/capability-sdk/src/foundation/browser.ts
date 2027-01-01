@@ -139,6 +139,8 @@ const browserActInputType = Type.Object({
 	namespace: namespaceType,
 	sessionId: identifierType,
 	snapshotRevision: Type.Optional(Type.Integer({ minimum: 0 })),
+	/** 可选：在页面内被操作元素处显示千里眼动作光标时的标签。 */
+	cursorLabel: Type.Optional(Type.String({ minLength: 1, maxLength: 64 })),
 	action: browserActionType,
 });
 const browserActionResultType = Type.Object({

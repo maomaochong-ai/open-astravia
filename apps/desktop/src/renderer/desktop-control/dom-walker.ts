@@ -9,7 +9,7 @@ import type { DesktopElement } from "@astravia-org/capability-sdk";
 const INTERACTIVE_SELECTOR = [
 	"button",
 	"a[href]",
-	"input",
+	"input:not([type='hidden'])",
 	"textarea",
 	"select",
 	"summary",
@@ -18,12 +18,20 @@ const INTERACTIVE_SELECTOR = [
 	'[role="checkbox"]',
 	'[role="tab"]',
 	'[role="menuitem"]',
+	'[role="menuitemcheckbox"]',
+	'[role="option"]',
 	'[role="radio"]',
 	'[role="switch"]',
+	'[role="combobox"]',
+	'[role="textbox"]',
+	'[role="slider"]',
 	'[contenteditable="true"]',
 	'[contenteditable=""]',
 	'[tabindex]:not([tabindex="-1"])',
 ].join(", ");
+
+/** 插件自己的悬浮胶囊、引导层与不参与操控的装饰节点不能出现在元素表里。 */
+const SELF_UI_SELECTOR = "[data-farsight-capsule], [data-farsight-guide-overlay], [data-farsight-no-drag]";
 
 export interface CollectedElement {
 	element: Element;
@@ -76,10 +84,55 @@ function nameOf(element: Element, root: ParentNode): string | undefined {
 
 function isVisible(element: Element): boolean {
 	if (element.closest('[aria-hidden="true"]')) return false;
+	if (element.closest(SELF_UI_SELECTOR)) return false;
 	if (typeof window === "undefined") return true;
 	const style = window.getComputedStyle(element);
-	if (style.display === "none" || style.visibility === "hidden") return false;
+	if (
+		style.display === "none" ||
+		style.visibility === "hidden" ||
+		style.pointerEvents === "none" ||
+		Number.parseFloat(style.opacity || "1") < 0.05
+	) {
+		return false;
+	}
+	const rect = element.getBoundingClientRect();
+	if (rect.width <= 0 || rect.height <= 0) return false;
+	const viewportWidth = window.innerWidth || document.documentElement.clientWidth || 0;
+	const viewportHeight = window.innerHeight || document.documentElement.clientHeight || 0;
+	// jsdom 等没有布局尺寸的环境只按样式判断；真实浏览器里要求元素与当前视口有交集。
+	if (viewportWidth > 0 && viewportHeight > 0) {
+		if (rect.right <= 0 || rect.bottom <= 0 || rect.left >= viewportWidth || rect.top >= viewportHeight) {
+			return false;
+		}
+	}
 	return true;
+}
+
+function fieldValue(element: Element): string | undefined {
+	if (element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement) {
+		const value = element.value.trim();
+		return value ? value.slice(0, 80) : undefined;
+	}
+	if (element instanceof HTMLSelectElement) {
+		const value = element.value.trim();
+		return value ? value.slice(0, 80) : undefined;
+	}
+	if (element instanceof HTMLElement && element.isContentEditable) {
+		const value = (element.innerText || "").trim().slice(0, 80);
+		return value || undefined;
+	}
+	return undefined;
+}
+
+function isDisabled(element: Element): boolean {
+	return (
+		((element instanceof HTMLButtonElement ||
+			element instanceof HTMLInputElement ||
+			element instanceof HTMLTextAreaElement ||
+			element instanceof HTMLSelectElement) &&
+			element.disabled) ||
+		element.getAttribute("aria-disabled") === "true"
+	);
 }
 
 function normalizeRect(rect: DOMRect): Pick<DesktopElement, "x" | "y" | "w" | "h"> {
@@ -102,12 +155,15 @@ export function collectInteractiveElements(root: ParentNode): readonly Collected
 		if (!isVisible(element)) return;
 		const rect = element.getBoundingClientRect();
 		const name = nameOf(element, root);
+		const value = fieldValue(element);
 		collected.push({
 			element,
 			record: {
 				n: n++,
 				role: roleOf(element),
 				...(name !== undefined ? { name } : {}),
+				...(value !== undefined ? { value } : {}),
+				...(isDisabled(element) ? { disabled: true } : {}),
 				...normalizeRect(rect),
 			},
 		});

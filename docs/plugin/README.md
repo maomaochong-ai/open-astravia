@@ -89,7 +89,7 @@
 | 后台任务与定时运行 | `ctx.schedule.register` | `schedule.register` | [background-tasks](./background-tasks.md) |
 | 读写文件 | `ctx.fs.*` | `fs.read` / `fs.write` | [conversation-and-agent](./conversation-and-agent.md#文件-api) |
 | 宿主代理网络请求 | `ctx.network.request` | `network.fetch` | [conversation-and-agent](./conversation-and-agent.md#网络-api) |
-| 宿主流式语音输入（转写） | `ctx.speech.*` | `speech.input` | [conversation-and-agent](./conversation-and-agent.md#语音输入-ctxspeech) |
+| 宿主流式语音输入与播报 | `ctx.speech.*` | `speech.input` | [conversation-and-agent](./conversation-and-agent.md#语音输入-ctxspeech) |
 | 宿主下载管理器 | `ctx.downloads.*` | `downloads.manage` | [conversation-and-agent](./conversation-and-agent.md#下载管理-ctxdownloads) |
 | 宿主管理的浏览器自动化 | `ctx.browser.*` | `browser.*` | [browser](./browser.md) |
 | 插件私有持久化 | `ctx.storage.*` | `storage.read` / `storage.write` | [conversation-and-agent](./conversation-and-agent.md#插件私有存储-api) |

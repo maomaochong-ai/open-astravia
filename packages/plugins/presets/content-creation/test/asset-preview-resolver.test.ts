@@ -131,6 +131,37 @@ describe("ContentAssetPreviewResolver", () => {
 		expect(readBinaryFile).not.toHaveBeenCalled();
 	});
 
+	it("streams generated video files through the host media URL instead of reading bytes", async () => {
+		const getPreviewUrl = vi
+			.fn<NonNullable<PluginFsApi["getPreviewUrl"]>>()
+			.mockResolvedValue(
+				"astravia-media://local/stream?path=C%3A%5Cproject%5Coutput%5Cresult.mp4&mime=video%2Fmp4&kind=video",
+			);
+		const readBinaryFile = vi.fn<PluginFsApi["readBinaryFile"]>().mockRejectedValue(
+			new Error("Binary file too large (>32 MB)"),
+		);
+		const fs = { ...createFs(readBinaryFile), getPreviewUrl };
+		const asset: ContentAsset = {
+			...ASSET,
+			blobId: undefined,
+			filePath: "output/result.mp4",
+			kind: "video",
+			mimeType: "video/mp4",
+		};
+		const resolver = new ContentAssetPreviewResolver(fs, createStorage(async () => null));
+
+		expect(await resolver.resolveAll("C:\\project", [asset])).toEqual(
+			new Map([
+				["asset", "astravia-media://local/stream?path=C%3A%5Cproject%5Coutput%5Cresult.mp4&mime=video%2Fmp4&kind=video"],
+			]),
+		);
+		expect(getPreviewUrl).toHaveBeenCalledWith("C:\\project\\output\\result.mp4", {
+			mimeType: "video/mp4",
+			kind: "video",
+		});
+		expect(readBinaryFile).not.toHaveBeenCalled();
+	});
+
 	it("uses the persisted video MIME type when an older host reports generic binary data", async () => {
 		const readBinaryFile = vi.fn<PluginFsApi["readBinaryFile"]>().mockResolvedValue({
 			data: "AAAAGGZ0eXBpc29t",

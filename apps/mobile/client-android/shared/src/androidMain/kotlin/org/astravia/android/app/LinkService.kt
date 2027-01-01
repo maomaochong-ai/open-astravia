@@ -33,7 +33,7 @@ class LinkService : Service() {
             return START_NOT_STICKY
         }
         val container = AndroidAppContainer.get(this)
-        val name = container.mirror.state.value.desktop?.desktopName.orEmpty()
+        val name = container.activeState.value.desktop?.desktopName.orEmpty()
         scope.launch { goForeground(SessionNotifier.linkNotification(this@LinkService, name)) }
         return START_STICKY
     }

@@ -2,6 +2,7 @@ import {
 	CAPABILITY_ERROR_CODES,
 	CapabilityError,
 	type DesktopActionResult,
+	type DesktopCloseAppResult,
 	type DesktopElementSnapshot,
 	type DesktopLaunchAppResult,
 	type DesktopPermissionRequestResult,
@@ -76,6 +77,16 @@ export const pluginDesktopControlMethods = {
 		const session = this.session(sessionId, { permission: PLUGIN_CAPABILITY_PERMISSIONS.DESKTOP_CONTROL_FRONTMOST });
 		const parsed = FOUNDATION_DESKTOP_CONTROL_CAPABILITIES.LAUNCH_APP.parseInput(objectInput(input));
 		return session.access.client.invoke(FOUNDATION_DESKTOP_CONTROL_CAPABILITIES.LAUNCH_APP, parsed);
+	},
+
+	desktopCloseApp(
+		this: PluginCapabilitySessionAccess,
+		sessionId: string,
+		input: unknown,
+	): Promise<DesktopCloseAppResult> {
+		const session = this.session(sessionId, { permission: PLUGIN_CAPABILITY_PERMISSIONS.DESKTOP_CONTROL_FRONTMOST });
+		const parsed = FOUNDATION_DESKTOP_CONTROL_CAPABILITIES.CLOSE_APP.parseInput(objectInput(input));
+		return session.access.client.invoke(FOUNDATION_DESKTOP_CONTROL_CAPABILITIES.CLOSE_APP, parsed);
 	},
 
 	desktopOverlay(this: PluginCapabilitySessionAccess, sessionId: string, input: unknown): Promise<void> {

@@ -53,6 +53,54 @@ export interface PluginOpenWorkspaceViewOptions {
 }
 
 /**
+ * Props handed to a plugin record-view component rendered in the conversation-area record page
+ * (`/record/<pluginId>/<recordType>/<recordId>`). The host owns the page shell, back button and
+ * activity panel; the plugin renders the read-only record content for `recordId`.
+ */
+export interface PluginRecordMessage {
+	readonly id: string;
+	readonly role: "user" | "assistant";
+	readonly text: string;
+	/** Render the assistant reply with the host's streaming indicator. */
+	readonly streaming?: boolean;
+}
+
+export interface PluginRecordViewProps {
+	/** The owning plugin id. */
+	readonly pluginId: string;
+	/** The record type passed to {@link PluginUiApi.openRecordView}. */
+	readonly recordType: string;
+	/** The record id this page shows. */
+	readonly recordId: string;
+	/** Optional flat parameters kept in the URL. */
+	readonly params?: Readonly<Record<string, string>>;
+	/**
+	 * Render record messages with the host conversation message list (bubbles,
+	 * markdown, streaming phase and scrolling). When present, plugins should use
+	 * this instead of building their own message cards.
+	 */
+	readonly renderMessageList?: (messages: readonly PluginRecordMessage[]) => ReactNode;
+}
+
+/**
+ * A plugin-provided conversation-area record view. Registering adds a renderer for
+ * `recordType`; users reach it through {@link PluginUiApi.openRecordView} or a conversation turn's
+ * `recordRef`, never through the activity tab bar or activity panel.
+ */
+export interface PluginRecordViewContribution {
+	/** Record type identifier, unique within the plugin, e.g. `"execution"`. */
+	recordType: string;
+	component: ComponentType<PluginRecordViewProps>;
+}
+
+export interface PluginOpenRecordViewOptions {
+	/** Optional page title shown by the host header. */
+	readonly title?: string;
+	/** Optional flat parameters kept in the URL. */
+	readonly params?: Readonly<Record<string, string>>;
+}
+
+/**
  * Badge tone. The host maps it to its own theme colors — a plugin cannot pick a
  * raw color, so badges stay consistent with the built-in navigation entries.
  */
@@ -975,6 +1023,16 @@ export interface PluginUiApi {
 	 * to the top region or reorder it, and that layout is remembered.
 	 */
 	registerWorkspaceView(contribution: PluginWorkspaceViewContribution): Disposable;
+	/**
+	 * Register a read-only record view rendered in the host's conversation-area record page.
+	 * Needs `ui.slot.activity-tab` (missing permission = warn+noop) and Plugin API `^2.29.0`.
+	 */
+	registerRecordView(contribution: PluginRecordViewContribution): Disposable;
+	/**
+	 * Open the conversation-area record page for one of this plugin's registered record views.
+	 * No-op when the record type is not registered (e.g. permission missing). Plugin API `^2.29.0`.
+	 */
+	openRecordView(recordType: string, recordId: string, options?: PluginOpenRecordViewOptions): void;
 	/**
 	 * Register a **new-session context block** — content shown beneath the input
 	 * on the new-session page, surfaced only when the user's current selection or

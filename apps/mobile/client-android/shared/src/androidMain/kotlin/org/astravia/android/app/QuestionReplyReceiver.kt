@@ -16,6 +16,7 @@ import org.astravia.android.domain.work.QuickReply
 class QuestionReplyReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val sessionId = intent.getStringExtra(SessionNotifier.EXTRA_SESSION_ID) ?: return
+        val desktopKey = intent.getStringExtra(SessionNotifier.EXTRA_DESKTOP_KEY)
         val requestId = intent.getStringExtra(EXTRA_REQUEST_ID) ?: return
         val reply =
             intent.getStringExtra(EXTRA_ANSWER)
@@ -25,13 +26,13 @@ class QuestionReplyReceiver : BroadcastReceiver() {
         val pending = goAsync()
         container.scope.launch {
             try {
-                val mirror = container.mirror
+                val mirror = container.mirrorFor(desktopKey)
                 val state = mirror.state.value
                 val question = state.transcript(sessionId).pendingQuestion?.takeIf { it.requestId == requestId }
                 val answers = question?.let { QuickReply.answer(it, reply) }
                 // A broadcast has about ten seconds; leave room to update the notification.
                 val delivered = answers != null && withTimeoutOrNull(SEND_TIMEOUT_MS) { mirror.respond(sessionId, requestId, answers) } == true
-                SessionNotifier.replied(context, sessionId, state.session(sessionId)?.title.orEmpty(), delivered)
+                SessionNotifier.replied(context, desktopKey, sessionId, state.session(sessionId)?.title.orEmpty(), delivered)
             } finally {
                 pending.finish()
             }

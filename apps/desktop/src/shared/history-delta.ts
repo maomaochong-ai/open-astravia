@@ -87,6 +87,56 @@ const cursorOf = historyCursorOf;
  * 第 3 条里 `length === 0` 时没有锚点可比，按「从头开始的追加」处理：空历史变出内容就是纯追加。
  * 非空历史的游标必须带锚点；锚点缺失的旧/异常游标无法证明前缀一致，一律退回全量。
  */
+export interface HistoryPage {
+	readonly items: HistoryEntry[];
+	readonly start: number;
+	readonly total: number;
+	readonly nextBefore: number | null;
+	readonly cursor: HistoryCursor;
+}
+
+function historyTurnId(entry: HistoryEntry | undefined): string | null {
+	const turnId = (entry as { turnId?: unknown } | undefined)?.turnId;
+	return typeof turnId === "string" ? turnId : null;
+}
+
+function isHistoryPageBoundary(history: readonly HistoryEntry[], index: number): boolean {
+	if (index <= 0) return true;
+	const entry = history[index];
+	const previous = history[index - 1];
+	if (!entry) return true;
+	if (entry.type === "message" && (entry.message as { role?: unknown }).role === "user") {
+		const turnId = historyTurnId(entry);
+		const previousTurn = historyTurnId(previous);
+		return turnId === null || turnId !== previousTurn;
+	}
+	const turnId = historyTurnId(entry);
+	const previousTurn = historyTurnId(previous);
+	return turnId !== null && previousTurn !== null && turnId !== previousTurn;
+}
+
+/**
+ * 从历史末尾按页读取，页起点对齐到回合边界，确保单独映射一页时不会把同一回合的
+ * 用户消息、助手回复和工具结果拆开。渲染端从新到旧逐页 prepend 到已显示尾部。
+ */
+export function historyPage(history: readonly HistoryEntry[], before?: number | null, limit = 160): HistoryPage {
+	const total = history.length;
+	const cursor = historyCursorOf(history);
+	const end =
+		typeof before === "number" && Number.isFinite(before) ? Math.max(0, Math.min(total, Math.floor(before))) : total;
+	if (end <= 0) return { items: [], start: 0, total, nextBefore: null, cursor };
+	const pageSize = Math.max(20, Math.min(500, Math.floor(Number.isFinite(limit) ? limit : 160)));
+	let start = Math.max(0, end - pageSize);
+	while (start > 0 && !isHistoryPageBoundary(history, start)) start -= 1;
+	return {
+		items: history.slice(start, end),
+		start,
+		total,
+		nextBefore: start > 0 ? start : null,
+		cursor,
+	};
+}
+
 export function historyDelta(history: readonly HistoryEntry[], cursor: HistoryCursor | null): HistoryDelta {
 	const current = cursorOf(history);
 	if (!cursor) return { mode: "full", items: [...history], ...current };

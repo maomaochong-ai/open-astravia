@@ -5,6 +5,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type {
 	DesktopAction,
+	DesktopCloseAppInput,
+	DesktopCloseAppResult,
 	DesktopElement,
 	DesktopElementSnapshotInput,
 	DesktopLaunchAppInput,
@@ -16,7 +18,7 @@ import type {
 	DesktopTarget,
 } from "@astravia-org/capability-sdk";
 import { type DesktopControlEngine, DesktopControlError } from "./contracts.js";
-import { scheduleCursorOverlayHide, showCursorOverlay } from "./cursor-overlay.js";
+import { cursorMetaForAction, scheduleCursorOverlayHide, showCursorOverlay } from "./cursor-overlay.js";
 import { WINDOWS_DESKTOP_CONTROL_SCRIPT } from "./windows-desktop-control-script.js";
 
 const POWERSHELL_EXE = "powershell.exe";
@@ -50,11 +52,23 @@ export type WindowsScriptActionPayload =
 
 export type WindowsDesktopActionPayload = WindowsScriptActionPayload | { type: "wait"; milliseconds: number };
 
+export interface WindowsExpectedForeground {
+	readonly hwnd: string;
+	readonly pid: number;
+}
+
 export type WindowsScriptRequest =
-	| { mode: "elements"; excludePid?: number }
-	| { mode: "screenshot"; excludePid?: number }
-	| { mode: "act"; action: WindowsScriptActionPayload; excludePid?: number }
-	| { mode: "launch"; name: string };
+	| { mode: "elements"; excludePid?: number; expectedHwnd?: string; expectedPid?: number }
+	| { mode: "screenshot"; excludePid?: number; expectedHwnd?: string; expectedPid?: number }
+	| {
+			mode: "act";
+			action: WindowsScriptActionPayload;
+			excludePid?: number;
+			expectedHwnd?: string;
+			expectedPid?: number;
+	  }
+	| { mode: "launch"; name: string }
+	| { mode: "close"; name: string };
 
 export interface PowerShellInvocation {
 	readonly file: string;
@@ -455,19 +469,104 @@ function parseWindowBounds(raw: unknown): { x: number; y: number; w: number; h: 
 	return { x, y, w, h };
 }
 
+function parseWindowIdentity(windowValue: unknown): WindowsExpectedForeground | null {
+	if (typeof windowValue !== "object" || windowValue === null) return null;
+	const raw = windowValue as { hwnd?: unknown; pid?: unknown };
+	const hwnd = typeof raw.hwnd === "string" ? raw.hwnd : typeof raw.hwnd === "number" ? String(raw.hwnd) : "";
+	const pid = typeof raw.pid === "number" && Number.isFinite(raw.pid) ? raw.pid : 0;
+	if (!hwnd && pid <= 0) return null;
+	return { hwnd, pid };
+}
+
+function foregroundMayChange(action: DesktopAction): boolean {
+	if (action.type === "click" || action.type === "double") return true;
+	if (action.type === "key") {
+		return /(?:^|\+)alt\+(?:tab|f4)|(?:^|\+)(?:win|meta)(?:\+|$)|^enter$/i.test(action.combo.trim());
+	}
+	return false;
+}
+
 export class WindowsDesktopControlEngine implements DesktopControlEngine {
 	private lastWindowBounds: { x: number; y: number; w: number; h: number } | null = null;
+	private lastOverlayPoint: { x: number; y: number } | null = null;
+	private lastElements: readonly DesktopElement[] = [];
+	private expectedWindow: WindowsExpectedForeground | null = null;
+	private pendingLaunchTarget = false;
 
 	constructor(private readonly runScript: WindowsScriptRunner = executeWindowsScript) {}
 
-	async elementSnapshot(
-		_input: DesktopElementSnapshotInput,
-		signal?: AbortSignal,
-	): Promise<readonly DesktopElement[]> {
-		const result = await this.runScript({ mode: "elements", excludePid: process.pid }, signal);
+	private expectedFields(): { expectedHwnd?: string; expectedPid?: number } {
+		if (!this.expectedWindow) return {};
+		return {
+			...(this.expectedWindow.hwnd ? { expectedHwnd: this.expectedWindow.hwnd } : {}),
+			...(this.expectedWindow.pid > 0 ? { expectedPid: this.expectedWindow.pid } : {}),
+		};
+	}
+
+	private rememberWindow(result: Record<string, unknown>): void {
+		const identity = parseWindowIdentity(result.window);
+		if (identity) this.expectedWindow = identity;
+	}
+
+	async elementSnapshot(input: DesktopElementSnapshotInput, signal?: AbortSignal): Promise<readonly DesktopElement[]> {
+		const fresh = (input as { fresh?: unknown }).fresh === true;
+		if (fresh) {
+			this.expectedWindow = null;
+			this.lastOverlayPoint = null;
+		}
+		const result = await this.runScript(
+			{ mode: "elements", excludePid: process.pid, ...this.expectedFields() },
+			signal,
+		);
 		assertScriptOk(result);
 		this.lastWindowBounds = parseWindowBounds(result.window);
-		return mapWindowsElements(result.elements);
+		this.rememberWindow(result);
+		const elements = mapWindowsElements(result.elements);
+		this.lastElements = elements;
+		return elements;
+	}
+
+	/** Resolve the visual target in physical screen pixels so the virtual pointer never needs the real cursor. */
+	private overlayPointFor(action: WindowsDesktopActionPayload): { x: number; y: number } | undefined {
+		const bounds = this.lastWindowBounds;
+		if (!bounds) return this.lastOverlayPoint ?? undefined;
+		const fromGrid = (point: WindowsDesktopPoint | undefined): { x: number; y: number } | undefined =>
+			point ? { x: bounds.x + (point.x / 1000) * bounds.w, y: bounds.y + (point.y / 1000) * bounds.h } : undefined;
+		const fromElement = (element: number | undefined): { x: number; y: number } | undefined => {
+			if (element === undefined) return undefined;
+			const item = this.lastElements.find((candidate) => candidate.n === element);
+			if (!item) return undefined;
+			return {
+				x: bounds.x + ((item.x + item.w / 2) / 1000) * bounds.w,
+				y: bounds.y + ((item.y + item.h / 2) / 1000) * bounds.h,
+			};
+		};
+		let point: { x: number; y: number } | undefined;
+		switch (action.type) {
+			case "click":
+			case "double":
+				point = fromElement(action.element) ?? fromGrid(action.point);
+				break;
+			case "type":
+				point = fromElement(action.element);
+				break;
+			case "scroll":
+				point = fromGrid(action.point) ?? { x: bounds.x + bounds.w / 2, y: bounds.y + bounds.h / 2 };
+				break;
+			case "drag":
+				point = fromGrid(action.from);
+				break;
+			default:
+				point = undefined;
+		}
+		if (point) {
+			this.lastOverlayPoint = point;
+			return point;
+		}
+		if (this.lastOverlayPoint) return this.lastOverlayPoint;
+		const center = { x: bounds.x + bounds.w / 2, y: bounds.y + bounds.h / 2 };
+		this.lastOverlayPoint = center;
+		return center;
 	}
 
 	async frontmostWindowBounds(): Promise<{ x: number; y: number; w: number; h: number } | null> {
@@ -475,8 +574,12 @@ export class WindowsDesktopControlEngine implements DesktopControlEngine {
 	}
 
 	async screenSnapshot(_input: DesktopScreenSnapshotInput, signal?: AbortSignal): Promise<string> {
-		const result = await this.runScript({ mode: "screenshot", excludePid: process.pid }, signal);
+		const result = await this.runScript(
+			{ mode: "screenshot", excludePid: process.pid, ...this.expectedFields() },
+			signal,
+		);
 		assertScriptOk(result);
+		this.rememberWindow(result);
 		const dataUrl = result.dataUrl;
 		if (typeof dataUrl !== "string" || !/^data:image\/(png|jpeg);base64,/.test(dataUrl)) {
 			throw new DesktopControlError("engine_failed", "Windows 跨应用截屏未返回图片");
@@ -486,14 +589,41 @@ export class WindowsDesktopControlEngine implements DesktopControlEngine {
 
 	async act(input: { target: DesktopTarget; action: DesktopAction }, signal?: AbortSignal): Promise<void> {
 		const action = normalizeWindowsAction(input.action);
-		showCursorOverlay();
+		if (this.pendingLaunchTarget) {
+			throw new DesktopControlError(
+				"engine_failed",
+				"launched app window is not available; refusing to act on the user's current window",
+			);
+		}
+		const ownerHwnd = this.expectedWindow?.hwnd;
+		const meta = cursorMetaForAction(input.action);
+		const point = this.overlayPointFor(action);
+		if (ownerHwnd) showCursorOverlay(meta, point, { ownerHwnd });
+		else showCursorOverlay(meta, point);
 		try {
 			if (action.type === "wait") {
 				await waitWithAbort(action.milliseconds, signal);
 				return;
 			}
-			const result = await this.runScript({ mode: "act", action, excludePid: process.pid }, signal);
+			const result = await this.runScript(
+				{
+					mode: "act",
+					action,
+					excludePid: process.pid,
+					...this.expectedFields(),
+				},
+				signal,
+			);
 			assertScriptOk(result);
+			const foreground = parseWindowIdentity(result.foreground);
+			const wasForeground = result.wasForeground === true;
+			if (foreground && wasForeground) {
+				if (!this.expectedWindow) {
+					this.expectedWindow = foreground;
+				} else if (foreground.pid === this.expectedWindow.pid || foregroundMayChange(input.action)) {
+					this.expectedWindow = foreground;
+				}
+			}
 		} finally {
 			scheduleCursorOverlayHide();
 		}
@@ -506,13 +636,38 @@ export class WindowsDesktopControlEngine implements DesktopControlEngine {
 		try {
 			// 名称解析完全在 Windows 脚本里按当前系统已安装应用动态发现，不再维护应用别名表。
 			const result = await this.runScript({ mode: "launch", name }, signal);
-			if (result.ok === true) return { launched: true };
+			if (result.ok === true) {
+				// 启动后尽量在后台锁定新窗口；用户当前使用的窗口焦点保持不动。
+				this.expectedWindow = parseWindowIdentity(result.window);
+				this.pendingLaunchTarget = !this.expectedWindow;
+				return { launched: true };
+			}
 			lastMessage = describeScriptFailure(result);
 		} catch (error) {
 			if (signal?.aborted) return { launched: false, message: "已取消" };
 			lastMessage = error instanceof Error ? error.message : String(error);
 		}
 		return { launched: false, ...(lastMessage !== undefined ? { message: lastMessage } : {}) };
+	}
+
+	async closeApp(input: DesktopCloseAppInput, signal?: AbortSignal): Promise<DesktopCloseAppResult> {
+		const name = normalizeWindowsAppName(input.name);
+		if (signal?.aborted) return { closed: false, message: "已取消" };
+		try {
+			const result = await this.runScript({ mode: "close", name }, signal);
+			if (result.ok === true && result.closed === true) {
+				if (this.expectedWindow) this.expectedWindow = null;
+				return { closed: true };
+			}
+			return { closed: false, message: describeScriptFailure(result) };
+		} catch (error) {
+			if (signal?.aborted) return { closed: false, message: "已取消" };
+			return { closed: false, message: error instanceof Error ? error.message : String(error) };
+		}
+	}
+
+	frontmostWindowOwnerHwnd(): string | null {
+		return this.expectedWindow?.hwnd ?? null;
 	}
 
 	async permissionStatus(): Promise<DesktopPermissionStatus> {

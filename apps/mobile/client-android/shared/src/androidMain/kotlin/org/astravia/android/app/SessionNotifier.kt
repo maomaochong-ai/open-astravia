@@ -15,14 +15,13 @@ import androidx.core.app.RemoteInput
 import androidx.core.content.ContextCompat
 import java.time.LocalTime
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.getPluralString
 import org.jetbrains.compose.resources.getString
 import org.astravia.android.core.nowEpochMs
 import org.astravia.android.domain.remote.RemoteQuestionRequest
+import org.astravia.android.domain.remote.RemoteSessionSummary
 import org.astravia.android.domain.remote.connection.PlatformRemoteLogger
 import org.astravia.android.domain.work.Delivery
 import org.astravia.android.domain.work.HeldAlert
@@ -55,6 +54,8 @@ import org.astravia.android.shared.R
 object SessionNotifier {
     /** The intent extra naming the session a notification opens. */
     const val EXTRA_SESSION_ID = "org.astravia.android.extra.SESSION_ID"
+    /** The paired computer owning that session, so tapping opens the right desktop. */
+    const val EXTRA_DESKTOP_KEY = "org.astravia.android.extra.DESKTOP_KEY"
 
     private const val CHANNEL_SESSIONS = "sessions"
     private const val CHANNEL_LINK = "link"
@@ -71,41 +72,68 @@ object SessionNotifier {
 
     fun watch(context: Context, container: AppContainer, scope: CoroutineScope) {
         // News that came while the app still counted as on screen, in case it was already leaving.
-        var held = emptyList<HeldAlert>()
-        suspend fun announce(alert: SessionAlert) {
-            val state = container.mirror.state.value
+        val held = mutableMapOf<String, List<HeldAlert>>()
+        suspend fun announce(desktopKey: String, alert: SessionAlert) {
+            val state = container.desktopStates.value[desktopKey] ?: return
+            val desktopName = container.desktops.value.firstOrNull { it.id == desktopKey }?.name
             val now = LocalTime.now()
             val delivery =
                 NotificationRules.delivery(alert, state.session(alert.sessionId)?.projectCwd, container.preferences.notifications.value, now.hour * 60 + now.minute)
             if (delivery == Delivery.Skip) return
             val question = (alert as? SessionAlert.NeedsYou)?.let { state.transcript(it.sessionId).pendingQuestion }
-            post(context, alert, question, silent = delivery == Delivery.Silent)
+            post(context, alert, question, desktopKey, desktopName, silent = delivery == Delivery.Silent)
         }
         scope.launch {
-            var last = container.mirror.state.value.sessions
-            container.mirror.state.map { it.sessions }.distinctUntilChanged().collect { sessions ->
-                val alerts = SessionAlerts.between(last, sessions)
-                last = sessions
-                if (container.visible.value) {
-                    // Keep only what the grace window can still post; the app may stay in front for hours.
-                    val now = nowEpochMs()
-                    held = SessionAlerts.recent(held + alerts.map { HeldAlert(it, now) }, now)
-                } else {
-                    alerts.forEach { announce(it) }
+            var last = emptyMap<String, List<RemoteSessionSummary>>()
+            var known = emptySet<String>()
+            container.desktopStates.collect { states ->
+                for ((key, state) in states) {
+                    val previous = last[key]
+                    val isNew = key !in known
+                    last = last + (key to state.sessions)
+                    known = known + key
+                    if (isNew) continue
+                    val alerts = SessionAlerts.between(previous.orEmpty(), state.sessions)
+                    if (alerts.isEmpty()) continue
+                    if (container.visible.value) {
+                        // Keep only what the grace window can still post; the app may stay in front for hours.
+                        val now = nowEpochMs()
+                        held[key] = SessionAlerts.recent(held[key].orEmpty() + alerts.map { HeldAlert(it, now) }, now)
+                    } else {
+                        alerts.forEach { announce(key, it) }
+                    }
+                }
+                val removed = known - states.keys
+                if (removed.isNotEmpty()) {
+                    known = known - removed
+                    last = last.filterKeys { it !in removed }
+                    removed.forEach { held.remove(it) }
                 }
             }
         }
         scope.launch {
             container.visible.drop(1).collect { shown ->
                 if (!shown) {
-                    SessionAlerts.dueOnLeaving(held, container.mirror.state.value.sessions, nowEpochMs()).forEach { announce(it) }
+                    val now = nowEpochMs()
+                    val states = container.desktopStates.value
+                    held.forEach { (key, alerts) ->
+                        val state = states[key] ?: return@forEach
+                        SessionAlerts.dueOnLeaving(alerts, state.sessions, now).forEach { announce(key, it) }
+                    }
                 }
-                held = emptyList()
+                held.clear()
             }
         }
     }
 
-    private suspend fun post(context: Context, alert: SessionAlert, question: RemoteQuestionRequest?, silent: Boolean = false) {
+    private suspend fun post(
+        context: Context,
+        alert: SessionAlert,
+        question: RemoteQuestionRequest?,
+        desktopKey: String,
+        desktopName: String?,
+        silent: Boolean = false,
+    ) {
         if (!allowed(context)) return
         ensureChannels(context)
         val text =
@@ -127,18 +155,19 @@ object SessionNotifier {
                 .setAutoCancel(true)
                 .setCategory(if (alert is SessionAlert.NeedsYou) NotificationCompat.CATEGORY_REMINDER else NotificationCompat.CATEGORY_STATUS)
                 .setPriority(if (alert is SessionAlert.NeedsYou) NotificationCompat.PRIORITY_HIGH else NotificationCompat.PRIORITY_DEFAULT)
-                .setContentIntent(openSession(context, alert.sessionId))
+                .setContentIntent(openSession(context, alert.sessionId, desktopKey))
+        if (!desktopName.isNullOrBlank()) builder.setSubText(desktopName)
         if (prompt != null) builder.setStyle(NotificationCompat.BigTextStyle().bigText(prompt))
         if (question != null && QuickReply.canReply(question)) {
             // Buttons for the options that fit, then a typed reply, answered without opening the app.
             val choices = QuickReply.choices(question)
             choices.forEachIndexed { index, label ->
-                builder.addAction(0, label, reply(context, alert.sessionId, question.requestId, index, label))
+                builder.addAction(0, label, reply(context, desktopKey, alert.sessionId, question.requestId, index, label))
             }
             if (choices.size < QuickReply.MAX_CHOICES) {
                 val input = RemoteInput.Builder(KEY_REPLY).setLabel(getString(Res.string.notify_reply_hint)).build()
                 builder.addAction(
-                    NotificationCompat.Action.Builder(0, getString(Res.string.notify_reply), reply(context, alert.sessionId, question.requestId, TYPED, null))
+                    NotificationCompat.Action.Builder(0, getString(Res.string.notify_reply), reply(context, desktopKey, alert.sessionId, question.requestId, TYPED, null))
                         .addRemoteInput(input)
                         .setAllowGeneratedReplies(false)
                         .build(),
@@ -146,7 +175,7 @@ object SessionNotifier {
             }
         }
         // One notification per session: a newer state replaces the older one.
-        runCatching { NotificationManagerCompat.from(context).notify(alert.sessionId.hashCode(), builder.build()) }
+        runCatching { NotificationManagerCompat.from(context).notify(notificationId(desktopKey, alert.sessionId), builder.build()) }
             .onFailure { PlatformRemoteLogger.warn("session notification failed", mapOf("error" to (it.message ?: it::class.simpleName))) }
         updateSummary(context)
     }
@@ -183,10 +212,11 @@ object SessionNotifier {
     }
 
     /** After an answer from the notification: gone when it arrived, a way back into the app when not. */
-    suspend fun replied(context: Context, sessionId: String, title: String, delivered: Boolean) {
+    suspend fun replied(context: Context, desktopKey: String?, sessionId: String, title: String, delivered: Boolean) {
         val manager = NotificationManagerCompat.from(context)
+        val id = notificationId(desktopKey, sessionId)
         if (delivered) {
-            manager.cancel(sessionId.hashCode())
+            manager.cancel(id)
             updateSummary(context)
             return
         }
@@ -199,20 +229,23 @@ object SessionNotifier {
                 .setContentText(getString(Res.string.notify_reply_failed))
                 .setAutoCancel(true)
                 .setOnlyAlertOnce(true)
-                .setContentIntent(openSession(context, sessionId))
+                .setContentIntent(openSession(context, sessionId, desktopKey))
                 .build()
-        runCatching { manager.notify(sessionId.hashCode(), notification) }
+        runCatching { manager.notify(id, notification) }
     }
 
-    private fun reply(context: Context, sessionId: String, requestId: String, slot: Int, answer: String?): PendingIntent {
+    private fun reply(context: Context, desktopKey: String?, sessionId: String, requestId: String, slot: Int, answer: String?): PendingIntent {
         val intent =
             Intent(context, QuestionReplyReceiver::class.java)
                 .putExtra(EXTRA_SESSION_ID, sessionId)
                 .putExtra(QuestionReplyReceiver.EXTRA_REQUEST_ID, requestId)
-                .apply { if (answer != null) putExtra(QuestionReplyReceiver.EXTRA_ANSWER, answer) }
+                .apply {
+                    if (desktopKey != null) putExtra(EXTRA_DESKTOP_KEY, desktopKey)
+                    if (answer != null) putExtra(QuestionReplyReceiver.EXTRA_ANSWER, answer)
+                }
         // A typed reply needs a mutable intent for the system to add the text to.
         val mutability = if (answer == null) PendingIntent.FLAG_MUTABLE else PendingIntent.FLAG_IMMUTABLE
-        return PendingIntent.getBroadcast(context, 31 * sessionId.hashCode() + slot, intent, PendingIntent.FLAG_UPDATE_CURRENT or mutability)
+        return PendingIntent.getBroadcast(context, notificationId(desktopKey, sessionId) * 31 + slot, intent, PendingIntent.FLAG_UPDATE_CURRENT or mutability)
     }
 
     /** The ongoing notice while the link is kept up in the background. */
@@ -255,14 +288,23 @@ object SessionNotifier {
         Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
 
-    private fun openSession(context: Context, sessionId: String?): PendingIntent {
+    private fun notificationId(desktopKey: String?, sessionId: String): Int =
+        (desktopKey.orEmpty() + ":" + sessionId).hashCode()
+
+    private fun openSession(context: Context, sessionId: String?, desktopKey: String? = null): PendingIntent {
         val intent =
             (context.packageManager.getLaunchIntentForPackage(context.packageName) ?: Intent())
                 .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-                .apply { if (sessionId != null) putExtra(EXTRA_SESSION_ID, sessionId) }
+                .apply {
+                    if (sessionId != null) {
+                        putExtra(EXTRA_SESSION_ID, sessionId)
+                        if (desktopKey != null) putExtra(EXTRA_DESKTOP_KEY, desktopKey)
+                    }
+                }
+        val requestCode = if (sessionId == null) 0 else notificationId(desktopKey, sessionId)
         return PendingIntent.getActivity(
             context,
-            sessionId?.hashCode() ?: 0,
+            requestCode,
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )

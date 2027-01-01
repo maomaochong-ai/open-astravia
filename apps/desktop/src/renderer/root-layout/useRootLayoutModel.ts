@@ -59,6 +59,7 @@ import {
 } from "../shared/store/atoms";
 import { recordRecentSessionVisitAtom } from "../shared/store/recent-sessions-atoms";
 import { startSpaceStoreSync } from "../shared/store/space-store-sync";
+import { revealNewSessionTab, revealSessionTab } from "../shared/store/standalone-activity-atoms";
 import { showToast } from "../shared/store/toast-atoms";
 import { shouldShowChatRoutePending } from "./chat-route-pending";
 import { syncPendingInteractions } from "./pending-interaction-sync";
@@ -201,6 +202,16 @@ export function useRootLayoutModel(): RootLayoutModel {
 	// 接力消费，renderer 不再需要全局出队调度器。
 	// 会话打开/发送的唯一挂载点。ChatPage 与新会话页走模块级 ref，避免再挂一份。
 	const { openSession, sendMessage } = useSessionManager();
+	// 侧栏 / 项目列表 / 命令面板打开已有会话时，先让目标会话回到「会话」标签；
+	// 已打开的面板标签与独立模式布局保持不变。
+	const onOpenSession = useCallback(
+		(...args: Parameters<typeof openSession>) => {
+			const [, sessionPath] = args;
+			if (sessionPath) revealSessionTab(sessionPath);
+			return openSession(...args);
+		},
+		[openSession],
+	);
 
 	useEffect(() => {
 		if (!hasUnsavedFileChanges) return;
@@ -289,6 +300,7 @@ export function useRootLayoutModel(): RootLayoutModel {
 	useEffect(() => {
 		return window.astravia.notification.onNavigate((payload) => {
 			if (payload.type === "agent-turn-complete" || payload.type === "agent-question-pending") {
+				revealSessionTab(payload.sessionPath);
 				void openSession(payload.cwd, payload.sessionPath);
 				return;
 			}
@@ -496,6 +508,7 @@ export function useRootLayoutModel(): RootLayoutModel {
 						// 默认走「对话」项目的 NewSession 页面；若主进程尚未返回 cwd，退回第一个项目。
 						const target = defaultCwdRef.current || projectsRef.current[0]?.cwd;
 						if (target) {
+							revealNewSessionTab(target);
 							void navigate(newSessionTarget(target));
 						}
 						break;
@@ -564,7 +577,7 @@ export function useRootLayoutModel(): RootLayoutModel {
 			toggleSidebar,
 		},
 		narrow,
-		onOpenSession: openSession,
+		onOpenSession,
 		overlayOpen,
 		routePending: shouldShowChatRoutePending({
 			hasActiveSession: Boolean(activeSession),

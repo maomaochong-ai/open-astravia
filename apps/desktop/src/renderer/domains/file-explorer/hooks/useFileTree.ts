@@ -30,6 +30,21 @@ const activeDirWatchers = new Map<string, { readonly dir: string; refs: number }
  */
 const expandedDirsByRoot = new Map<string, Set<string>>();
 
+function sameDirEntries(previous: readonly FsEntry[] | undefined, next: readonly FsEntry[]): boolean {
+	if (!previous || previous.length !== next.length) return false;
+	return previous.every((entry, index) => {
+		const other = next[index];
+		return (
+			other !== undefined &&
+			entry.name === other.name &&
+			entry.path === other.path &&
+			entry.isDirectory === other.isDirectory &&
+			entry.size === other.size &&
+			entry.modifiedAt === other.modifiedAt
+		);
+	});
+}
+
 function retainDirWatcher(key: string, dir: string): void {
 	const current = activeDirWatchers.get(key);
 	if (current) {
@@ -124,16 +139,21 @@ export function useFileTree(cwdOverride?: string | null) {
 			loadSequenceRef.current.set(dirPath, sequence);
 			const isLatest = () => loadSequenceRef.current.get(dirPath) === sequence;
 			const task = (async () => {
-				setLoadingDirs((prev) => new Set([...prev, dirPath]));
+				setLoadingDirs((prev) => (prev.has(dirPath) ? prev : new Set([...prev, dirPath])));
 				try {
 					const entries = await window.astravia.fs.readDir(dirPath);
 					if (!isLatest()) return;
-					setCache((prev) => new Map([...prev, [dirPath, entries as FsEntry[]]]));
+					const nextEntries = entries as FsEntry[];
+					setCache((prev) => {
+						if (sameDirEntries(prev.get(dirPath), nextEntries)) return prev;
+						return new Map([...prev, [dirPath, nextEntries]]);
+					});
 				} catch (err) {
 					console.error("Failed to load directory:", dirPath, err);
 				} finally {
 					if (isLatest()) {
 						setLoadingDirs((prev) => {
+							if (!prev.has(dirPath)) return prev;
 							const next = new Set(prev);
 							next.delete(dirPath);
 							return next;

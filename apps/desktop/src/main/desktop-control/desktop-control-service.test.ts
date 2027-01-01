@@ -24,6 +24,9 @@ function createFakeEngine(state: FakeEngineState): DesktopControlEngine {
 		async launchApp() {
 			return { launched: true };
 		},
+		async closeApp() {
+			return { closed: true };
+		},
 		async permissionStatus(): Promise<DesktopPermissionStatus> {
 			return {
 				supported: true,
@@ -71,6 +74,39 @@ describe("DesktopControlService", () => {
 		expect(presenter).toHaveBeenLastCalledWith({ bounds: null, annotations: [] });
 		await expect(service.overlay({ target: "own-window", annotations: [] })).rejects.toMatchObject({
 			code: "invalid_request",
+		});
+	});
+
+	it("forwards closeApp and passes the target window handle to the guide overlay", async () => {
+		const state: FakeEngineState = {
+			elements: [element],
+			accessibility: true,
+			screenRecording: true,
+			executed: [],
+		};
+		const presenter = vi.fn();
+		const closeApp = vi.fn(async () => ({ closed: true }));
+		const engine: DesktopControlEngine = {
+			...createFakeEngine(state),
+			closeApp,
+			async frontmostWindowBounds() {
+				return { x: 10, y: 20, w: 800, h: 600 };
+			},
+			frontmostWindowOwnerHwnd() {
+				return "777";
+			},
+		};
+		const service = new DesktopControlService(engine, noopLogger, presenter);
+		await expect(service.closeApp({ name: "Notepad" })).resolves.toEqual({ closed: true });
+		expect(closeApp).toHaveBeenCalledWith({ name: "Notepad" }, undefined);
+		await service.overlay({
+			target: "frontmost",
+			annotations: [{ kind: "point", point: { x: 500, y: 250 }, label: "发送", step: 1 }],
+		});
+		expect(presenter).toHaveBeenLastCalledWith({
+			bounds: { x: 10, y: 20, w: 800, h: 600 },
+			annotations: [{ kind: "point", point: { x: 500, y: 250 }, label: "发送", step: 1 }],
+			ownerHwnd: "777",
 		});
 	});
 

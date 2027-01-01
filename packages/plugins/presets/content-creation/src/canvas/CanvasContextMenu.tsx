@@ -51,6 +51,16 @@ function useContextMenuKeyboard(menuRef: React.RefObject<HTMLDivElement | null>,
 	useEffect(() => {
 		menuRef.current?.focus();
 	}, [menuRef]);
+	useEffect(() => {
+		if (!onClose) return;
+		const onPointerDown = (event: PointerEvent) => {
+			const target = event.target;
+			if (target instanceof Node && menuRef.current?.contains(target)) return;
+			onClose();
+		};
+		window.addEventListener("pointerdown", onPointerDown, true);
+		return () => window.removeEventListener("pointerdown", onPointerDown, true);
+	}, [onClose]);
 	const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
 		const items = Array.from(
 			event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not([disabled])'),
@@ -96,6 +106,10 @@ export function NodeCanvasContextMenu({
 			style={{ left, top }}
 			data-testid="canvas-context-menu"
 			onKeyDown={onKeyDown}
+			onContextMenu={(event) => {
+				event.preventDefault();
+				event.stopPropagation();
+			}}
 			onPointerDown={(event) => event.stopPropagation()}
 		>
 			<ContextAction
@@ -156,6 +170,10 @@ export function EdgeCanvasContextMenu({ left, top, onDelete, onClose }: EdgeCanv
 			style={{ left, top }}
 			data-testid="canvas-context-menu"
 			onKeyDown={onKeyDown}
+			onContextMenu={(event) => {
+				event.preventDefault();
+				event.stopPropagation();
+			}}
 			onPointerDown={(event) => event.stopPropagation()}
 		>
 			<ContextAction

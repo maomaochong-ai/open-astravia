@@ -24,6 +24,8 @@ export interface ChatViewModel {
 	pendingLabel?: string;
 	rootClassName?: string;
 	sessionId: string | null;
+	/** 独立模式按它记布局：会话路径；会话还在创建时沿用新会话页的标识。 */
+	standaloneScope: string | null;
 	workSurface: WorkSurfaceScope | null;
 }
 

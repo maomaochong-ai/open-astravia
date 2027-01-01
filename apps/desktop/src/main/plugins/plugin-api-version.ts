@@ -40,8 +40,14 @@
  *   `useActivityTab()` 的 `layout`：标签卡此刻停靠在右侧、在独立模式里占满页面，还是浮窗；
  *   `registerActivityTab` 的 `conversationDock`：独立模式下把会话输入框浮在这张卡上。
  * - 2.27.0：`useActivityTab()` 的 `setConversationDockVisible`：标签卡临时隐藏自己声明的悬浮对话。
+ * - 2.28.0：`ctx.conversation.presentTurn`：插件在会话时间线发布只读的最终结果卡片。
+ * - 2.29.0：`ctx.ui.registerRecordView` / `openRecordView`：插件在对话区独立记录页渲染记录；
+ *   `PluginConversationTurn.recordRef`：结果卡片直接打开对应记录。
+ * - 2.30.0：`ctx.desktopControl.closeApp`：按应用名关闭外部应用窗口（不激活、不抢焦点）。
+ * - 2.31.0：`ctx.speech.speak`：插件调用宿主系统语音合成播报回复；
+ *   `PluginRecordViewProps.renderMessageList`：记录页复用宿主消息列表的流式消息渲染。
  *
  * 清单校验对未知字段 fail-closed。
  * 旧宿主才能给出明确的版本错误。
  */
-export const PLUGIN_API_VERSION = "2.27.0";
+export const PLUGIN_API_VERSION = "2.31.0";

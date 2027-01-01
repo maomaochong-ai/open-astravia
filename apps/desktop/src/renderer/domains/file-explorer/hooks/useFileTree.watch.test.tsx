@@ -115,6 +115,21 @@ describe("useFileTree 目录监听", () => {
 		expect(fs.readDir).toHaveBeenLastCalledWith("C:/Work/App");
 	});
 
+	it("目录监听读回相同内容时保持缓存引用，避免整棵树重渲染闪烁", async () => {
+		const { store } = mountTree("/repo/stable");
+		await act(async () => {
+			await Promise.resolve();
+		});
+		const first = store.get(fileTreeCacheAtom);
+		await act(async () => {
+			fs.emitDirChanged("/repo/stable");
+			vi.advanceTimersByTime(200);
+			await Promise.resolve();
+		});
+		expect(fs.readDir).toHaveBeenCalledTimes(2);
+		expect(store.get(fileTreeCacheAtom)).toBe(first);
+	});
+
 	it("切换工作区只放掉旧目录的监听，不重建当前目录的 watcher", async () => {
 		const { rerenderWith } = mountTree("/repo/one");
 		await act(async () => {

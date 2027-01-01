@@ -37,6 +37,11 @@ export interface RequestOptions {
 	timeoutMs?: number;
 }
 
+/** Background cloud polls treat offline/network failures as routine and retry later. */
+export function isTransientNetworkError(error: unknown): boolean {
+	return error instanceof Error && error.message === "网络异常，请稍后重试";
+}
+
 /**
  * 所有 `/api/v1` 请求经主进程代理：凭据只在主进程附带与刷新，
  * 渲染层只看到业务状态码与响应数据。401 由主进程广播 unauthorized，

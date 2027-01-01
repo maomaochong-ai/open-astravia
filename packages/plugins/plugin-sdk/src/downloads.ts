@@ -23,6 +23,29 @@ export interface PluginDownloadStartParams {
 	overwrite?: boolean;
 	headers?: Record<string, string>;
 	saveDir?: string;
+	size?: number;
+}
+
+export type PluginModelSourceMirrorMode = "auto" | "cn" | "direct";
+
+export interface PluginModelSourceRequest {
+	readonly hfRepo: string;
+	readonly hfRevision?: string;
+	readonly hfFile?: string;
+	readonly mirrorMode?: PluginModelSourceMirrorMode;
+}
+
+export interface PluginModelSourceFile {
+	readonly url: string;
+	readonly filename: string;
+	readonly path: string;
+	readonly size: number;
+}
+
+export interface PluginModelSourceResult {
+	readonly mirror: "cn" | "direct";
+	readonly endpoint: string;
+	readonly files: PluginModelSourceFile[];
 }
 
 export interface PluginDownloadEvent {
@@ -44,5 +67,7 @@ export interface PluginDownloadsApi {
 	openFile(id: string): Promise<void>;
 	showInFolder(id: string): Promise<void>;
 	getDefaultDir(): Promise<string>;
+	/** 宿主侧解析 HuggingFace 仓库文件清单与镜像，避开渲染层 CORS 限制。 */
+	resolveModelSources?(request: PluginModelSourceRequest): Promise<PluginModelSourceResult>;
 	onEvent(listener: (event: PluginDownloadEvent) => void): Disposable;
 }

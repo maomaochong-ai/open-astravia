@@ -1,6 +1,8 @@
-import { useSyncExternalStore } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import type { JSX } from "react";
 import { getFarsightActivityStore } from "./activity-store";
+import { FarsightCursorOverlay } from "./cursor-overlay";
+import { useFarsightTranslation } from "./i18n";
 import type { ActiveExecution, OperationStep } from "./model";
 
 interface OverlayState {
@@ -96,29 +98,77 @@ function AnnotationMark({ step }: { step: OperationStep }): JSX.Element | null {
  * 不拦截鼠标事件，位于悬浮胶囊之下。
  */
 export function FarsightGuideOverlay(): JSX.Element | null {
+	const { t } = useFarsightTranslation();
 	const { active, annotations, answer } = useOverlayState();
+	const [dismissedActiveId, setDismissedActiveId] = useState<string | null>(null);
+	const activeDismissed = Boolean(active?.id) && active?.id === dismissedActiveId;
 	const targets =
-		active && active.target === "own-window"
+		active && !activeDismissed && active.target === "own-window"
 			? active.steps.filter((step) => step.guide === "target" && step.status === "confirm")
 			: [];
 	const items = [...annotations, ...targets];
-	if (items.length === 0 && !answer) return null;
+	const dismiss = useCallback(() => {
+		setDismissedActiveId(active?.id ?? null);
+		getFarsightActivityStore()?.clearAnnotations();
+		window.dispatchEvent(new Event("astravia:farsight-overlay-dismiss"));
+	}, [active?.id]);
+	useEffect(() => {
+		if (active?.id === dismissedActiveId) return;
+		if (dismissedActiveId !== null) setDismissedActiveId(null);
+	}, [active?.id, dismissedActiveId]);
+	useEffect(() => {
+		if (items.length === 0 && !answer && !active) return;
+		const onPointerDown = (event: PointerEvent): void => {
+			if (!event.isTrusted) return;
+			const target = event.target as HTMLElement | null;
+			if (target?.closest("[data-farsight-capsule]")) return;
+			if (target?.closest("[data-farsight-confirm]")) return;
+			if (target?.closest("[data-guide-dismiss]")) return;
+			dismiss();
+		};
+		const onKeyDown = (event: KeyboardEvent): void => {
+			if (event.key !== "Escape" || event.defaultPrevented) return;
+			dismiss();
+		};
+		window.addEventListener("pointerdown", onPointerDown, true);
+		window.addEventListener("keydown", onKeyDown, true);
+		return () => {
+			window.removeEventListener("pointerdown", onPointerDown, true);
+			window.removeEventListener("keydown", onKeyDown, true);
+		};
+	}, [active, answer, dismiss, items.length]);
+	if (items.length === 0 && !answer) return <FarsightCursorOverlay active={active} hidden={activeDismissed} />;
 	return (
-		<div
-			data-farsight-guide-overlay=""
-			className="pointer-events-none fixed inset-0 z-[9998]"
-		>
-			{answer && (
-				<div
-					data-guide="answer"
-					className="absolute top-6 left-1/2 max-w-[520px] -translate-x-1/2 rounded-xl border border-[var(--border)] bg-[var(--card)]/95 px-4 py-2.5 text-[13px] leading-6 text-[var(--foreground)] shadow-lg backdrop-blur"
-				>
-					{answer}
-				</div>
-			)}
-			{items.map((step, index) => (
-				<AnnotationMark key={step.id ?? `${step.text}-${index}`} step={step} />
-			))}
-		</div>
+		<>
+			<FarsightCursorOverlay active={active} hidden={activeDismissed} />
+			<div
+				data-farsight-guide-overlay=""
+				className="pointer-events-none fixed inset-0 z-[9998]"
+			>
+				{answer && (
+					<div
+						data-guide="answer"
+						className="absolute top-6 left-1/2 max-w-[520px] -translate-x-1/2 rounded-xl border border-[var(--border)] bg-[var(--card)]/95 px-4 py-2.5 text-[13px] leading-6 text-[var(--foreground)] shadow-lg backdrop-blur"
+					>
+						<div className="flex items-start gap-2">
+							<span className="min-w-0 flex-1">{answer}</span>
+							<button
+								type="button"
+								data-guide-dismiss=""
+								aria-label={t("overlay.dismiss")}
+								title={t("overlay.dismiss")}
+								onClick={dismiss}
+								className="pointer-events-auto -mt-0.5 shrink-0 rounded-full p-1 text-[var(--muted-foreground)] hover:bg-foreground/[0.08] hover:text-[var(--foreground)]"
+							>
+								<span className="icon-[tabler--x] block h-3.5 w-3.5" />
+							</button>
+						</div>
+					</div>
+				)}
+				{items.map((step, index) => (
+					<AnnotationMark key={step.id ?? `${step.text}-${index}`} step={step} />
+				))}
+			</div>
+		</>
 	);
 }

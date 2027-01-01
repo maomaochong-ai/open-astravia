@@ -8,12 +8,42 @@ import {
 	filePreviewContextReadonlyAtom,
 	inlineFilePreviewAtom,
 	inlineFilePreviewContextReadonlyAtom,
+	openFileInActivityWorkspaceAtom,
 	openInlineFilePreviewAtom,
 	openReferencedFileAtom,
 } from "./file-preview-atoms";
+import {
+	standaloneActivityByScopeAtom,
+	standaloneActivityHostAtom,
+	standaloneActivityViewAtom,
+} from "./standalone-activity-atoms";
 
 const source = "/docs/guide.md";
 const referenced = "/docs/other.md";
+
+describe("openFileInActivityWorkspaceAtom", () => {
+	it("switches to the file tab in standalone mode and keeps the file preview", () => {
+		const store = createStore();
+		store.set(standaloneActivityHostAtom, {
+			scope: "session-a",
+			workspaceId: "/project",
+			tabs: [{ key: "file", label: "Files" }],
+			offBar: [],
+		});
+		store.set(
+			standaloneActivityByScopeAtom,
+			new Map([["session-a", { enabled: true, keys: ["file"], active: null }]]),
+		);
+
+		store.set(openFileInActivityWorkspaceAtom, { workspaceId: "/project", path: "/project/待办清单.md" });
+
+		expect(store.get(standaloneActivityViewAtom).active).toBe("file");
+		expect(store.get(inlineFilePreviewContextReadonlyAtom)).toEqual({
+			items: [{ name: "待办清单.md", path: "/project/待办清单.md" }],
+			index: 0,
+		});
+	});
+});
 
 describe("openReferencedFileAtom", () => {
 	it("swaps the inline preview when that is the surface showing the source document", () => {
@@ -169,5 +199,88 @@ describe("内嵌预览的宽度", () => {
 
 		store.set(preview.closeInlineFilePreviewAtom);
 		expect(width()).toBe(activity.ACTIVITY_PANEL_DEFAULT_WIDTH);
+	});
+});
+
+/**
+ * 文件 tab 的生命周期与预览记忆都在 store 里：
+ * 进入 cwd / 全部离场 / 默认预览都要以 store 的实时状态为准，不能依赖组件渲染闭包或模块级计数。
+ */
+describe("内嵌预览的跨标签记忆", () => {
+	async function memory() {
+		vi.resetModules();
+		const activity = await import("./activity-atoms");
+		const preview = await import("./file-preview-atoms");
+		const store = createStore();
+		store.set(activity.setActivityPanelWidthTabAtom, "file");
+		return { preview, store };
+	}
+
+	it("restore reports whether it restored a remembered preview", async () => {
+		const { preview, store } = await memory();
+		store.set(preview.openInlineFilePreviewAtom, { name: "a.ts", path: "/p/a.ts" });
+		store.set(preview.rememberInlineFilePreviewAtom, "/p");
+		expect(store.set(preview.restoreInlineFilePreviewAtom, "/p")).toBe(true);
+		expect(store.set(preview.restoreInlineFilePreviewAtom, "/p")).toBe(false);
+	});
+
+	it("entering a cwd keeps a newer preview that was already opened", async () => {
+		const { preview, store } = await memory();
+		store.set(preview.openInlineFilePreviewAtom, { name: "old.ts", path: "/p/old.ts" });
+		store.set(preview.rememberInlineFilePreviewAtom, "/p");
+		store.set(preview.openInlineFilePreviewAtom, { name: "new.ts", path: "/p/new.ts" });
+
+		expect(store.set(preview.enterFileTabPreviewAtom, "/p")).toBe(false);
+		expect(store.get(preview.inlineFilePreviewContextReadonlyAtom)?.items[0]?.path).toBe("/p/new.ts");
+	});
+
+	it("remembers the previous cwd's preview when the file tab switches workspace", async () => {
+		const { preview, store } = await memory();
+		store.set(preview.enterFileTabPreviewAtom, "/a");
+		store.set(preview.openInlineFilePreviewAtom, { name: "a.ts", path: "/a/a.ts" });
+
+		expect(store.set(preview.enterFileTabPreviewAtom, "/b")).toBe(false);
+		expect(store.get(preview.inlineFilePreviewContextReadonlyAtom)).toBeNull();
+
+		expect(store.set(preview.enterFileTabPreviewAtom, "/a")).toBe(true);
+		expect(store.get(preview.inlineFilePreviewContextReadonlyAtom)?.items[0]?.path).toBe("/a/a.ts");
+	});
+
+	it("only collapses the preview after the last file tab leaves", async () => {
+		const { preview, store } = await memory();
+		store.set(preview.enterFileTabPreviewAtom, "/p");
+		store.set(preview.retainFileTabPreviewAtom);
+		store.set(preview.retainFileTabPreviewAtom);
+		store.set(preview.openInlineFilePreviewAtom, { name: "a.ts", path: "/p/a.ts" });
+
+		expect(store.set(preview.releaseFileTabPreviewAtom)).toBe(1);
+		store.set(preview.finalizeFileTabPreviewAtom, "/p");
+		expect(store.get(preview.inlineFilePreviewAtom)?.path).toBe("/p/a.ts");
+
+		expect(store.set(preview.releaseFileTabPreviewAtom)).toBe(0);
+		store.set(preview.finalizeFileTabPreviewAtom, "/p");
+		expect(store.get(preview.inlineFilePreviewAtom)).toBeNull();
+
+		expect(store.set(preview.enterFileTabPreviewAtom, "/p")).toBe(true);
+		expect(store.get(preview.inlineFilePreviewAtom)?.path).toBe("/p/a.ts");
+	});
+
+	it("default preview never overwrites a live or a remembered preview", async () => {
+		const { preview, store } = await memory();
+		const ctx = { items: [{ name: "root.ts", path: "/p/root.ts" }], index: 0 };
+
+		store.set(preview.openInlineFilePreviewAtom, { name: "old.ts", path: "/p/old.ts" });
+		store.set(preview.rememberInlineFilePreviewAtom, "/p");
+		expect(store.set(preview.openDefaultInlineFilePreviewAtom, { cwd: "/p", ctx })).toBe(false);
+		expect(store.get(preview.inlineFilePreviewAtom)).toBeNull();
+
+		store.set(preview.openInlineFilePreviewAtom, { name: "new.ts", path: "/p/new.ts" });
+		expect(store.set(preview.openDefaultInlineFilePreviewAtom, { cwd: "/p", ctx })).toBe(false);
+		expect(store.get(preview.inlineFilePreviewAtom)?.path).toBe("/p/new.ts");
+
+		store.set(preview.closeInlineFilePreviewAtom);
+		store.set(preview.forgetInlineFilePreviewAtom, "/p");
+		expect(store.set(preview.openDefaultInlineFilePreviewAtom, { cwd: "/p", ctx })).toBe(true);
+		expect(store.get(preview.inlineFilePreviewAtom)?.path).toBe("/p/root.ts");
 	});
 });

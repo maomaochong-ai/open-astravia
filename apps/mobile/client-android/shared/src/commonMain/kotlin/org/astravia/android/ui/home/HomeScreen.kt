@@ -89,6 +89,7 @@ import org.astravia.android.resources.Res
 import org.astravia.android.resources.app_name
 import org.astravia.android.resources.cancel
 import org.astravia.android.resources.close
+import org.astravia.android.resources.computers
 import org.astravia.android.resources.home_connect_computer
 import org.astravia.android.resources.home_no_results
 import org.astravia.android.resources.home_no_results_hint
@@ -467,6 +468,11 @@ fun remoteEntry(onClick: () -> Unit) = HomeEntry(Icons.Outlined.DesktopWindows, 
 fun connectComputerEntry(computerName: String? = null, onClick: () -> Unit) =
     HomeEntry(Icons.Outlined.QrCodeScanner, stringResource(Res.string.home_connect_computer), "home.connect", onClick, detail = computerName)
 
+/** Home's way to switch between paired computers. */
+@Composable
+fun computersEntry(computerName: String? = null, onClick: () -> Unit) =
+    HomeEntry(Icons.Outlined.DesktopWindows, stringResource(Res.string.computers), "home.desktops", onClick, detail = computerName)
+
 /**
  * The name beside [connectComputerEntry]: the paired computer's, and nothing while unpaired
  * or when the record has no name. An earlier computer can still be remembered after unpairing.
@@ -485,10 +491,12 @@ fun homeEntries(
     onNewSession: () -> Unit,
     onConnect: () -> Unit,
     onRemote: (() -> Unit)?,
+    onComputers: (() -> Unit)? = null,
 ): List<HomeEntry> =
     listOfNotNull(
         newSessionEntry(projectName, onNewSession),
         connectComputerEntry(computerName, onConnect),
+        onComputers?.let { computersEntry(computerName, it) },
         onRemote?.let { remoteEntry(it) },
     )
 

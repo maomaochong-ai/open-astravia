@@ -75,7 +75,7 @@ function section(id: string): HTMLElement {
 	return element;
 }
 
-describe("赞助供应商", () => {
+describe("广告位", () => {
 	it("还没有模型服务时只给介绍和快捷链接", async () => {
 		renderSection();
 		expect(await screen.findByText("sponsoredProviders")).toBeTruthy();
@@ -106,7 +106,7 @@ describe("赞助供应商", () => {
 		expect(screen.queryByText("sponsoredProviders")).toBeNull();
 	});
 
-	it("ModelGo 赞助配置显示在赞助供应商分组里，带官网链接、开关与 API Key 入口", async () => {
+	it("ModelGo 赞助配置显示在广告位分组里，带官网链接、开关与 API Key 入口", async () => {
 		sponsors = [MODELGO];
 		providers = [
 			preset("openai", "OpenAI"),

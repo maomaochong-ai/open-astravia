@@ -56,16 +56,6 @@ describe("invite mailbox", () => {
 		expect((await SELF.fetch(`https://relay.test/v2/invite/${boxId}`)).status).toBe(404);
 	});
 
-	it("accepts the pre-rename token header so an older client keeps working", async () => {
-		const boxId = inviteBoxId("LEGACY99");
-		const envelope = await sealInvite("astravia://pair?v=2", "LEGACY99", "000111");
-
-		expect((await putWithHeader(boxId, { envelope }, token, "X-Vetta-Invite-Token")).status).toBe(204);
-		expect((await SELF.fetch(`https://relay.test/v2/invite/${boxId}`)).status).toBe(200);
-		expect((await putWithHeader(boxId, null, token, "X-Vetta-Invite-Token", "DELETE")).status).toBe(204);
-		expect((await SELF.fetch(`https://relay.test/v2/invite/${boxId}`)).status).toBe(404);
-	});
-
 	it("stops handing an invite out after ten reads", async () => {
 		const boxId = inviteBoxId("READ1234");
 		const envelope = await sealInvite("astravia://pair?v=2", "READ1234", "123456");

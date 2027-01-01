@@ -1,6 +1,6 @@
 {
 	"name": "@astravia/desktop",
-	"version": "0.6.78",
+	"version": "0.6.79",
 	"description": "Astravia Desktop App",
 	"desktopName": "astravia.desktop",
 	"author": "Astravia",
@@ -270,6 +270,7 @@
 		"@iconify-json/material-icon-theme": "^1.2.78",
 		"@iconify-json/mdi": "^1.2.3",
 		"@iconify-json/tabler": "^1.2.46",
+		"@iconify-json/vscode-icons": "^1.2.59",
 		"@iconify/tailwind4": "^1.0.6",
 		"@sentry/vite-plugin": "^5.4.0",
 		"@tailwindcss/vite": "^4.1.12",

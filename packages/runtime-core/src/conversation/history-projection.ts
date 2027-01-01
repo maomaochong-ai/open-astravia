@@ -169,6 +169,14 @@ function appendEntryHistory(
 			return;
 		}
 		if (entry.customType === TURN_FAILED_TYPE) appendTurnFailedHistory(history, entry);
+		if (entry.customType === "astravia.plugin-turn.v1") {
+			history.push({
+				type: "custom_marker",
+				customType: entry.customType,
+				...(entry.data === undefined ? {} : { details: entry.data }),
+				timestamp: entry.timestamp,
+			});
+		}
 		return;
 	}
 	if (entry.type === "custom_message") appendCustomMessageHistory(history, entry);

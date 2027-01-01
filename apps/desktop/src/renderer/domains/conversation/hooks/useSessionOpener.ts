@@ -326,6 +326,9 @@ export function useSessionOpener(): SessionOpenerController {
 			// 渲染端却只有尾部片段，最终整段早期历史被当成已显示而永远缺失。
 			let previewHistoryCursor: HistoryCursor | null = null;
 			let previewCommittedItems: ChatConversationItem[] | null = null;
+			// 大文件只提交尾部片段：完整历史改由 attach 延迟回传并由空闲任务取齐，避免打开当天
+			// 同步克隆数十 MB 历史阻塞发送气泡上屏。
+			let previewDeferredFull = false;
 			let resolvePreviewFirstScreen: (() => void) | undefined;
 			const previewFirstScreen = new Promise<void>((resolve) => {
 				resolvePreviewFirstScreen = resolve;
@@ -345,9 +348,11 @@ export function useSessionOpener(): SessionOpenerController {
 				const fullRevision = nextConversationHistoryRevision();
 				previewPresentation = presentSessionPreview({
 					isCurrent: () => myOpenToken === getOpenSessionToken(),
+					skipTruncatedFullRead: true,
 					readTail: () => window.astravia.session.openViewerTail(sessionPath),
 					readFull: () => window.astravia.session.openViewer(sessionPath),
 					onTail: async (history) => {
+						previewDeferredFull = true;
 						markSessionSwitch("session-preview-tail-loaded");
 						dispatchConversationFeed({
 							type: "history.loaded",
@@ -682,7 +687,51 @@ export function useSessionOpener(): SessionOpenerController {
 					const shown = store.get(conversationFeedAtom).items;
 					let items: ReturnType<typeof fullHistoryToChat> | typeof shown;
 					let historyCursor: HistoryCursor | null = null;
-					if (snapshot.historyUnchanged && previewHistoryCursor && previewCommittedItems) {
+					if (snapshot.historyDeferred && !snapshot.runningTurnId) {
+						// 超大旧会话按回合边界分页拉取更早历史并逐页 prepend：每次 IPC 只传一小页，
+						// 不再一次性克隆整份历史阻塞渲染线程；尾部片段与发送气泡始终可见。
+						let before: number | undefined;
+						let cursor: HistoryCursor | null = null;
+						for (;;) {
+							const page = await window.astravia.session.getHistoryPage(sessionId, {
+								...(before === undefined ? {} : { before }),
+								limit: 160,
+							});
+							if (myOpenToken !== getOpenSessionToken()) {
+								releaseFeedWrites(sessionId);
+								return;
+							}
+							cursor = page.cursor;
+							if (page.items.length > 0) {
+								dispatchConversationFeed(
+									{
+										type: "history.prepended",
+										runtimeId: sessionId,
+										items: fullHistoryToChat(page.items),
+									},
+									store,
+								);
+							}
+							if (page.nextBefore === null) break;
+							if (before !== undefined && page.nextBefore >= before) break;
+							before = page.nextBefore;
+							await new Promise<void>((resolve) => window.setTimeout(resolve, 0));
+						}
+						if (cursor) seedHistoryCursor(sessionId, cursor);
+						markSessionSwitch("session-history-paged");
+						releaseFeedWrites(sessionId);
+						return;
+					}
+					if (snapshot.historyDeferred) {
+						// 运行中的旧会话需要 attach 快照语义，保留一次性拉取路径。
+						const history = await window.astravia.session.getFullHistory(sessionId);
+						if (myOpenToken !== getOpenSessionToken()) {
+							releaseFeedWrites(sessionId);
+							return;
+						}
+						historyCursor = historyCursorOf(history);
+						items = await fullHistoryToChatAsync(history);
+					} else if (snapshot.historyUnchanged && previewHistoryCursor && previewCommittedItems) {
 						// 主进程确认历史与预览游标一致：整份历史没有再过一次 IPC，直接沿用已提交的完整预览。
 						// 不能用当前 feed：它可能混有本地乐观消息，或在完整预览提交前只有尾部片段。
 						items = previewCommittedItems;
@@ -736,14 +785,22 @@ export function useSessionOpener(): SessionOpenerController {
 					releaseFeedWrites(sessionId);
 				};
 				const runAttach = (): void => {
-					void attach().catch((error: unknown) => {
-						console.error("[useSessionOpener] apply attach snapshot failed", error);
-						releaseFeedWrites(sessionId);
-					});
+					void attach()
+						.catch((error: unknown) => {
+							console.error("[useSessionOpener] apply attach snapshot failed", error);
+						})
+						.finally(() => releaseFeedWrites(sessionId));
 				};
 				// A new session has nothing to map, and a running Turn streams onto this
 				// snapshot, so neither waits.
-				if (sessionPath === undefined || snapshot.runningTurnId) {
+				if (sessionPath === undefined) {
+					runAttach();
+					return;
+				}
+				if (snapshot.runningTurnId) {
+					// 已有会话的完整历史映射是异步的；重放的事件必须等快照落地后再放行，
+					// 否则先到的实时回合会被随后的 feed.attached 当成未落盘内容清掉。
+					holdFeedWrites(sessionId);
 					runAttach();
 					return;
 				}
@@ -772,6 +829,7 @@ export function useSessionOpener(): SessionOpenerController {
 							onEvent: createSessionEventHandler(sessionId),
 						},
 						isExistingSessionOpen ? previewHistoryCursor : null,
+						previewDeferredFull ? { deferHistory: true } : undefined,
 					);
 				} catch (error) {
 					failSessionHydration("subscribe", error);

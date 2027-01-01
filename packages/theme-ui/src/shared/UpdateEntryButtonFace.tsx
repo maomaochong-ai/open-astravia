@@ -47,7 +47,7 @@ const FACE_CLASS: Record<UpdateEntryPhase, string> = {
 	error: "hidden",
 };
 
-/** 图标沿用上游箭头；就绪换成重启，失败态用危险圆圈。下载中没有图标，交给液面。 */
+/** 可用时使用下载箭头；就绪换成重启，失败态用危险圆圈。下载中没有图标，交给液面。 */
 const GLYPH_CLASS: Record<Exclude<UpdateEntryPhase, "downloading">, string> = {
 	available: "icon-[solar--arrow-down-linear]",
 	ready: "icon-[solar--restart-linear]",

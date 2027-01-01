@@ -85,6 +85,15 @@ describe("侧栏分组", () => {
 		const petGroup = groups.find((group) => group.key === "pet");
 		expect(petGroup?.tabs.map((tab) => tab.key)).toEqual(["pet"]);
 	});
+
+	it("keeps every sidebar group key unique when data and ungrouped tabs coexist", () => {
+		const visible = filterVisibleSettingsTabs(SETTINGS_TABS, BASE);
+		const groups = groupVisibleSettingsTabs(visible);
+		const keys = groups.map((group) => group.key);
+		expect(new Set(keys).size).toBe(keys.length);
+		expect(keys).toContain("data");
+		expect(keys).toContain("more");
+	});
 });
 
 /**

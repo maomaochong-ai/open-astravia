@@ -39,6 +39,7 @@ function ActivityPanelWithMeta({
 		metaById,
 		knowledgeHistory,
 		standaloneScope,
+		enablePluginTabs,
 	});
 	const Frame = useThemeComponent("activity.panelFrame", ActivityPanelFrame);
 	return <ActivityPanelView actions={actions} Frame={Frame} model={model} />;

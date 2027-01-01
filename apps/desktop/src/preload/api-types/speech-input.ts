@@ -29,5 +29,7 @@ export interface DesktopSpeechInputApi {
 	pushAudio(sessionId: string, samples: Float32Array): void;
 	stop(sessionId: string): Promise<void>;
 	cancel(sessionId: string): Promise<void>;
+	/** 使用系统语音合成播报一段回复（Windows System.Speech / macOS say / Linux spd-say）。 */
+	speak?(text: string): Promise<void>;
 	onEvent(handler: (event: SpeechInputEvent) => void): () => void;
 }

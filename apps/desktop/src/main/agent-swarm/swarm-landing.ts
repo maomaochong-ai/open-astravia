@@ -5,6 +5,7 @@ import {
 	type SwarmLandingRecord,
 	type SwarmSessionDocument,
 	type SwarmWorker,
+	swarmLandingRev,
 	type TreeSnapshot,
 } from "@astravia/agent-swarm";
 
@@ -27,8 +28,9 @@ export interface SwarmLandingOutcome {
  * 1. 同步：把蜂后目录最新状态（基准快照 → 当前）合进工蜂副本，同时保留工蜂自己的改动。
  *    有冲突就停在同步这一步：冲突文件按蜂后版本留在副本里，返回 `conflicted`，不碰蜂后目录。
  * 2. 合回：以蜂后当前状态为 base，把同步后的副本三方合并回蜂后目录。
- * 3. 成功后记一条可撤销的落地记录，并把该工蜂的基准快照推进到合回结果。
- *    工蜂副本里的内容与合回结果一致，下一次同步从新基准开始。
+ * 3. 有实际改动时记一条可撤销的落地记录；无改动时同样推进基准快照并返回
+ *    `landed`、`files: []`，但不产生记录。两种情况都把该工蜂的基准快照推进到
+ *    合回结果，工蜂副本里的内容与合回结果一致，下一次同步从新基准开始。
  */
 export async function landSwarmWorker(
 	deps: SwarmLandingDeps,
@@ -75,8 +77,28 @@ export async function landSwarmWorker(
 	await deps.applyTree(session.cwd, land.merged);
 
 	const files = changedPaths(coordinatorNow, land.merged);
+	const updatedWorkers = session.workers.map((candidate) =>
+		candidate.id === worker.id
+			? {
+					...withoutBlocked(candidate),
+					baseSnapshot: land.merged,
+					unlandedFiles: 0,
+					copyFingerprint: snapshotFingerprint(land.merged),
+				}
+			: candidate,
+	);
+	// 没有实际改动时只同步基准快照，不产生落地记录，也不返回 landingId。
+	if (files.length === 0) {
+		return {
+			status: "landed",
+			session: { ...session, workers: updatedWorkers, updatedAt: options.now },
+			files,
+			conflicts: [],
+		};
+	}
 	const landing: SwarmLandingRecord = {
 		id: options.landingId,
+		rev: 1,
 		workerId: worker.id,
 		files,
 		kind: "landed",
@@ -89,16 +111,7 @@ export async function landSwarmWorker(
 	};
 	const updated: SwarmSessionDocument = {
 		...session,
-		workers: session.workers.map((candidate) =>
-			candidate.id === worker.id
-				? {
-						...withoutBlocked(candidate),
-						baseSnapshot: land.merged,
-						unlandedFiles: 0,
-						copyFingerprint: snapshotFingerprint(land.merged),
-					}
-				: candidate,
-		),
+		workers: updatedWorkers,
 		landings: [...(session.landings ?? []), landing],
 		updatedAt: options.now,
 	};
@@ -136,7 +149,7 @@ export async function undoSwarmLanding(
 		}
 	}
 	await deps.applyTree(session.cwd, landing.undoSnapshot);
-	const undone: SwarmLandingRecord = { ...landing, status: "undone" };
+	const undone: SwarmLandingRecord = { ...landing, status: "undone", rev: swarmLandingRev(landing) + 1 };
 	return {
 		session: {
 			...session,

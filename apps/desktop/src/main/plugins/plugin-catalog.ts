@@ -42,7 +42,7 @@ import {
 } from "./plugin-package.js";
 import { createPluginPackagePreview } from "./plugin-package-preview.js";
 import { effectivePluginPermissions, grantDeclaredPluginCommands } from "./plugin-permission-policy.js";
-import { PluginRegistryStore, SystemPluginPreferenceStore } from "./plugin-registry-store.js";
+import { type PluginRegistry, PluginRegistryStore, SystemPluginPreferenceStore } from "./plugin-registry-store.js";
 import { PluginSecretsStore } from "./plugin-secrets-store.js";
 import { SystemPluginCatalog } from "./plugin-system-catalog.js";
 
@@ -58,6 +58,26 @@ const MAX_LOCAL_PLUGIN_PACKAGE_BYTES = 512 * 1024 * 1024;
 const systemPrefsPath = join(getAstraviaHomePath(), "system-plugin-prefs.json");
 const pluginRegistry = new PluginRegistryStore(manifestPath, pluginsBaseDir);
 const systemPluginPreferences = new SystemPluginPreferenceStore(systemPrefsPath);
+
+/**
+ * 用户插件注册表的进程内缓存：listPlugins() 是鉴权/技能/服务等热点路径，
+ * 每次同步读取并解析 plugins-manifest.json 会阻塞主线程。所有写入与变更广播都会使其失效。
+ */
+let pluginRegistryCache: PluginRegistry | undefined;
+
+function readPluginRegistry(): PluginRegistry {
+	pluginRegistryCache ??= pluginRegistry.read();
+	return pluginRegistryCache;
+}
+
+function writePluginRegistry(registry: PluginRegistry): void {
+	try {
+		pluginRegistry.write(registry);
+	} finally {
+		// 写入失败时调用方可能已就地改过缓存对象，必须丢弃缓存，下次从磁盘重新读取。
+		pluginRegistryCache = undefined;
+	}
+}
 
 const pluginLog = getAppLogger("plugin");
 export const pluginAgentContributionService = new PluginAgentContributionService({
@@ -86,7 +106,7 @@ export const pluginSystemCatalog = new SystemPluginCatalog({
 	logger: pluginLog,
 });
 export const pluginDevLinkService = new PluginDevLinkService({
-	getBasePlugin: (id) => pluginSystemCatalog.list().find((plugin) => plugin.id === id) ?? pluginRegistry.read()[id],
+	getBasePlugin: (id) => pluginSystemCatalog.list().find((plugin) => plugin.id === id) ?? readPluginRegistry()[id],
 	broadcast: broadcastPluginsChanged,
 	hostApiVersion: PLUGIN_API_VERSION,
 	logger: pluginLog,
@@ -128,6 +148,7 @@ export function onPluginsChanged(listener: () => void): () => void {
 
 export function broadcastPluginsChanged(event?: PluginsChangedEvent): void {
 	pluginLookupCache = undefined;
+	pluginRegistryCache = undefined;
 	for (const listener of pluginsChangedListeners) {
 		try {
 			listener();
@@ -219,7 +240,7 @@ export function listPlugins(): InstalledPlugin[] {
 	const system = discoverSystemPlugins();
 	const reserved = new Set(system.map((plugin) => plugin.id));
 	// id 冲突时系统插件遮蔽用户插件。
-	const registryPlugins = Object.values(pluginRegistry.read());
+	const registryPlugins = Object.values(readPluginRegistry());
 	const userPlugins = registryPlugins
 		.filter((plugin) => !reserved.has(plugin.id))
 		.map((plugin) => pluginDevLinkService.apply(plugin));
@@ -249,7 +270,7 @@ export async function installPluginFromArchive(
 		if (isSystemPluginId(manifest.id)) {
 			throw new Error(`Cannot install over a system plugin: ${manifest.id}`);
 		}
-		const registry = pluginRegistry.read();
+		const registry = readPluginRegistry();
 		const previous = registry[manifest.id];
 		await copyPluginPackage(sourceDir, pluginsBaseDir, manifest.id, manifest.version);
 		let installed = createInstalledPluginFromManifest({
@@ -275,7 +296,7 @@ export async function installPluginFromArchive(
 			pluginAgentContributionService.registerModeGate(manifest.id);
 		}
 		registry[manifest.id] = installed;
-		pluginRegistry.write(registry);
+		writePluginRegistry(registry);
 		// 能力安装台账：记生效中的版本；安装即生效，装完就是新版本。
 		recordAbilityInstall("plugin", installed.id, installed.activeVersion);
 		broadcastPluginChanged(installed.id);
@@ -340,7 +361,7 @@ export async function previewPluginPackage(filePath: string): Promise<PluginPack
 			buffer: await readPluginPackageFromPath(filePath),
 			hostApiVersion: PLUGIN_API_VERSION,
 			isSystemPlugin: isSystemPluginId,
-			findInstalled: (id) => pluginRegistry.read()[id],
+			findInstalled: (id) => readPluginRegistry()[id],
 		});
 	} catch (error) {
 		pluginLog.warn("plugin package could not be read before installation", error);
@@ -355,7 +376,7 @@ export async function previewPluginPackage(filePath: string): Promise<PluginPack
 export function getInstalledPluginPackage(id: string): { version: string; sourceDir: string } {
 	validatePluginId(id);
 	if (isSystemPluginId(id)) throw new Error(`Cannot export a system plugin: ${id}`);
-	const plugin = pluginRegistry.read()[id];
+	const plugin = readPluginRegistry()[id];
 	if (!plugin) throw new Error(`Plugin not found: ${id}`);
 	return {
 		version: plugin.activeVersion,
@@ -368,9 +389,9 @@ export function uninstallPlugin(id: string): void {
 	if (isSystemPluginId(id)) throw new Error(`Cannot uninstall a system plugin: ${id}`);
 	// 卸载即断开 dev 链接（watcher/子进程由 ipc 层的 dev-watch 管理器同步停掉）。
 	pluginDevLinkService.clear(id, false);
-	const registry = pluginRegistry.read();
+	const registry = readPluginRegistry();
 	delete registry[id];
-	pluginRegistry.write(registry);
+	writePluginRegistry(registry);
 	removeAbilityLedgerEntry("plugin", id);
 	rmSync(join(pluginsBaseDir, id), { recursive: true, force: true });
 	broadcastPluginChanged(id);
@@ -388,13 +409,13 @@ export function setPluginEnabled(id: string, enabled: boolean): InstalledPlugin 
 		broadcastPluginChanged(id);
 		return refreshed;
 	}
-	const registry = pluginRegistry.read();
+	const registry = readPluginRegistry();
 	const plugin = registry[id];
 	if (!plugin) throw new Error(`Plugin not found: ${id}`);
 	if (enabled) assertPluginMayBeEnabled(id);
 	plugin.enabled = enabled;
 	plugin.updatedAt = new Date().toISOString();
-	pluginRegistry.write(registry);
+	writePluginRegistry(registry);
 	broadcastPluginChanged(id);
 	return plugin;
 }
@@ -402,7 +423,7 @@ export function setPluginEnabled(id: string, enabled: boolean): InstalledPlugin 
 export function grantPluginPermissions(id: string, permissions: PluginPermission[]): InstalledPlugin {
 	validatePluginId(id);
 	if (isSystemPluginId(id)) throw new Error(`System plugin permissions are managed automatically: ${id}`);
-	const registry = pluginRegistry.read();
+	const registry = readPluginRegistry();
 	const plugin = registry[id];
 	if (!plugin) throw new Error(`Plugin not found: ${id}`);
 	const allowed = new Set(effectivePluginPermissions(plugin.permissions));
@@ -410,7 +431,7 @@ export function grantPluginPermissions(id: string, permissions: PluginPermission
 		new Set([...plugin.grantedPermissions, ...permissions.filter((p) => allowed.has(p))]),
 	);
 	plugin.updatedAt = new Date().toISOString();
-	pluginRegistry.write(registry);
+	writePluginRegistry(registry);
 	broadcastPluginChanged(id);
 	return plugin;
 }
@@ -418,13 +439,13 @@ export function grantPluginPermissions(id: string, permissions: PluginPermission
 export function revokePluginPermissions(id: string, permissions: PluginPermission[]): InstalledPlugin {
 	validatePluginId(id);
 	if (isSystemPluginId(id)) throw new Error(`System plugin permissions are managed automatically: ${id}`);
-	const registry = pluginRegistry.read();
+	const registry = readPluginRegistry();
 	const plugin = registry[id];
 	if (!plugin) throw new Error(`Plugin not found: ${id}`);
 	const revoked = new Set(permissions);
 	plugin.grantedPermissions = plugin.grantedPermissions.filter((permission) => !revoked.has(permission));
 	plugin.updatedAt = new Date().toISOString();
-	pluginRegistry.write(registry);
+	writePluginRegistry(registry);
 	broadcastPluginChanged(id);
 	return plugin;
 }
@@ -442,7 +463,7 @@ export function grantPluginCommands(id: string, names: string[]): InstalledPlugi
 		return plugin;
 	}
 	const requested = parseCommands(names);
-	const registry = pluginRegistry.read();
+	const registry = readPluginRegistry();
 	const plugin = registry[id];
 	if (!plugin) throw new Error(`Plugin not found: ${id}`);
 	plugin.grantedCommandNames = grantDeclaredPluginCommands(
@@ -451,7 +472,7 @@ export function grantPluginCommands(id: string, names: string[]): InstalledPlugi
 		plugin.declaredCommands,
 	);
 	plugin.updatedAt = new Date().toISOString();
-	pluginRegistry.write(registry);
+	writePluginRegistry(registry);
 	broadcastPluginChanged(id);
 	return plugin;
 }
@@ -465,13 +486,13 @@ export function revokePluginCommands(id: string, names: string[]): InstalledPlug
 		broadcastPluginChanged(id);
 		return plugin;
 	}
-	const registry = pluginRegistry.read();
+	const registry = readPluginRegistry();
 	const plugin = registry[id];
 	if (!plugin) throw new Error(`Plugin not found: ${id}`);
 	const revoked = new Set(requested);
 	plugin.grantedCommandNames = plugin.grantedCommandNames.filter((name) => !revoked.has(name));
 	plugin.updatedAt = new Date().toISOString();
-	pluginRegistry.write(registry);
+	writePluginRegistry(registry);
 	broadcastPluginChanged(id);
 	return plugin;
 }
@@ -483,7 +504,7 @@ export function applyPluginSetup(
 ): InstalledPlugin {
 	validatePluginId(id);
 	if (isSystemPluginId(id)) throw new Error(`System plugin setup is managed automatically: ${id}`);
-	const registry = pluginRegistry.read();
+	const registry = readPluginRegistry();
 	const plugin = registry[id];
 	if (!plugin) throw new Error(`Plugin not found: ${id}`);
 	if (input.enabled) assertPluginMayBeEnabled(id);
@@ -498,7 +519,7 @@ export function applyPluginSetup(
 	);
 	plugin.enabled = input.enabled;
 	plugin.updatedAt = new Date().toISOString();
-	pluginRegistry.write(registry);
+	writePluginRegistry(registry);
 	broadcastPluginChanged(id);
 	return plugin;
 }
@@ -513,7 +534,7 @@ export function reloadPlugin(id: string): InstalledPlugin {
 		broadcastPluginChanged(id);
 		return refreshed;
 	}
-	const registry = pluginRegistry.read();
+	const registry = readPluginRegistry();
 	const plugin = registry[id];
 	if (!plugin) throw new Error(`Plugin not found: ${id}`);
 	// pendingVersion 是旧版本宿主留下的「装了但没生效」状态；安装已经不再产生它，这里顺手收敛。
@@ -542,7 +563,7 @@ export function reloadPlugin(id: string): InstalledPlugin {
 	);
 	plugin.rootPath = computePluginRootPath(plugin.id, plugin.source, plugin.activeVersion);
 	plugin.updatedAt = new Date().toISOString();
-	pluginRegistry.write(registry);
+	writePluginRegistry(registry);
 	// 台账跟着改写为实际生效的版本。
 	recordAbilityInstall("plugin", plugin.id, plugin.activeVersion);
 	// dev 链接期间：注册表照常收敛到实际版本（否则「应用到 Astravia」的新版本会被吞掉，

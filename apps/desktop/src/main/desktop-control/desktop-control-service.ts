@@ -1,6 +1,8 @@
 import type {
 	DesktopActInput,
 	DesktopActionResult,
+	DesktopCloseAppInput,
+	DesktopCloseAppResult,
 	DesktopElement,
 	DesktopElementSnapshot,
 	DesktopElementSnapshotInput,
@@ -28,7 +30,13 @@ export type GuideOverlayPresentation = {
 	bounds: DesktopWindowBounds | null;
 	annotations: readonly DesktopOverlayAnnotation[];
 	answer?: string;
+	ownerHwnd?: string | null;
 };
+
+function failureMessage(prefix: string, cause: unknown): string {
+	const detail = cause instanceof Error ? cause.message : typeof cause === "string" ? cause : "";
+	return detail ? `${prefix}：${detail}` : prefix;
+}
 
 export type GuideOverlayPresenter = (content: GuideOverlayPresentation) => void | Promise<void>;
 
@@ -60,6 +68,9 @@ export class DesktopControlService {
 	private async assertTargetPermission(target: DesktopTarget, kind: DesktopPermissionKind): Promise<void> {
 		if (target !== "frontmost") return;
 		const status = await this.engine.permissionStatus();
+		if (!status.supported) {
+			throw new DesktopControlError("engine_failed", "当前平台不支持跨应用桌面操控");
+		}
 		const granted = kind === "accessibility" ? status.accessibility : status.screenRecording;
 		if (!granted) {
 			this.logger.warn("desktop-control permission denied", { target, kind });
@@ -74,7 +85,7 @@ export class DesktopControlService {
 		try {
 			elements = await this.engine.elementSnapshot(input, signal);
 		} catch (cause) {
-			throw new DesktopControlError("engine_failed", "元素树快照失败", { cause });
+			throw new DesktopControlError("engine_failed", failureMessage("元素树快照失败", cause), { cause });
 		}
 		const revision = this.bumpRevision(input.target);
 		return { target: input.target, revision, elements: [...elements] };
@@ -86,7 +97,7 @@ export class DesktopControlService {
 		try {
 			dataUrl = await this.engine.screenSnapshot(input, signal);
 		} catch (cause) {
-			throw new DesktopControlError("engine_failed", "屏幕快照失败", { cause });
+			throw new DesktopControlError("engine_failed", failureMessage("屏幕快照失败", cause), { cause });
 		}
 		const revision = this.bumpRevision(input.target);
 		return { target: input.target, revision, dataUrl };
@@ -103,7 +114,7 @@ export class DesktopControlService {
 		try {
 			await this.engine.act({ target: input.target, action: input.action }, signal);
 		} catch (cause) {
-			throw new DesktopControlError("engine_failed", "动作执行失败", { cause });
+			throw new DesktopControlError("engine_failed", failureMessage("动作执行失败", cause), { cause });
 		}
 		const revision = this.bumpRevision(input.target);
 		return { target: input.target, revision };
@@ -113,7 +124,11 @@ export class DesktopControlService {
 		return this.engine.launchApp(input, signal);
 	}
 
-	/** 在最前应用窗口上显示/清除引导与预演浮层；不改 revision，也不触发引擎动作。 */
+	async closeApp(input: DesktopCloseAppInput, signal?: AbortSignal): Promise<DesktopCloseAppResult> {
+		return this.engine.closeApp(input, signal);
+	}
+
+	/** 在其他应用窗口上显示/清除引导与预演浮层；不改 revision，也不触发引擎动作。 */
 	async overlay(input: DesktopOverlayInput, signal?: AbortSignal): Promise<void> {
 		if (input.target !== "frontmost") {
 			throw new DesktopControlError("invalid_request", "引导浮层仅用于 frontmost 目标");
@@ -133,10 +148,12 @@ export class DesktopControlService {
 			bounds = null;
 		}
 		if (!bounds) return;
+		const hasOwnerLookup = typeof this.engine.frontmostWindowOwnerHwnd === "function";
 		await this.presentGuideOverlay?.({
 			bounds,
 			annotations: input.annotations,
 			...(input.answer ? { answer: input.answer } : {}),
+			...(hasOwnerLookup ? { ownerHwnd: this.engine.frontmostWindowOwnerHwnd?.() ?? null } : {}),
 		});
 	}
 

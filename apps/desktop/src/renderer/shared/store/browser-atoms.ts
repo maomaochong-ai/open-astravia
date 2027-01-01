@@ -1,10 +1,5 @@
 import { atom } from "jotai";
-import {
-	activityPanelOpenAtom,
-	activityPanelTabByProjectAtom,
-	hiddenActivityTabsAtom,
-	setActivityPanelWidthAtom,
-} from "./activity-atoms";
+import { hiddenActivityTabsAtom, openActivityTabAtom, setActivityPanelWidthAtom } from "./activity-atoms";
 import { activeSessionAtom } from "./chat-atoms";
 
 /**
@@ -66,7 +61,6 @@ export const openUrlInActivityWorkspaceAtom = atom(null, (get, set, input: { wor
 		next.set(input.workspaceId, input.url);
 		return next;
 	});
-	set(activityPanelOpenAtom, true);
 	// 从消息链接展开浏览器时默认拉到最大宽度，给预览页面足够空间。
 	set(setActivityPanelWidthAtom, "max");
 	// 用户把浏览器页签关进「+」之后，链接/端口预览仍要能把它带回来：
@@ -81,7 +75,8 @@ export const openUrlInActivityWorkspaceAtom = atom(null, (get, set, input: { wor
 		);
 		set(hiddenActivityTabsAtom, next);
 	}
-	set(activityPanelTabByProjectAtom, (prev) => new Map(prev).set(input.workspaceId, BROWSER_TAB_KEY));
+	// 走统一入口：分栏时展开面板，独立模式下切到顶栏的浏览器标签。
+	set(openActivityTabAtom, { workspaceId: input.workspaceId, key: BROWSER_TAB_KEY });
 });
 
 /** Ordinary-conversation adapter retained for callers that intentionally use activeSessionAtom. */

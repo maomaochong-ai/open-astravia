@@ -67,6 +67,23 @@ export function matchInstantCommand(
 	if (/^(?:关闭弹窗|取消|esc|escape)$/i.test(text)) {
 		return record([{ verb: "key", combo: "escape", raw: "press escape", label: zh ? "Esc 关闭" : "Esc" }], zh ? "已按 Esc。" : "Pressed Escape.");
 	}
+	const openAppMatch = text.match(
+		/^(?:打开|启动|切到|open)\s*(飞书|lark|feishu|chrome|safari|finder|访达|备忘录|notes|终端|terminal|微信|wechat|剪映|系统设置|system settings)$/i,
+	);
+	if (openAppMatch) {
+		const appName = openAppMatch[1].trim();
+		return record(
+			[
+				{
+					verb: "open_os",
+					target: appName,
+					raw: `open "${appName}"`,
+					label: zh ? `打开 ${appName}` : `Open ${appName}`,
+				},
+			],
+			zh ? `正在打开系统应用「${appName}」。` : `Opening ${appName}.`,
+		);
+	}
 	if (/^(?:停|停一下|停止|停止生成|别生成了|中止|终止|取消生成|停掉|打断|stop|abort|cancel)$/i.test(text)) {
 		return record(
 			[{ verb: "agent_stop", raw: "agent stop", label: zh ? "中止 Agent" : "Stop agent" }],

@@ -38,6 +38,19 @@ export interface BrowserEnginePageResult {
 	output?: string;
 }
 
+export interface BrowserElementBox {
+	readonly x: number;
+	readonly y: number;
+	readonly width: number;
+	readonly height: number;
+}
+
+export interface BrowserPointerFeedback {
+	readonly point: BrowserElementBox;
+	readonly click: boolean;
+	readonly label?: string;
+}
+
 export interface BrowserEngine {
 	navigate(session: BrowserEngineSession, url: string, signal?: AbortSignal): Promise<BrowserEnginePageResult>;
 	snapshot(
@@ -52,6 +65,12 @@ export interface BrowserEngine {
 		signal?: AbortSignal,
 	): Promise<BrowserEnginePageResult & { dataUrl: string }>;
 	act(session: BrowserEngineSession, action: BrowserAction, signal?: AbortSignal): Promise<BrowserEnginePageResult>;
+	elementBox?(
+		session: BrowserEngineSession,
+		target: string,
+		signal?: AbortSignal,
+	): Promise<BrowserElementBox | undefined>;
+	showPointer?(session: BrowserEngineSession, feedback: BrowserPointerFeedback, signal?: AbortSignal): Promise<void>;
 	close(session: BrowserEngineSession, signal?: AbortSignal): Promise<void>;
 }
 

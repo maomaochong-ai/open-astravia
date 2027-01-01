@@ -33,5 +33,12 @@ describe("EmptyCanvasStarter", () => {
 		fireEvent(card, event);
 		expect(event.defaultPrevented).toBe(true);
 		expect(onContextMenu).toHaveBeenCalledWith(320, 240);
+
+		onContextMenu.mockClear();
+		const icon = card.querySelector("span") as HTMLElement;
+		const childEvent = new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 340, clientY: 260 });
+		fireEvent(icon, childEvent);
+		expect(childEvent.defaultPrevented).toBe(true);
+		expect(onContextMenu).toHaveBeenCalledWith(340, 260);
 	});
 });

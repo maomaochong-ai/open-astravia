@@ -85,6 +85,8 @@ describe("StandaloneTabsView", () => {
 		expect(close).not.toBeNull();
 		act(() => close.click());
 		expect(handlers.onClose).toHaveBeenCalledWith("file");
-		expect(host.querySelector('button[aria-label="Add"]')).not.toBeNull();
+		const addButton = host.querySelector('button[aria-label="Add"]');
+		expect(addButton).not.toBeNull();
+		expect(addButton?.parentElement?.className).not.toContain("opacity-0");
 	});
 });

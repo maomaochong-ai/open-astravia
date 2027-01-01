@@ -2,6 +2,7 @@ import { type IpcMainEvent, type IpcMainInvokeEvent, ipcMain, type WebContents }
 import { SPEECH_INPUT_CHANNELS } from "../../preload/apis/speech-input.js";
 import { normalizeAudioSamples } from "../speech-input/audio-samples.js";
 import { SpeechInputService } from "../speech-input/speech-input-service.js";
+import { SpeechOutputService } from "../speech-input/speech-output-service.js";
 
 const MAX_AUDIO_SAMPLES_PER_MESSAGE = 32_000;
 
@@ -20,6 +21,7 @@ export function registerSpeechInputIpc(webContents: WebContents): SpeechInputIpc
 			if (!webContents.isDestroyed()) webContents.send(SPEECH_INPUT_CHANNELS.EVENT, event);
 		},
 	});
+	const speechOutput = new SpeechOutputService();
 	const assertAuthorizedSender = (event: IpcMainEvent | IpcMainInvokeEvent): void => {
 		if (
 			event.sender.id !== webContents.id ||
@@ -52,6 +54,11 @@ export function registerSpeechInputIpc(webContents: WebContents): SpeechInputIpc
 		assertAuthorizedSender(event);
 		return typeof sessionId === "string" ? service.cancel(sessionId) : undefined;
 	});
+	ipcMain.handle(SPEECH_INPUT_CHANNELS.SPEAK, (event, text: unknown) => {
+		assertAuthorizedSender(event);
+		if (typeof text !== "string") return Promise.reject(new Error("Speech output text must be a string"));
+		return speechOutput.speak(text);
+	});
 
 	return {
 		preload: async () => {
@@ -64,6 +71,7 @@ export function registerSpeechInputIpc(webContents: WebContents): SpeechInputIpc
 		},
 		teardown: () => {
 			disposed = true;
+			speechOutput.dispose();
 			service.dispose();
 			ipcMain.removeListener(SPEECH_INPUT_CHANNELS.AUDIO, handleAudio);
 			for (const channel of Object.values(SPEECH_INPUT_CHANNELS)) {

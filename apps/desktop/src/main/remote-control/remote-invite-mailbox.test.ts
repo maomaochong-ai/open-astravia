@@ -34,8 +34,6 @@ describe("invite mailbox", () => {
 		expect(calls).toHaveLength(1);
 		const [call] = calls;
 		expect(call?.headers.get("X-Astravia-Invite-Token")).toBe(token);
-		// 默认中继是上游实例，只认旧头名；两个头名缺一个都会让线上发布邀请码 401。
-		expect(call?.headers.get("X-Vetta-Invite-Token")).toBe(token);
 		expect(call?.method).toBe("PUT");
 		expect(JSON.parse(call?.body ?? "{}")).toEqual({ envelope, ttlMs: 60_000 });
 	});
@@ -49,7 +47,6 @@ describe("invite mailbox", () => {
 		const [call] = calls;
 		expect(call?.method).toBe("DELETE");
 		expect(call?.headers.get("X-Astravia-Invite-Token")).toBe(token);
-		expect(call?.headers.get("X-Vetta-Invite-Token")).toBe(token);
 	});
 
 	it("surfaces the relay status so a publish refusal is not read as an unreachable relay", async () => {

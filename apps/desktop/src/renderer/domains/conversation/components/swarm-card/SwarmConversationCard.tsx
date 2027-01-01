@@ -3,7 +3,7 @@ import { useWindowActive } from "@shared/hooks/useWindowActive";
 import { activeSessionAtom } from "@shared/store/atoms";
 import { useAtomValue } from "jotai";
 import { useSetAtom } from "jotai";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSwarmViewModel } from "../../../agent-swarm/swarm-hooks";
 import { useSwarmLabels } from "../../../agent-swarm/swarm-labels";
 import { swarmFocusRequestAtom } from "../../../agent-swarm/swarm-panel-state";
@@ -27,7 +27,8 @@ export function SwarmConversationCard({ runtimeId }: { readonly runtimeId: strin
 		() => (runtimeId ? loadSwarmByCoordinator(runtimeId) : Promise.resolve([])),
 		[runtimeId],
 	);
-	const { sessions } = useLiveSwarmSessions(load, runtimeId ?? "");
+	const coordinatorIds = useMemo(() => (runtimeId ? [runtimeId] : []), [runtimeId]);
+	const { sessions } = useLiveSwarmSessions(load, runtimeId ?? "", coordinatorIds);
 	const session = sessions[0] ?? null;
 	// 活动面板的 workspace id 取当前会话 cwd（对话项目会归一到会话子目录），
 	// 不能用蜂巢文档里记录的协调者 cwd，否则标签会写到另一个 workspace 上。

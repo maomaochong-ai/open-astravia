@@ -118,6 +118,7 @@ describe("SwarmSessionStateRepository", () => {
 			landings: [
 				{
 					id: "landing-1",
+					rev: 3,
 					workerId: "w1",
 					files: ["a.txt"],
 					kind: "discarded",
@@ -142,6 +143,54 @@ describe("SwarmSessionStateRepository", () => {
 		const reloaded = new SwarmSessionStateRepository(port, { snapshots });
 		const loaded = reloaded.loadFrom("coordinator-session");
 		expect(loaded?.workers[0]?.baseSnapshot?.files).toEqual(snapshot.files);
+		expect(loaded?.landings?.[0]).toMatchObject({
+			id: "landing-1",
+			rev: 3,
+			kind: "discarded",
+			status: "discarded",
+			files: ["a.txt"],
+		});
+		expect(loaded?.landings?.[0]?.discardSnapshot?.files).toEqual({ "a.txt": "A2" });
+	});
+
+	it("keeps landing records even when their external snapshot refs cannot be resolved", () => {
+		const entries = [
+			{
+				type: "custom",
+				customType: SWARM_SESSION_STATE_CUSTOM_TYPE,
+				data: {
+					customType: SWARM_SESSION_STATE_CUSTOM_TYPE,
+					session: session({
+						status: "completed",
+						landings: [
+							{
+								id: "landing-old",
+								workerId: "builder",
+								files: ["a.txt"],
+								status: "landed",
+								undoSnapshotRef: "missing-snapshot-ref",
+								at: 1,
+							},
+						],
+					}),
+				},
+			},
+		];
+		const repository = new SwarmSessionStateRepository(
+			{ readSessionDocument: () => ({ entries }), appendSessionMetadataEntry: async () => undefined },
+			{ snapshots: { save: () => "unused", load: () => undefined } },
+		);
+		const loaded = repository.loadFrom("coordinator-session");
+		expect(loaded?.landings).toEqual([
+			{
+				id: "landing-old",
+				workerId: "builder",
+				files: ["a.txt"],
+				status: "landed",
+				undoSnapshotRef: "missing-snapshot-ref",
+				at: 1,
+			},
+		]);
 	});
 
 	it("serializes concurrent writes per session", async () => {

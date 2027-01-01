@@ -1,11 +1,29 @@
 // @vitest-environment jsdom
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { executeAction } from "./dom-actions.js";
 import { collectInteractiveElements, walkInteractiveElements } from "./dom-walker.js";
 
 function setDocument(html: string): void {
 	document.body.innerHTML = html;
 }
+
+beforeEach(() => {
+	vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({
+		x: 10,
+		y: 10,
+		left: 10,
+		top: 10,
+		right: 110,
+		bottom: 40,
+		width: 100,
+		height: 30,
+		toJSON: () => ({}),
+	} as DOMRect);
+});
+
+afterEach(() => {
+	vi.restoreAllMocks();
+});
 
 describe("walkInteractiveElements", () => {
 	it("collects interactive elements in DOM order with role and name", () => {
@@ -36,6 +54,23 @@ describe("walkInteractiveElements", () => {
 		const elements = walkInteractiveElements(document);
 		expect(elements).toHaveLength(1);
 		expect(elements[0].name).toBe("可见");
+	});
+
+	it("excludes Farsight capsule and guide overlay controls from the element table", () => {
+		setDocument(`
+			<button>页面按钮</button>
+			<div data-farsight-capsule><button>麦克风</button></div>
+			<div data-farsight-guide-overlay><button>标注</button></div>
+		`);
+		const elements = walkInteractiveElements(document);
+		expect(elements).toHaveLength(1);
+		expect(elements[0]).toMatchObject({ n: 0, name: "页面按钮" });
+	});
+
+	it("reports values for form fields", () => {
+		setDocument(`<input value="草稿内容" aria-label="输入框" />`);
+		const [element] = walkInteractiveElements(document);
+		expect(element).toMatchObject({ role: "textbox", name: "输入框", value: "草稿内容" });
 	});
 
 	it("keeps DOM references for action resolution", () => {

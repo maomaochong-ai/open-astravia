@@ -47,6 +47,16 @@ describe("Node scoped text storage", () => {
 		});
 		expect(existsSync(path)).toBe(false);
 	});
+
+	it("reads the latest contents without creating a lock directory", () => {
+		const directory = createTemporaryDirectory();
+		const path = join(directory, "settings.json");
+		const storage = new NodeScopedTextStorage({ global: path });
+		expect(storage.read("global")).toBeUndefined();
+		writeFileSync(path, "external", "utf8");
+		expect(storage.read("global")).toBe("external");
+		expect(existsSync(`${path}.lock`)).toBe(false);
+	});
 });
 
 describe("Node transactional text storage", () => {

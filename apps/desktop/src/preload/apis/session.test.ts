@@ -117,4 +117,19 @@ describe("createSessionApi trace propagation", () => {
 
 		expect(invoke).toHaveBeenCalledWith("astravia:session:queue-recall", "session-1", "m1");
 	});
+	it("forwards host metadata entries for persisted plugin turns", async () => {
+		const invoke = vi.fn(async () => undefined);
+		const ipc = { invoke } as unknown as IpcRenderer;
+		const session = createSessionApi(ipc).session;
+		const turn = { id: "turn-1", pluginId: "farsight", goal: "g", reply: "r", status: "done" };
+
+		await session.appendMetadata("session-1", "astravia.plugin-turn.v1", turn);
+
+		expect(invoke).toHaveBeenCalledWith(
+			"astravia:session:append-metadata",
+			"session-1",
+			"astravia.plugin-turn.v1",
+			turn,
+		);
+	});
 });

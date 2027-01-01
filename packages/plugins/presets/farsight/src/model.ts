@@ -4,21 +4,23 @@ export type OperationStatus = "pending" | "running" | "done" | "confirm" | "fail
 
 export type FarsightMode = "drive" | "guide" | "dry-run";
 
-export type FarsightSttEngine = "stream" | "local" | "duplex";
+export type FarsightSttEngine = "stream" | "local" | "duplex" | "browser";
 
-/** 操控目标：自有窗口（免权限）或最前应用（跨应用，需要辅助功能/屏幕录制）。 */
+/** 操控目标：自有窗口（免权限）或其他应用（跨应用，需要辅助功能/屏幕录制）。 */
 export type FarsightControlTarget = "own-window" | "frontmost";
 
 export interface FarsightPrefs {
 	/** 看屏模型 spec，如 `builtin-local:qwen2.5-vl-7b`。 */
 	visionModel: string;
+	/** 自定义本地 OpenAI 兼容视觉端点（visionModel 为 local-custom:<model> 时使用）。 */
+	customVisionUrl?: string;
 	mode: FarsightMode;
 	sttEngine: FarsightSttEngine;
 	/** 执行关键操作或完成时语音播报。 */
 	ttsOn: boolean;
 	/** 操控屏幕总开关；关闭后只保留快捷直控。 */
 	screenControl: boolean;
-	/** 操控目标：Astravia 自有窗口或最前应用。 */
+	/** 操控目标：Astravia 自有窗口或其他应用。 */
 	controlTarget: FarsightControlTarget;
 	/** 全双工（AmphionLive）交互开关。 */
 	duplex: boolean;
@@ -61,8 +63,10 @@ export interface FarsightTraceEntry {
 
 export interface FarsightExecutionRecord {
 	id: string;
-	/** 本次语音指令的目标（用户原话）。 */
+	/** 本次指令的目标（用户原话或输入文字）。 */
 	goal: string;
+	/** 输入来源：语音还是文字输入。 */
+	source?: "voice" | "text";
 	startedAt: string;
 	durationMs: number;
 	rounds: number;
@@ -74,6 +78,8 @@ export interface FarsightExecutionRecord {
 	trace?: FarsightTraceEntry[];
 	/** 交给宿主 Agent 执行时创建的独立会话记录路径。 */
 	agentSessionPath?: string;
+	/** 所属宿主会话 id；无活动会话时产生的新会话任务在发布后再回填。 */
+	sessionId?: string | null;
 }
 
 export type FarsightActivityEvent =
@@ -81,7 +87,7 @@ export type FarsightActivityEvent =
 			id: string;
 			at: string;
 			type: "transcript";
-			source: "stream" | "local" | "duplex";
+			source: "stream" | "local" | "duplex" | "browser" | "text";
 			text: string;
 	  }
 	| {
@@ -115,6 +121,7 @@ export type FarsightActivityEventInput =
 export interface ActiveExecution {
 	id: string;
 	goal: string;
+	source?: "voice" | "text";
 	startedAt: number;
 	mode: FarsightMode;
 	round: number;
@@ -122,4 +129,6 @@ export interface ActiveExecution {
 	steps: OperationStep[];
 	agentReply?: string;
 	trace?: FarsightTraceEntry[];
+	/** 所属宿主会话 id（新会话页尚未建立会话时为 null）。 */
+	sessionId?: string | null;
 }

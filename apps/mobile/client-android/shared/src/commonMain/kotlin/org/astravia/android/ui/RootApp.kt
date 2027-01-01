@@ -70,6 +70,7 @@ import org.astravia.android.ui.pairing.PairingSheet
 import org.astravia.android.ui.pairing.UnlinkedView
 import org.astravia.android.ui.pairing.UnpairedView
 import org.astravia.android.ui.remote.RemoteDesktopScreen
+import org.astravia.android.ui.settings.DesktopSwitcherSheet
 import org.astravia.android.ui.settings.NotificationSettingsScreen
 import org.astravia.android.ui.settings.SettingsScreen
 import org.astravia.android.ui.shell.HomeBesideMinWidth
@@ -95,7 +96,7 @@ private class WorkViewModelFactory(
     override fun <T : ViewModel> create(
         modelClass: KClass<T>,
         extras: CreationExtras,
-    ): T = WorkViewModel(container.mirror) as T
+    ): T = WorkViewModel({ container.mirror }, container.activeState) as T
 }
 
 private class AppViewModelFactory(
@@ -123,6 +124,7 @@ fun RootApp(
     onShareHandled: () -> Unit = {},
     /** A session a notification was tapped for. */
     openSession: String? = null,
+    openDesktopKey: String? = null,
     onOpenSessionHandled: () -> Unit = {},
     /** Where a home screen shortcut or the quick settings tile asked to open. */
     launchTarget: LaunchTarget? = null,
@@ -173,9 +175,9 @@ fun RootApp(
         }
     }
 
-    LaunchedEffect(openSession) {
+    LaunchedEffect(openSession, openDesktopKey) {
         if (openSession != null) {
-            vm.show(openSession)
+            vm.openSessionFromNotification(openDesktopKey, openSession)
             onOpenSessionHandled()
         }
     }
@@ -198,6 +200,7 @@ fun RootApp(
 
     // Something shared from another app starts a session: New Session opens with it in the composer.
     var shareSkipped by remember { mutableStateOf(0) }
+    var showDesktops by remember { mutableStateOf(false) }
     LaunchedEffect(incomingShare) {
         val share = incomingShare ?: return@LaunchedEffect
         val (draft, skipped) = share.into(work.drafts.value[WorkViewModel.NEW_SESSION_DRAFT] ?: PromptDraft())
@@ -227,7 +230,7 @@ fun RootApp(
                 if (wide) {
                     // Wide enough for both: Home keeps its place on the left, the slot fills the rest.
                     Row(Modifier.fillMaxSize()) {
-                        Box(Modifier.width(HomeBesideWidth).fillMaxHeight()) { HomeStack(state, workState, vm, work, viewerUrl) }
+                        Box(Modifier.width(HomeBesideWidth).fillMaxHeight()) { HomeStack(state, workState, vm, work, viewerUrl, onOpenDesktops = { showDesktops = true }) }
                         VerticalDivider(color = MaterialTheme.astraviaExtra.border)
                         Box(Modifier.weight(1f).fillMaxHeight()) { SlotContent(state.slot, workState, vm, work) }
                     }
@@ -239,7 +242,7 @@ fun RootApp(
                         closableByDrag = state.homePath.isEmpty(),
                         backProgress = backProgress,
                         content = { SlotContent(state.slot, workState, vm, work) },
-                        drawer = { HomeStack(state, workState, vm, work, viewerUrl) },
+                        drawer = { HomeStack(state, workState, vm, work, viewerUrl, onOpenDesktops = { showDesktops = true }) },
                     )
                 }
                 AnimatedVisibility(
@@ -267,6 +270,18 @@ fun RootApp(
                         inviteFailure = state.inviteFailure,
                         onCancelPairing = work::cancelPairing,
                         onDismiss = vm::closePairing,
+                    )
+                }
+                if (showDesktops && state.desktops.isNotEmpty()) {
+                    DesktopSwitcherSheet(
+                        desktops = state.desktops,
+                        onSelect = vm::selectDesktop,
+                        onUnpair = vm::unpairDesktop,
+                        onPair = {
+                            showDesktops = false
+                            vm.openPairing()
+                        },
+                        onDismiss = { showDesktops = false },
                     )
                 }
             }
@@ -341,7 +356,14 @@ private fun SlotContent(slot: Slot, workState: MirrorState, vm: AppViewModel, wo
 
 /** Home and the pages pushed over it, sliding in from the right as a navigation stack does. */
 @Composable
-private fun HomeStack(state: AppUiState, workState: MirrorState, vm: AppViewModel, work: WorkViewModel, viewerUrl: String?) {
+private fun HomeStack(
+    state: AppUiState,
+    workState: MirrorState,
+    vm: AppViewModel,
+    work: WorkViewModel,
+    viewerUrl: String?,
+    onOpenDesktops: () -> Unit,
+) {
     val chosenFilter by work.filter.collectAsState()
     // A workspace the desktop no longer has falls back to the main one.
     val filter = remember(chosenFilter, workState.spaces) { chosenFilter.withScope(workState.workspaces.normalize(chosenFilter.scope)) }
@@ -375,6 +397,7 @@ private fun HomeStack(state: AppUiState, workState: MirrorState, vm: AppViewMode
                             onNewSession = { vm.startNewSession(workState.workspaces.startTarget(filter.scope)) },
                             onConnect = vm::openPairing,
                             onRemote = viewerUrl?.takeIf { REMOTE_CONTROL_OFFERED }?.let { vm::openRemote },
+                            onComputers = if (state.desktops.size > 1) onOpenDesktops else null,
                         ),
                     onClose = vm::closeDrawer,
                     onOpenSession = vm::show,
@@ -409,6 +432,7 @@ private fun HomeStack(state: AppUiState, workState: MirrorState, vm: AppViewMode
                     onBackgroundLink = vm::setBackgroundLink,
                     onOpenRemote = viewerUrl?.takeIf { REMOTE_CONTROL_OFFERED }?.let { vm::openRemote },
                     onOpenNotifications = { vm.push(HomePage.Notifications) },
+                    onOpenDesktops = if (state.desktops.size > 1) onOpenDesktops else null,
                 )
             HomePage.Notifications ->
                 NotificationSettingsScreen(

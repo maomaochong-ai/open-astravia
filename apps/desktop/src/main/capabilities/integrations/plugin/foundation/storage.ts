@@ -1,4 +1,11 @@
-import { FOUNDATION_STORAGE_CAPABILITIES, type StorageBlob, type StorageBlobRef } from "@astravia-org/capability-sdk";
+import { isAbsolute } from "node:path";
+import {
+	FOUNDATION_FILESYSTEM_CAPABILITIES,
+	FOUNDATION_STORAGE_CAPABILITIES,
+	type StorageBlob,
+	type StorageBlobRef,
+} from "@astravia-org/capability-sdk";
+import { withFilesystemGrants } from "../../../../filesystem/filesystem-service.js";
 import { PLUGIN_CAPABILITY_PERMISSIONS, type PluginCapabilitySessionAccess } from "../types.js";
 
 export const pluginStorageMethods = {
@@ -94,6 +101,29 @@ export const pluginStorageMethods = {
 			namespace: session.pluginId,
 			blob: input,
 		});
+		return session.access.client.invoke(FOUNDATION_STORAGE_CAPABILITIES.PUT_BLOB_FROM_FILE, parsedInput);
+	},
+
+	async putStorageBlobFromPath(
+		this: PluginCapabilitySessionAccess,
+		sessionId: string,
+		input: unknown,
+	): Promise<StorageBlobRef> {
+		const session = this.session(sessionId, { permission: PLUGIN_CAPABILITY_PERMISSIONS.STORAGE_WRITE });
+		const parsedInput = FOUNDATION_STORAGE_CAPABILITIES.PUT_BLOB_FROM_FILE.parseInput({
+			namespace: session.pluginId,
+			blob: input,
+		});
+		// A path-based import must still pass the plugin's fs.read boundary; otherwise it would
+		// let a storage-only plugin copy arbitrary host files into its namespace.
+		const fsClient = this.client(sessionId, { permission: PLUGIN_CAPABILITY_PERMISSIONS.FILESYSTEM_READ });
+		if (!isAbsolute(parsedInput.blob.path)) {
+			throw new Error("Plugin blob source path must be absolute");
+		}
+		const stat = await withFilesystemGrants(this.fileGrantRoots(sessionId, "read"), () =>
+			fsClient.invoke(FOUNDATION_FILESYSTEM_CAPABILITIES.STAT, { path: parsedInput.blob.path }),
+		);
+		if (!stat) throw new Error("Plugin blob source file was not found or is not authorized");
 		return session.access.client.invoke(FOUNDATION_STORAGE_CAPABILITIES.PUT_BLOB_FROM_FILE, parsedInput);
 	},
 

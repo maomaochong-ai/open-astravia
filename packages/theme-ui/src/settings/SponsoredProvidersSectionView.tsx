@@ -4,7 +4,7 @@ import { SettingSection, type SettingSectionMeta } from "./SettingChrome";
 
 const SECTION: SettingSectionMeta = { id: "models-sponsored-providers" };
 
-/** 「赞助供应商」：版式与预设服务商一致，行由调用方给出。 */
+/** 「广告位」：版式与预设服务商一致，行由调用方给出。 */
 export function SponsoredProvidersSectionView({
 	title,
 	children,

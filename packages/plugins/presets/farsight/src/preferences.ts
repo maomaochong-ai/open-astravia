@@ -7,6 +7,7 @@ import type { FarsightControlTarget, FarsightMode, FarsightPrefs, FarsightSttEng
 const KEY_PREFIX = "astravia.farsight.";
 const KEY = {
 	visionModel: `${KEY_PREFIX}vision-model`,
+	customVisionUrl: `${KEY_PREFIX}custom-vision-url`,
 	mode: `${KEY_PREFIX}mode`,
 	sttEngine: `${KEY_PREFIX}stt-engine`,
 	ttsOn: `${KEY_PREFIX}tts`,
@@ -21,6 +22,7 @@ export const FARSIGHT_PREFS_EVENT = "astravia:farsight-prefs-changed";
 
 export const DEFAULT_FARSIGHT_PREFS: FarsightPrefs = {
 	visionModel: "host-agent",
+	customVisionUrl: "http://127.0.0.1:11434/v1/chat/completions",
 	mode: "drive",
 	sttEngine: "stream",
 	ttsOn: true,
@@ -52,7 +54,7 @@ function parseMode(value: string | null): FarsightMode {
 }
 
 function parseSttEngine(value: string | null): FarsightSttEngine {
-	return value === "local" || value === "duplex" ? value : "stream";
+	return value === "local" || value === "duplex" || value === "browser" ? value : "stream";
 }
 
 function parseBoolean(value: string | null, fallback: boolean): boolean {
@@ -67,6 +69,8 @@ function parseControlTarget(value: string | null): FarsightControlTarget {
 export function readFarsightPrefs(): FarsightPrefs {
 	return {
 		visionModel: readItem(KEY.visionModel) || DEFAULT_FARSIGHT_PREFS.visionModel,
+		customVisionUrl:
+			readItem(KEY.customVisionUrl)?.trim() || DEFAULT_FARSIGHT_PREFS.customVisionUrl,
 		mode: parseMode(readItem(KEY.mode)),
 		sttEngine: parseSttEngine(readItem(KEY.sttEngine)),
 		ttsOn: parseBoolean(readItem(KEY.ttsOn), DEFAULT_FARSIGHT_PREFS.ttsOn),
@@ -80,6 +84,7 @@ export function readFarsightPrefs(): FarsightPrefs {
 
 export function writeFarsightPrefs(patch: Partial<FarsightPrefs>): FarsightPrefs {
 	if (patch.visionModel !== undefined) writeItem(KEY.visionModel, patch.visionModel);
+	if (patch.customVisionUrl !== undefined) writeItem(KEY.customVisionUrl, patch.customVisionUrl);
 	if (patch.mode !== undefined) writeItem(KEY.mode, patch.mode);
 	if (patch.sttEngine !== undefined) writeItem(KEY.sttEngine, patch.sttEngine);
 	if (patch.ttsOn !== undefined) writeItem(KEY.ttsOn, patch.ttsOn ? "1" : "0");

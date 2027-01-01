@@ -1,12 +1,15 @@
 import type { DesktopOverlayAnnotation } from "@astravia-org/capability-sdk";
 import { BrowserWindow, screen } from "electron";
 import type { DesktopWindowBounds } from "./contracts.js";
+import { applyOverlayZOrder, disposeOverlayZOrder } from "./overlay-z-order.js";
 
 export interface GuideOverlayContent {
 	/** 目标窗口边界（平台原生坐标）；null 表示清除浮层。 */
 	bounds: DesktopWindowBounds | null;
 	annotations: readonly DesktopOverlayAnnotation[];
 	answer?: string;
+	/** 目标窗口原生句柄（Windows），让标注跟随目标窗口层级而不是盖住用户当前应用。 */
+	ownerHwnd?: string | null;
 }
 
 interface OverlayPayload {
@@ -74,6 +77,7 @@ let overlayWindow: BrowserWindow | null = null;
 let windowReady = false;
 let lastPayload: OverlayPayload | null = null;
 let lastBounds: DesktopWindowBounds | null = null;
+let lastOwnerHwnd: string | null | undefined;
 
 function toDipBounds(bounds: DesktopWindowBounds): DesktopWindowBounds {
 	if (process.platform !== "win32") return bounds;
@@ -103,12 +107,12 @@ function ensureOverlayWindow(): BrowserWindow | null {
 		focusable: false,
 		hasShadow: false,
 		skipTaskbar: true,
-		alwaysOnTop: true,
+		alwaysOnTop: process.platform !== "win32",
 		show: false,
 		webPreferences: { sandbox: true, contextIsolation: true, backgroundThrottling: false },
 	});
 	win.setIgnoreMouseEvents(true);
-	win.setAlwaysOnTop(true, "screen-saver");
+	if (process.platform !== "win32") win.setAlwaysOnTop(true, "screen-saver");
 	win.webContents.on("did-finish-load", () => {
 		windowReady = true;
 		flushOverlay();
@@ -127,6 +131,11 @@ function flushOverlay(): void {
 		return;
 	}
 	if (!windowReady) return;
+	// Windows 上服务明确报告没有目标窗口句柄时不显示，避免标注浮层覆盖用户当前前台程序。
+	if (process.platform === "win32" && lastOwnerHwnd === null) {
+		if (win.isVisible()) win.hide();
+		return;
+	}
 	win.setBounds({
 		x: Math.round(lastBounds.x),
 		y: Math.round(lastBounds.y),
@@ -134,6 +143,7 @@ function flushOverlay(): void {
 		height: Math.max(1, Math.round(lastBounds.h)),
 	});
 	if (!win.isVisible()) win.showInactive();
+	if (process.platform === "win32" && lastOwnerHwnd) applyOverlayZOrder(win, lastOwnerHwnd);
 	const payload = JSON.stringify(lastPayload);
 	void win.webContents
 		.executeJavaScript(`window.__astraviaGuideOverlay && window.__astraviaGuideOverlay(${payload});`, true)
@@ -146,10 +156,12 @@ export function presentGuideOverlay(content: GuideOverlayContent): void {
 	if (!content.bounds || cleared) {
 		lastPayload = null;
 		lastBounds = null;
+		lastOwnerHwnd = undefined;
 		flushOverlay();
 		return;
 	}
 	lastBounds = toDipBounds(content.bounds);
+	lastOwnerHwnd = content.ownerHwnd;
 	lastPayload = {
 		annotations: content.annotations,
 		...(content.answer ? { answer: content.answer } : {}),
@@ -162,7 +174,9 @@ export function presentGuideOverlay(content: GuideOverlayContent): void {
 export function disposeGuideOverlay(): void {
 	lastPayload = null;
 	lastBounds = null;
+	lastOwnerHwnd = undefined;
 	windowReady = false;
 	if (overlayWindow && !overlayWindow.isDestroyed()) overlayWindow.destroy();
 	overlayWindow = null;
+	disposeOverlayZOrder();
 }

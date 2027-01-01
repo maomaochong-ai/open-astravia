@@ -65,6 +65,7 @@ export const PLUGIN_EXECUTION_CHANNELS = {
 	STORAGE_COMMIT: "astravia:plugins:storage:commit",
 	STORAGE_PUT_BLOB: "astravia:plugins:storage:put-blob",
 	STORAGE_PUT_BLOB_FROM_FILE: "astravia:plugins:storage:put-blob-from-file",
+	STORAGE_PUT_BLOB_FROM_PATH: "astravia:plugins:storage:put-blob-from-path",
 	STORAGE_READ_BLOB: "astravia:plugins:storage:read-blob",
 	STORAGE_GET_BLOB_REF: "astravia:plugins:storage:get-blob-ref",
 	STORAGE_DELETE_BLOB: "astravia:plugins:storage:delete-blob",

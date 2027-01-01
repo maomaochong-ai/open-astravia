@@ -6,6 +6,13 @@ export interface OcrProgressEvent {
 	phase: "text-layer" | "render" | "ocr" | "done";
 }
 
+export interface OcrTextLine {
+	text: string;
+	confidence: number;
+	/** Normalized polygon points in 0..1 image coordinates. */
+	box: [number, number][];
+}
+
 export interface OcrPageResult {
 	page: number;
 	text: string;
@@ -14,6 +21,7 @@ export interface OcrPageResult {
 	source: "text-layer" | "ocr";
 	ocrDurationMs?: number;
 	confidence?: number;
+	lines?: OcrTextLine[];
 }
 
 export interface OcrPdfStartPayload {

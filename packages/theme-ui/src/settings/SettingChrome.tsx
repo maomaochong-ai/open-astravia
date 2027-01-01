@@ -27,6 +27,7 @@ export function SettingRow({
 	border = true,
 	icon,
 	titleBadge,
+	descriptionMultiline = false,
 }: {
 	title: string;
 	description?: string;
@@ -36,6 +37,8 @@ export function SettingRow({
 	icon?: ReactNode;
 	/** 标题右侧的小徽标（如已下载/运行中）。 */
 	titleBadge?: ReactNode;
+	/** 描述较长时完整换行展示，不使用两行省略。 */
+	descriptionMultiline?: boolean;
 }): JSX.Element {
 	return (
 		<div
@@ -51,7 +54,13 @@ export function SettingRow({
 						{titleBadge}
 					</div>
 					{description && (
-						<div className="mt-0.5 line-clamp-2 text-[12px] text-muted-foreground" title={description}>
+						<div
+							className={cn(
+								"mt-0.5 text-[12px] text-muted-foreground",
+								descriptionMultiline ? "whitespace-normal break-words" : "line-clamp-2",
+							)}
+							title={description}
+						>
 							{description}
 						</div>
 					)}

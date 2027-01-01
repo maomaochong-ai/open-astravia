@@ -45,9 +45,10 @@ data class StoredDesktop(
 
 /**
  * Persists the phone's identity and every paired desktop (port of the iOS
- * `PairingStore.swift`). Only one desktop is "current", but records for several
- * are kept so a later multi-computer UI needs no migration. Secrets (identity
- * and per-desktop credential) go to [secrets]; everything else to [settings].
+ * `PairingStore.swift`). Records for several desktops are kept so they can stay
+ * connected together; one is "current" for the screen showing it. Secrets
+ * (identity and per-desktop credential) go to [secrets]; everything else to
+ * [settings].
  */
 class PairingStore(
     private val settings: Settings,
@@ -55,6 +56,7 @@ class PairingStore(
 ) {
     private var identity: RemoteIdentityKeyPair? = null
     private var current: String? = null
+    private var loaded = false
 
     var desktops: List<StoredDesktop> = emptyList()
         private set
@@ -83,18 +85,39 @@ class PairingStore(
                 NO_CURRENT -> null
                 else -> stored
             }
+        loaded = true
+    }
+
+    fun loadIfNeeded(legacyIdentitySecret: String? = null) {
+        if (!loaded) load(legacyIdentitySecret)
     }
 
     fun getIdentity(): RemoteIdentityKeyPair = checkNotNull(identity) { "pairing store is not loaded" }
 
     fun getCurrent(): DesktopRecord? {
-        val stored = desktops.firstOrNull { it.desktopIdentityKey == current } ?: return null
+        val key = current ?: return null
+        return get(key)
+    }
+
+    fun get(desktopIdentityKey: String): DesktopRecord? {
+        val stored = desktops.firstOrNull { it.desktopIdentityKey == desktopIdentityKey } ?: return null
         val secret = secrets.get(secretKey(stored.desktopIdentityKey)) ?: return null
         return stored.withSecret(secret)
     }
 
+    val currentDesktopKey: String?
+        get() = current
+
     val hasCurrent: Boolean
         get() = desktops.any { it.desktopIdentityKey == current }
+
+    fun setCurrent(desktopIdentityKey: String) {
+        if (current == desktopIdentityKey || desktops.none { it.desktopIdentityKey == desktopIdentityKey }) return
+        current = desktopIdentityKey
+        persist()
+    }
+
+    fun allRecords(): List<DesktopRecord> = desktops.mapNotNull { get(it.desktopIdentityKey) }
 
     fun save(record: DesktopRecord) {
         secrets.set(secretKey(record.desktopIdentityKey), record.mobileSecret)
@@ -113,8 +136,7 @@ class PairingStore(
     fun revoke(desktopIdentityKey: String) {
         desktops = desktops.filterNot { it.desktopIdentityKey == desktopIdentityKey }
         secrets.remove(secretKey(desktopIdentityKey))
-        // No other computer takes its place unasked: the phone keeps showing the one it left.
-        if (current == desktopIdentityKey) current = null
+        if (current == desktopIdentityKey) current = desktops.firstOrNull()?.desktopIdentityKey
         persist()
     }
 

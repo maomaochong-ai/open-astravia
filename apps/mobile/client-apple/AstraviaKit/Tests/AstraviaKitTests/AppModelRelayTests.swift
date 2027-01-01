@@ -3,6 +3,42 @@ import Testing
 @testable import AstraviaKit
 
 extension AppModelTests {
+	@Test func keepsTwoDesktopsConnectedAndSwitchesBetweenThem() async throws {
+		let mac = scriptedDesktop()
+		let windows = scriptedDesktop()
+		let platform = AppPlatform.memory { url, options in
+			if url.contains("pair-win-1234567890ab") { return windows.createTransport(url, options) }
+			return mac.createTransport(url, options)
+		}
+		let model = AppModel(platform: platform)
+		model.start()
+		defer { model.unpair() }
+
+		let macInvite = PairingURI.build(RemotePairingInvite(pairingId: "pair-mac-1234567890ab", mobileSecret: "secret-1234567890abcdef", desktopIdentityKey: mac.identityKey, desktopName: "MacBook Pro", lanEndpoints: ["192.168.1.20:43117"], relayBaseUrl: "wss://relay.example"))
+		let windowsInvite = PairingURI.build(RemotePairingInvite(pairingId: "pair-win-1234567890ab", mobileSecret: "secret-1234567890abcdef", desktopIdentityKey: windows.identityKey, desktopName: "Windows PC", lanEndpoints: ["192.168.1.21:43117"], relayBaseUrl: "wss://relay.example"))
+		#expect(await model.pairWithCode(macInvite))
+		#expect(await eventually { model.online && model.desktop?.desktopName == "MacBook Pro" })
+		#expect(await model.pairWithCode(windowsInvite))
+		#expect(await eventually {
+			model.desktop?.desktopName == "Windows PC"
+				&& model.desktopLinks[mac.identityKey]?.isUsable == true
+				&& model.desktopLinks[windows.identityKey]?.isUsable == true
+		})
+		#expect(model.pairedDesktops.count == 2)
+		#expect(model.desktopKey == windows.identityKey)
+
+		model.switchDesktop(to: mac.identityKey)
+		#expect(model.desktopKey == mac.identityKey)
+		#expect(model.desktop?.desktopName == "MacBook Pro")
+		#expect(await eventually { model.online && model.desktopLinks[windows.identityKey]?.isUsable == true })
+
+		model.unpair(windows.identityKey)
+		#expect(model.pairedDesktops.count == 1)
+		#expect(model.desktopLinks[windows.identityKey] == nil)
+		#expect(model.desktopKey == mac.identityKey)
+		#expect(await eventually { model.online && model.desktopLinks[mac.identityKey]?.isUsable == true })
+	}
+
 	@Test func followsANewRelayWhileKeepingTheOpenChatAndRemembersIt() async throws {
 		let desktop = scriptedDesktop()
 		var platform = AppPlatform.memory(createTransport: desktop.createTransport)

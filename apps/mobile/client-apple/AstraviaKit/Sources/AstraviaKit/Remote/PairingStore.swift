@@ -1,9 +1,10 @@
 import Foundation
 
 /// Persists the phone's identity and every paired desktop (port of
-/// `pairing-store.ts`). Only one desktop is "current", but records for several
-/// are kept so a later multi-computer UI needs no migration. Secrets (identity
-/// and per-desktop credential) go to `secrets`; everything else to `settings`.
+/// `pairing-store.ts`). Records for several desktops are kept so all of them can
+/// stay connected at once; one is "current" for the screen showing it. Secrets
+/// (identity and per-desktop credential) go to `secrets`; everything else to
+/// `settings`.
 public final class PairingStore {
 	static let identityKey = "astravia.identity.secret"
 	static let desktopsKey = "astravia.desktops"
@@ -39,13 +40,31 @@ public final class PairingStore {
 	}
 
 	public func getCurrent() -> DesktopRecord? {
-		guard let stored = desktops.first(where: { $0.desktopIdentityKey == current }),
+		guard let key = current else { return nil }
+		return get(key)
+	}
+
+	public func get(_ desktopIdentityKey: String) -> DesktopRecord? {
+		guard let stored = desktops.first(where: { $0.desktopIdentityKey == desktopIdentityKey }),
 		      let secret = secrets.get(Self.secretKey(for: stored.desktopIdentityKey))
 		else { return nil }
 		return stored.withSecret(secret)
 	}
 
+	public var currentDesktopKey: String? { current }
+
 	public var hasCurrent: Bool { desktops.contains { $0.desktopIdentityKey == current } }
+
+	public func setCurrent(_ desktopIdentityKey: String) {
+		guard desktops.contains(where: { $0.desktopIdentityKey == desktopIdentityKey }), current != desktopIdentityKey else { return }
+		current = desktopIdentityKey
+		persist()
+	}
+
+	/// Every paired desktop with its credential, in the order the store lists them.
+	public func allRecords() -> [DesktopRecord] {
+		desktops.compactMap { get($0.desktopIdentityKey) }
+	}
 
 	public func save(_ record: DesktopRecord) {
 		secrets.set(Self.secretKey(for: record.desktopIdentityKey), record.mobileSecret)

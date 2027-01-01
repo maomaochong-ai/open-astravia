@@ -20,6 +20,7 @@ import type {
 	PluginNavBadge,
 	PluginNewSessionContextContribution,
 	PluginPromptAttachment,
+	PluginRecordViewContribution,
 	PluginToolCallSlotContribution,
 	PluginTurnCardContribution,
 	PluginWorkspaceViewContribution,
@@ -510,6 +511,16 @@ export interface RegisteredTurnCard {
  * visibility (renders null when inapplicable).
  */
 export const pluginTurnCardsAtom = atom<RegisteredTurnCard[]>([]);
+
+/** A conversation-area record view contributed by a loaded plugin (rendered by /record routes). */
+export interface RegisteredRecordView {
+	pluginId: string;
+	pluginName: string;
+	recordType: string;
+	component: PluginRecordViewContribution["component"];
+}
+
+export const pluginRecordViewsAtom = atom<RegisteredRecordView[]>([]);
 
 /**
  * Plugin-owned context for outgoing prompts. The host renders its label/icon,

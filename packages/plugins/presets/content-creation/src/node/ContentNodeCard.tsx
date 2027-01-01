@@ -141,6 +141,9 @@ function areContentNodeCardPropsEqual(
 	);
 }
 
+const DEFERRED_SELECTION_SELECTOR =
+	"button, a[href], [role='button'], [role='menuitem'], [role='checkbox'], [role='switch'], [role='tab'], summary";
+
 const STAGE3D_PRESET_NAME_KEYS: Record<string, string> = {
 	"neon-street": "studio.d3d.preset.neonStreet",
 	"ancient-pavilion": "studio.d3d.preset.pavilion",
@@ -1292,6 +1295,17 @@ export const ContentNodeCard = memo(function ContentNodeCard({ id, data, draggin
 				if (selected || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey) return;
 				const target = event.target instanceof Element ? event.target : null;
 				if (target?.closest(".react-flow__handle, .react-flow__resize-control")) return;
+				// Selecting on pointerdown renders the parameter dock; if it appears under the
+				// pointer it swallows pointerup/click and empty-card actions never run. Defer
+				// selection for clickable controls until the click capture phase instead.
+				if (target?.closest(DEFERRED_SELECTION_SELECTOR)) return;
+				data.onSelectNode?.();
+			}}
+			onClickCapture={(event) => {
+				if (selected || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey) return;
+				const target = event.target instanceof Element ? event.target : null;
+				if (!target?.closest(DEFERRED_SELECTION_SELECTOR)) return;
+				if (target.closest(".react-flow__handle, .react-flow__resize-control")) return;
 				data.onSelectNode?.();
 			}}
 			onMouseEnter={keepQuickToolbar}

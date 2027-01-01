@@ -29,6 +29,20 @@ import type {
 } from "./contracts.js";
 import { BrowserAutomationError } from "./contracts.js";
 
+function pointerTarget(action: BrowserActInput["action"]): { target: string; click: boolean } | undefined {
+	switch (action.type) {
+		case "click":
+			return { target: action.target, click: true };
+		case "fill":
+		case "type":
+		case "select":
+		case "check":
+			return { target: action.target, click: false };
+		default:
+			return undefined;
+	}
+}
+
 function engineSession(record: BrowserSessionRecord): BrowserEngineSession {
 	return {
 		id: record.session.id,
@@ -292,6 +306,15 @@ export class BrowserAutomationService {
 				});
 				throw new BrowserAutomationError("stale_snapshot", "Browser snapshot is stale; take a new snapshot");
 			}
+			const pointer = input.cursorLabel ? pointerTarget(input.action) : undefined;
+			let pointerBox: Awaited<ReturnType<NonNullable<BrowserEngine["elementBox"]>>> | undefined;
+			if (pointer && this.engine.elementBox) {
+				try {
+					pointerBox = await this.engine.elementBox(engineSession(record), pointer.target, signal);
+				} catch (error) {
+					if (signal?.aborted) throw error;
+				}
+			}
 			const result = await this.engine.act(engineSession(record), input.action, signal);
 			try {
 				assertReturnedPageAllowed(result.url, record.allowedHosts);
@@ -300,6 +323,17 @@ export class BrowserAutomationService {
 				throw error;
 			}
 			this.updatePage(record, result.url, result.title, true);
+			if (pointer && pointerBox && input.cursorLabel && this.engine.showPointer) {
+				try {
+					await this.engine.showPointer(
+						engineSession(record),
+						{ point: pointerBox, click: pointer.click, label: input.cursorLabel },
+						signal,
+					);
+				} catch (error) {
+					if (signal?.aborted) throw error;
+				}
+			}
 			return { ...this.pageState(record), output: result.output };
 		});
 	}

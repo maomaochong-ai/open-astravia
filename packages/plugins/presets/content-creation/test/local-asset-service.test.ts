@@ -101,6 +101,29 @@ describe("ContentLocalAssetService", () => {
 		expect(fixture.putImported).not.toHaveBeenCalled();
 	});
 
+	it("imports regular local videos by path without reading the whole file", async () => {
+		const fixture = createFixture({ stat: vi.fn(async () => ({ size: 33_812_796, modifiedAt: 0, createdAt: 0 })) });
+		fixture.fs.readBinaryFile = vi.fn(async () => {
+			throw new Error("Binary file too large (>32 MB)");
+		});
+
+		const result = await fixture.service.import({
+			projectDir: "C:/project",
+			paths: ["C:/media/large.mp4"],
+		});
+
+		expect(result.assets[0]).toMatchObject({ name: "large.mp4", kind: "video", mimeType: "video/mp4" });
+		expect(fixture.putImported).toHaveBeenCalledWith(
+			result.assets[0]?.id,
+			expect.objectContaining({
+				name: "large.mp4",
+				mimeType: "video/mp4",
+				sourcePath: "C:/media/large.mp4",
+			}),
+		);
+		expect(fixture.fs.readBinaryFile).not.toHaveBeenCalled();
+	});
+
 	it("imports all directory media only when directoryMode is explicit", async () => {
 		const fixture = createFixture({
 			readDir: vi.fn(async () => [

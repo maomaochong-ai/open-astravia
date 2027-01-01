@@ -4,7 +4,7 @@ export type StepFailureKind = "permission" | "stale" | "no-target" | "timeout" |
 
 const PERMISSION_RE = /(permission|权限|辅助功能|屏幕录制|accessibility|screen[\s-]?recording)/i;
 const STALE_RE = /(revision|stale|过期|失效|snapshot)/i;
-const NO_TARGET_RE = /(无目标|no target|not found|找不到|missing)/i;
+const NO_TARGET_RE = /(无目标|no target|no click target|no editable target|element not found|not found|找不到|missing|元素不存在)/i;
 const TIMEOUT_RE = /(timeout|timed out|超时)/i;
 const SERVICE_RE = /(http\s*\d{3}|unreachable|service|服务|ECONNREFUSED)/i;
 

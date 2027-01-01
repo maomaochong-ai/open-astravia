@@ -1,4 +1,25 @@
 {
+	"pluginTurn": {
+		"farsight": "千里眼",
+		"source": {
+			"voice": "语音",
+			"text": "文字",
+			"suggestion": "建议卡"
+		},
+		"status": {
+			"running": "执行中",
+			"done": "完成",
+			"partial": "部分完成",
+			"failed": "失败",
+			"cancelled": "已停止"
+		},
+		"instruction": "你的指令：",
+		"openPanel": "打开千里眼面板",
+		"openRecord": "查看记录",
+		"backToConversation": "返回当前对话",
+		"recordFallbackTitle": "执行记录",
+		"recordMissing": "该记录不存在或已被清理"
+	},
 	"sandboxUnavailable": {
 		"title": "沙盒不可用，会话没有打开",
 		"body": "你的输入已放回输入框。可以重新检测，或让这个会话改用完全访问，然后重新发送。完全访问下，命令可以读写整台电脑。",
@@ -73,7 +94,7 @@
 		"paused": "预览已停止，重新运行将从头加载页面。",
 		"tooLarge": "内容过大，暂不生成预览。仍可查看和复制源码。",
 		"failed": "无法渲染此内容，已保留源码。",
-		"staticHtml": "静态预览。可在独立窗口运行 JavaScript；外部资源不可用。",
+		"staticHtml": "内嵌预览会运行内联脚本；外部资源不可用。可在独立窗口打开更大的交互预览。",
 		"running": "已打开独立交互预览，30 秒后自动关闭。",
 		"svg": "SVG 预览",
 		"html": "HTML 预览",
@@ -1429,7 +1450,8 @@
 			"noPath": "未指定会话路径"
 		},
 		"error": {
-			"loadPrefix": "加载失败："
+			"loadPrefix": "加载失败：",
+			"missingRecord": "该交付会话记录不存在或已被清理，可能是旧任务留下的引用。"
 		},
 		"export": {
 			"defaultTitle": "Astravia 会话"

@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
+import enSettings from "../../../../shared/i18n/locales/en/settings.json";
+import zhSettings from "../../../../shared/i18n/locales/zh/settings.json";
 import {
 	buildRemoteFileUrl,
 	CN_HF_MIRROR,
@@ -7,6 +9,8 @@ import {
 	DIRECT_HF_MIRROR,
 	FARSIGHT_MODELS,
 	formatDownloadSpeed,
+	isModelPlatformSupported,
+	isVisionModelName,
 	modelDownloadDir,
 	parseHfTree,
 	pickBestMirror,
@@ -108,6 +112,54 @@ describe("farsight model library", () => {
 		expect(computeDownloadSpeed({ at: 1000, bytes: 100 }, 100, 2000)).toBe(0);
 		expect(formatDownloadSpeed(2 * 1048576)).toBe("2.0 MB/s");
 		expect(formatDownloadSpeed(0)).toBe("");
+	});
+
+	it("keeps platform requirements and installation notes translated in both settings catalogs", () => {
+		const read = (catalog: unknown, key: string): string => {
+			let node = catalog;
+			for (const part of key.split(".")) {
+				node = node && typeof node === "object" ? (node as Record<string, unknown>)[part] : undefined;
+			}
+			return typeof node === "string" ? node : "";
+		};
+		const keys = [
+			"farsight.models.state.unsupported",
+			"farsight.models.requirement.amphion",
+			"farsight.models.requirement.vlm",
+			"farsight.models.requirement.vlmWin",
+			"farsight.models.requirement.dexter",
+			"farsight.models.note.vlm",
+			"farsight.models.note.vlmWin",
+			"farsight.models.role.vlmWin",
+			"farsight.models.ollamaHint",
+		];
+		for (const key of keys) {
+			expect(read(zhSettings, key).trim(), key).not.toBe("");
+			expect(read(enSettings, key).trim(), key).not.toBe("");
+		}
+		for (const model of FARSIGHT_MODELS) {
+			if (model.requirementKey) expect(read(zhSettings, model.requirementKey)).not.toBe("");
+			if (model.noteKey) expect(read(zhSettings, model.noteKey)).not.toBe("");
+		}
+	});
+
+	it("offers built-in local vision on both macOS MLX and Windows/Linux Transformers", () => {
+		const mac = FARSIGHT_MODELS.find((entry) => entry.id === "qwen2.5-vl-7b")!;
+		const win = FARSIGHT_MODELS.find((entry) => entry.id === "qwen2.5-vl-3b")!;
+		expect(isModelPlatformSupported(mac, "darwin")).toBe(true);
+		expect(isModelPlatformSupported(mac, "win32")).toBe(false);
+		expect(isModelPlatformSupported(win, "win32")).toBe(true);
+		expect(isModelPlatformSupported(win, "linux")).toBe(true);
+		expect(isModelPlatformSupported(win, "darwin")).toBe(false);
+	});
+
+	it("recognizes common Windows/Linux Ollama vision alternatives", () => {
+		expect(isVisionModelName("qwen2.5vl:7b")).toBe(true);
+		expect(isVisionModelName("qwen2.5vl:3b")).toBe(true);
+		expect(isVisionModelName("minicpm-v:latest")).toBe(true);
+		expect(isVisionModelName("llava:13b")).toBe(true);
+		expect(isVisionModelName("gemma3:4b")).toBe(true);
+		expect(isVisionModelName("llama3.2:latest")).toBe(false);
 	});
 
 	it("reconciles model states from host downloads, recovering ids by folder and dropping stale ones", () => {

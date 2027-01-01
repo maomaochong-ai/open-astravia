@@ -21,6 +21,8 @@ export interface VisionPlanInput {
 	locale: string;
 	/** 设置的看屏模型 spec。 */
 	visionModel: string;
+	/** 自定义本地 OpenAI 兼容视觉端点。 */
+	customVisionUrl?: string;
 	/** 最近两轮对话，用于跨轮指代消解。 */
 	history?: readonly PlannerHistoryMessage[];
 	/** 当前轮次（1 起），跨页多步操作会触发新一轮截图规划。 */
@@ -45,16 +47,29 @@ const BUILTIN_VLM_MODEL = "qwen2.5-vl-7b";
 const OLLAMA_ENDPOINT = "http://127.0.0.1:11434/v1/chat/completions";
 const OLLAMA_MODEL = "qwen2.5vl:7b";
 export const OLLAMA_TAGS_ENDPOINT = "http://127.0.0.1:11434/api/tags";
-const OLLAMA_VISION_MODEL_RE = /(?:vl|vision|llava|moondream|minicpm-v)/i;
+const OLLAMA_VISION_MODEL_RE = /(?:vl|vision|llava|moondream|minicpm-v|gemma3)/i;
+
+/** 判断 Ollama 模型名是否属于可看屏的视觉模型（覆盖常见 Windows/Linux 替代模型）。 */
+export function isVisionModelName(name: string): boolean {
+	return OLLAMA_VISION_MODEL_RE.test(name);
+}
 
 /** 看屏模型 spec → 本地 OpenAI 兼容端点（零云端）；`local-ollama:<model>` 可指定探测到的模型。
  * `host-agent` 等宿主模型 spec 不走本地端点，返回 null 交给宿主 Agent 规划器。 */
-export function resolveVisionEndpoint(visionModel: string): VisionEndpoint | null {
+export function resolveVisionEndpoint(visionModel: string, customVisionUrl?: string): VisionEndpoint | null {
 	if (visionModel.startsWith("local-ollama")) {
 		const model = visionModel.startsWith("local-ollama:")
 			? visionModel.slice("local-ollama:".length).trim()
 			: "";
 		return { endpoint: OLLAMA_ENDPOINT, model: model || OLLAMA_MODEL };
+	}
+	if (visionModel.startsWith("local-custom")) {
+		const model = visionModel.startsWith("local-custom:")
+			? visionModel.slice("local-custom:".length).trim()
+			: "";
+		const endpoint = customVisionUrl?.trim() || OLLAMA_ENDPOINT;
+		if (!/^https?:\/\//i.test(endpoint)) return null;
+		return { endpoint, model: model || OLLAMA_MODEL };
 	}
 	if (visionModel.startsWith("builtin-local")) {
 		return { endpoint: BUILTIN_VLM_ENDPOINT, model: BUILTIN_VLM_MODEL };
@@ -63,7 +78,11 @@ export function resolveVisionEndpoint(visionModel: string): VisionEndpoint | nul
 }
 
 export function usesLocalVisionEndpoint(visionModel: string): boolean {
-	return visionModel.startsWith("local-ollama") || visionModel.startsWith("builtin-local");
+	return (
+		visionModel.startsWith("local-ollama") ||
+		visionModel.startsWith("builtin-local") ||
+		visionModel.startsWith("local-custom")
+	);
 }
 
 /** 从 Ollama `/api/tags` 响应里挑出视觉模型名（去重、排序）。 */
@@ -77,7 +96,7 @@ export function parseOllamaVisionModels(payload: unknown): string[] {
 		const record = entry as { name?: unknown; model?: unknown };
 		const name =
 			typeof record.name === "string" ? record.name : typeof record.model === "string" ? record.model : "";
-		if (!name || !OLLAMA_VISION_MODEL_RE.test(name) || names.includes(name)) continue;
+		if (!name || !isVisionModelName(name) || names.includes(name)) continue;
 		names.push(name);
 	}
 	return names.sort();
@@ -132,7 +151,7 @@ export async function planWithLocalVision(input: VisionPlanInput): Promise<Farsi
 	if (!isDataImageUrl(input.screenshotDataUrl)) return null;
 	const fetchImpl = input.fetchImpl ?? globalThis.fetch;
 	if (typeof fetchImpl !== "function") return null;
-	const target = resolveVisionEndpoint(input.visionModel);
+	const target = resolveVisionEndpoint(input.visionModel, input.customVisionUrl);
 	if (!target) return null;
 	const { endpoint, model } = target;
 	const systemPrompt = buildPlannerSystemPrompt(input.mode, input.locale);

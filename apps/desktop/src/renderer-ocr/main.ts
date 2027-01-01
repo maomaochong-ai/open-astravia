@@ -7,6 +7,12 @@ interface OcrProgressEvent {
 	phase: "text-layer" | "render" | "ocr" | "done";
 }
 
+interface OcrTextLine {
+	text: string;
+	confidence: number;
+	box: [number, number][];
+}
+
 interface OcrPageResult {
 	page: number;
 	text: string;
@@ -15,6 +21,7 @@ interface OcrPageResult {
 	source: "text-layer" | "ocr";
 	ocrDurationMs?: number;
 	confidence?: number;
+	lines?: OcrTextLine[];
 }
 
 interface OcrPdfStartPayload {
@@ -199,15 +206,22 @@ function meanCtcConfidenceToScore(meanLogit: number): number {
 
 async function recognizeCanvas(
 	canvas: HTMLCanvasElement,
-): Promise<{ text: string; lines: number; ocrDurationMs: number; confidence: number }> {
+): Promise<{ text: string; lines: OcrTextLine[]; ocrDurationMs: number; confidence: number }> {
 	const engine = await getEngine();
 	const t0 = performance.now();
 	const r = await engine.recognize(canvas);
 	const ocrDurationMs = Math.round(performance.now() - t0);
 	const meanConf = r.lines.length > 0 ? r.lines.reduce((acc, l) => acc + l.confidence, 0) / r.lines.length : 0;
+	const clamp = (value: number): number => Math.max(0, Math.min(1, value));
+	const width = Math.max(1, canvas.width);
+	const height = Math.max(1, canvas.height);
 	return {
 		text: r.fullText.trim(),
-		lines: r.lines.length,
+		lines: r.lines.map((line) => ({
+			text: line.text.trim(),
+			confidence: line.confidence,
+			box: line.box.map(([x, y]) => [clamp(x / width), clamp(y / height)] as [number, number]),
+		})),
 		ocrDurationMs,
 		confidence: meanCtcConfidenceToScore(meanConf),
 	};
@@ -234,7 +248,7 @@ async function runImagePipeline(payload: OcrImageStartPayload): Promise<void> {
 
 			bridge.reportProgress(sessionId, { page: index + 1, total: images.length, phase: "ocr" });
 			const { text, lines, ocrDurationMs, confidence } = await recognizeCanvas(canvas);
-			log(`image ${index + 1}: lines=${lines} chars=${text.length} ms=${ocrDurationMs}`);
+			log(`image ${index + 1}: lines=${lines.length} chars=${text.length} ms=${ocrDurationMs}`);
 			pages.push({
 				page: index + 1,
 				text,
@@ -243,6 +257,7 @@ async function runImagePipeline(payload: OcrImageStartPayload): Promise<void> {
 				source: "ocr",
 				ocrDurationMs,
 				confidence,
+				lines,
 			});
 			canvas.width = 0;
 			canvas.height = 0;
@@ -326,8 +341,8 @@ async function runPdfPipeline(payload: OcrPdfStartPayload): Promise<void> {
 				const { page, canvas, width, height } = ocrTodo[i];
 				bridge.reportProgress(sessionId, { page, total: ocrTodo.length, phase: "ocr" });
 				const { text, lines, ocrDurationMs, confidence } = await recognizeCanvas(canvas);
-				log(`page ${page}: lines=${lines} chars=${text.length} ms=${ocrDurationMs}`);
-				results.push({ page, text, width, height, source: "ocr", ocrDurationMs, confidence });
+				log(`page ${page}: lines=${lines.length} chars=${text.length} ms=${ocrDurationMs}`);
+				results.push({ page, text, width, height, source: "ocr", ocrDurationMs, confidence, lines });
 				canvas.width = 0;
 				canvas.height = 0;
 			}

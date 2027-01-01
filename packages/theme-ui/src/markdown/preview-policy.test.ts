@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { withBackground, withIntrinsicSize } from "./preview-policy";
+import { createPreviewDocument, withBackground, withIntrinsicSize } from "./preview-policy";
 
 describe("withIntrinsicSize", () => {
 	it("sizes a Mermaid diagram from its viewBox so an image is not shrunk to the default box", () => {
@@ -16,6 +16,35 @@ describe("withIntrinsicSize", () => {
 			'<svg width="100%" viewBox="0 0 0 10"></svg>',
 		])
 			expect(withIntrinsicSize(svg)).toBe(svg);
+	});
+});
+
+describe("createPreviewDocument", () => {
+	it("keeps the static document free of scripts and keeps resources isolated", () => {
+		const document = createPreviewDocument("<script>alert(1)</script><h1>Page</h1>");
+		expect(document).toContain("script-src 'none'");
+		expect(document).toContain('sandbox=""');
+		expect(document).toContain("connect-src 'none'");
+		expect(document).not.toContain('sandbox="allow-scripts"');
+	});
+
+	it("allows inline scripts only in the opaque sandbox while still blocking external resources", () => {
+		const document = createPreviewDocument('<button onclick="this.textContent=42">Run</button>', { scripts: true });
+		expect(document).toContain("script-src 'unsafe-inline'");
+		expect(document).toContain('sandbox="allow-scripts"');
+		expect(document).not.toContain("allow-same-origin");
+		expect(document).toContain("connect-src 'none'");
+		expect(document).toContain("frame-src 'none'");
+	});
+
+	it("follows the host light/dark theme on the default document surface", () => {
+		const light = createPreviewDocument("<h1>Page</h1>", { theme: "light" });
+		const dark = createPreviewDocument("<h1>Page</h1>", { theme: "dark" });
+		expect(light).toContain("color-scheme:light");
+		expect(light).toContain("background:#ffffff");
+		expect(dark).toContain("color-scheme:dark");
+		expect(dark).toContain("background:#0f1115");
+		expect(dark).toContain("color:#f4f5f6");
 	});
 });
 

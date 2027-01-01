@@ -830,6 +830,27 @@ describe("ContentNodeCard bodies", () => {
 		expect(onSelectNode).toHaveBeenCalledOnce();
 	});
 
+	it("selects an unselected node on click for empty-card action buttons without delaying their action", () => {
+		const onSelectNode = vi.fn();
+		const onUpdate = vi.fn().mockResolvedValue(undefined);
+		const data = createNodeData({
+			kind: "video-generator",
+			name: "Video",
+			nodeData: {},
+			onSelectNode,
+			onUpdate,
+		});
+		const { container } = render(<ContentNodeCard {...nodeProps(data)} selected={false} />);
+		const row = container.querySelector(".cc-empty-try-row") as HTMLButtonElement;
+		expect(row).toBeTruthy();
+
+		fireEvent.pointerDown(row);
+		expect(onSelectNode).not.toHaveBeenCalled();
+		fireEvent.click(row);
+		expect(onSelectNode).toHaveBeenCalledOnce();
+		expect(onUpdate).toHaveBeenCalledWith(expect.objectContaining({ modeId: "first-last-frame" }));
+	});
+
 	it("skips the extra selection call once the node is already selected", () => {
 		const onSelectNode = vi.fn();
 		const data = createNodeData({ kind: "prompt", name: "Prompt", nodeData: { prompt: "hello" }, onSelectNode });

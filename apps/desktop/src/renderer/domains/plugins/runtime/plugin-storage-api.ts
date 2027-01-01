@@ -25,6 +25,10 @@ export interface PluginStorageBridge {
 		sessionId: string,
 		input: Parameters<PluginStorageApi["putBlobFromFile"]>[0],
 	): ReturnType<PluginStorageApi["putBlobFromFile"]>;
+	storagePutBlobFromPath(
+		sessionId: string,
+		input: Parameters<NonNullable<PluginStorageApi["putBlobFromPath"]>>[0],
+	): ReturnType<NonNullable<PluginStorageApi["putBlobFromPath"]>>;
 	storageReadBlob(sessionId: string, id: string): ReturnType<PluginStorageApi["readBlob"]>;
 	storageGetBlobRef(sessionId: string, id: string): ReturnType<PluginStorageApi["getBlobRef"]>;
 	storageDeleteBlob(sessionId: string, id: string): ReturnType<PluginStorageApi["deleteBlob"]>;
@@ -71,6 +75,10 @@ export function createPluginStorageApi(
 		putBlobFromFile: (input) => {
 			requireWrite();
 			return bridge.storagePutBlobFromFile(capabilitySessionId, input);
+		},
+		putBlobFromPath: (input) => {
+			requireWrite();
+			return bridge.storagePutBlobFromPath(capabilitySessionId, input);
 		},
 		readBlob: (id) => {
 			requireRead();

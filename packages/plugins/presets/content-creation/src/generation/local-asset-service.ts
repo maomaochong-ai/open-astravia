@@ -106,8 +106,10 @@ export class ContentLocalAssetService {
 
 		const files: ImportedContentAsset[] = [];
 		for (const candidate of resolved.candidates) {
-			const binary = resolved.previewBinaries.get(candidate.path) ?? await this.readBinary(candidate.path);
-			const mimeType = normalizeDetectedMimeType(binary.mimeType, candidate.mimeType);
+			const previewBinary = resolved.previewBinaries.get(candidate.path);
+			const mimeType = previewBinary
+				? normalizeDetectedMimeType(previewBinary.mimeType, candidate.mimeType)
+				: candidate.mimeType;
 			if (!assetKindForMimeType(mimeType)) {
 				throw new ContentLocalAssetError(
 					`unsupported local media type: ${mimeType}`,
@@ -116,7 +118,11 @@ export class ContentLocalAssetService {
 					false,
 				);
 			}
-			files.push({ name: candidate.name, mimeType, data: binary.data });
+			files.push(
+				previewBinary
+					? { name: candidate.name, mimeType, data: previewBinary.data }
+					: { name: candidate.name, mimeType, sourcePath: candidate.path },
+			);
 		}
 
 		return await this.imports.import(options.projectDir, files, {

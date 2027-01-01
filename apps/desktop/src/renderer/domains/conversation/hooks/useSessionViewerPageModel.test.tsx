@@ -63,6 +63,23 @@ describe("useSessionViewerPageModel", () => {
 		expect(unsubscribe).toHaveBeenCalled();
 	});
 
+	it("maps a missing historical session file to a friendly localized error", async () => {
+		const openViewerTail = vi.fn(async () => ({ history: [], truncated: true }));
+		const openViewer = vi.fn(async () => {
+			throw new Error("No runtime session history reader supports C:/sessions/old.conversation.jsonl");
+		});
+		const subscribeViewer = vi.fn();
+		Object.defineProperty(window, "astravia", {
+			configurable: true,
+			value: { session: { openViewerTail, openViewer, subscribeViewer } },
+		});
+		const { result, unmount } = renderHook(() => useSessionViewerPageModel());
+		await waitFor(() => expect(result.current.error).toBe("sessionViewer.error.missingRecord"));
+		expect(openViewer).toHaveBeenCalledWith("C:/sessions/worker.jsonl");
+		expect(subscribeViewer).not.toHaveBeenCalled();
+		unmount();
+	});
+
 	it("uses a complete cached preview as-is and only subscribes for changes", async () => {
 		const unsubscribe = vi.fn();
 		const openViewerTail = vi.fn();

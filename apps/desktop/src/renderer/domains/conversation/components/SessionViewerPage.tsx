@@ -1,4 +1,5 @@
 import { ActivityPanel } from "@domains/activity-panel/components/ActivityPanel";
+import { useActivityPluginScenario } from "@domains/activity-panel/hooks/useActivityPluginScenario";
 import { useReadableBoardPosts } from "@domains/agent-swarm/swarm-board-post-display";
 import { Button } from "@shared/components/ui/button";
 import { cn } from "@shared/lib/utils";
@@ -25,6 +26,10 @@ export function SessionViewerPage(): JSX.Element {
 	const isSubagent = search.origin === "subagent";
 	const childTitle = isSubagent ? search.title : undefined;
 	const parentCwd = useAtomValue(activeSessionAtom)?.cwd ?? null;
+	const currentPluginScenario = useActivityPluginScenario();
+	// 子代理/插件会话记录沿用父会话的活动面板；场景原子在查看器路由下可能尚未回填，
+	// 此时按父会话最常见的普通对话场景兜底，避免已记住的千里眼标签被判定为不可用。
+	const pluginScenario = currentPluginScenario ?? (isSubagent ? "conversation" : undefined);
 	const setHeaderTitle = useSetAtom(pageHeaderTitleAtom);
 	const activeRuntimeIds = useActiveSessionRuntimeIds();
 	const surface = useThemeSurface("chat.sessionViewerPage");
@@ -150,7 +155,7 @@ export function SessionViewerPage(): JSX.Element {
 						knowledgeHistory
 					/>
 				) : (
-					<ActivityPanel workspace={workspace} enablePluginTabs={false} />
+					<ActivityPanel workspace={workspace} pluginScenario={pluginScenario} />
 				)
 			}
 		/>

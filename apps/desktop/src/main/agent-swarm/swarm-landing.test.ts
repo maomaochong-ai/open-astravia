@@ -58,6 +58,31 @@ describe("landSwarmWorker", () => {
 		expect(outcome.session.landings?.[0]).toMatchObject({ id: "land:1", workerId: "w1", files: ["b.txt", "c.txt"] });
 	});
 
+	it("records rev 1 on a new landing and does not record a no-change landing", async () => {
+		const { trees, deps, session } = setup();
+		trees.set("/w1", { files: { "a.txt": "A", "b.txt": "B1" } });
+		const landed = await landSwarmWorker(deps, session, "w1", { landingId: "land:1", now: 10 });
+		expect(landed.session.landings?.[0]).toMatchObject({ id: "land:1", rev: 1 });
+
+		const empty = await landSwarmWorker(deps, landed.session, "w1", { landingId: "land:2", now: 20 });
+		expect(empty.status).toBe("landed");
+		expect(empty.files).toEqual([]);
+		expect(empty.landing).toBeUndefined();
+		expect(empty.session.landings).toHaveLength(1);
+		expect(empty.session.landings?.[0]?.id).toBe("land:1");
+		expect(empty.session.workers[0]?.baseSnapshot?.files).toEqual({ "a.txt": "A", "b.txt": "B1" });
+	});
+
+	it("does not record a landing when the copy matches the coordinator state", async () => {
+		const { deps, session } = setup();
+		const outcome = await landSwarmWorker(deps, session, "w1", { landingId: "land:1", now: 10 });
+		expect(outcome.status).toBe("landed");
+		expect(outcome.files).toEqual([]);
+		expect(outcome.landing).toBeUndefined();
+		expect(outcome.session.landings).toBeUndefined();
+		expect(outcome.session.workers[0]?.unlandedFiles).toBe(0);
+	});
+
 	it("syncs coordinator changes into the worker copy before landing", async () => {
 		const { trees, deps, session } = setup();
 		trees.set("/base", { files: { "a.txt": "A2", "b.txt": "B" } });
@@ -105,7 +130,42 @@ describe("undoSwarmLanding", () => {
 		const undone = await undoSwarmLanding(deps, landed.session, "land:1", 20);
 		expect(trees.get("/base")?.files).toEqual({ "a.txt": "A", "b.txt": "B" });
 		expect(undone.session.landings?.[0].status).toBe("undone");
+		expect(undone.session.landings?.[0].rev).toBe(2);
+		expect(undone.session.workers[0]).toMatchObject({
+			unlandedFiles: 1,
+			baseSnapshot: { files: { "a.txt": "A", "b.txt": "B" } },
+		});
 		await expect(undoSwarmLanding(deps, undone.session, "land:1", 30)).rejects.toThrow("not active");
+	});
+
+	it("treats a legacy landing without rev as rev 1 and keeps records without an undo snapshot", async () => {
+		const { deps, session } = setup();
+		const legacy: SwarmSessionDocument = {
+			...session,
+			landings: [
+				{
+					id: "land:no-snapshot",
+					workerId: "w1",
+					files: ["b.txt"],
+					status: "landed",
+					at: 1,
+				},
+				{
+					id: "land:old",
+					workerId: "w1",
+					files: ["b.txt"],
+					status: "landed",
+					undoSnapshot: { files: { "a.txt": "A", "b.txt": "B" } },
+					at: 2,
+				},
+			],
+		};
+		await expect(undoSwarmLanding(deps, legacy, "land:no-snapshot", 5)).rejects.toThrow("no undo snapshot");
+		expect(legacy.landings?.[0]).toMatchObject({ id: "land:no-snapshot", status: "landed" });
+		expect(legacy.landings?.[0]).not.toHaveProperty("rev");
+		const undone = await undoSwarmLanding(deps, legacy, "land:old", 10);
+		expect(undone.session.landings?.[1]).toMatchObject({ id: "land:old", status: "undone", rev: 2 });
+		expect(undone.session.landings?.[0]).toMatchObject({ id: "land:no-snapshot", status: "landed" });
 	});
 
 	it("refuses to overwrite edits made after the landing", async () => {

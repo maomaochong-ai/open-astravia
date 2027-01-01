@@ -6,6 +6,11 @@ import lockfile from "proper-lockfile";
 export class NodeScopedTextStorage<Scope extends string> {
 	constructor(private readonly paths: Readonly<Record<Scope, string>>) {}
 
+	read(scope: Scope): string | undefined {
+		const path = this.paths[scope];
+		return existsSync(path) ? readFileSync(path, "utf-8") : undefined;
+	}
+
 	withLock(scope: Scope, operation: (current: string | undefined) => string | undefined): void {
 		const path = this.paths[scope];
 		const directory = dirname(path);

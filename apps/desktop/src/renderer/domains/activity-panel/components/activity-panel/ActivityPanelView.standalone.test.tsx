@@ -3,6 +3,7 @@
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { ActivityTabDefinition, ResolvedActivityTab } from "../../registry/types";
 import type { ActivityPanelFrameProps } from "./ActivityPanelFrame";
 import type { ActivityPanelActions, ActivityPanelModel } from "./types";
 
@@ -50,6 +51,19 @@ function actions(): ActivityPanelActions {
 		onTabDragMove: vi.fn(),
 		onTabDragStart: vi.fn(),
 	};
+}
+
+function resolvedTab(
+	id: string,
+	component: ActivityTabDefinition["component"],
+): ResolvedActivityTab {
+	const definition: ActivityTabDefinition = {
+		id,
+		source: "builtin",
+		useMeta: () => ({ label: id }),
+		component,
+	};
+	return { id, label: id, removable: true, pinned: false, source: "builtin", definition };
 }
 
 function model(): ActivityPanelModel {
@@ -133,5 +147,98 @@ describe("ActivityPanelView standalone stage", () => {
 		const panelFrame = stage?.querySelector<HTMLElement>('[data-testid="panel-frame"]');
 		expect(panelFrame?.className).toContain("rounded-none");
 		expect(panelFrame?.className).toContain("border-0");
+	});
+
+	it("keeps the standalone stage laid out but inert while the session tab is in front", () => {
+		const standalone = { available: true, enabled: true, keys: new Set<"file">(["file"]), active: "file" as const };
+		act(() => {
+			root.render(
+				<ActivityPanelView
+					actions={actions()}
+					Frame={frame}
+					model={{ ...model(), standalone: { ...standalone, active: null } }}
+				/>,
+			);
+		});
+		const stage = container.querySelector<HTMLElement>("[data-activity-standalone-stage]");
+		expect(stage).not.toBeNull();
+		expect(stage?.classList.contains("hidden")).toBe(false);
+		expect(stage?.classList.contains("invisible")).toBe(true);
+		expect(stage?.classList.contains("pointer-events-none")).toBe(true);
+		expect(stage?.hasAttribute("inert")).toBe(true);
+		expect(stage?.getAttribute("aria-hidden")).toBe("true");
+		expect(stage?.className).toContain("absolute inset-0 z-10");
+
+		act(() => {
+			root.render(
+				<ActivityPanelView
+					actions={actions()}
+					Frame={frame}
+					model={{ ...model(), standalone: { ...standalone, active: "file" } }}
+				/>,
+			);
+		});
+		expect(stage?.classList.contains("invisible")).toBe(false);
+		expect(stage?.hasAttribute("inert")).toBe(false);
+		expect(stage?.getAttribute("aria-hidden")).toBeNull();
+	});
+
+	it("switches standalone tabs without re-rendering mounted tab contents", () => {
+		const renders = { file: 0, todo: 0 };
+		function FileContent(): JSX.Element {
+			renders.file += 1;
+			return <div data-tab-content="file" />;
+		}
+		function TodoContent(): JSX.Element {
+			renders.todo += 1;
+			return <div data-tab-content="todo" />;
+		}
+		const mountedTabs = [resolvedTab("file", FileContent), resolvedTab("todo", TodoContent)];
+		const sharedModel: ActivityPanelModel = {
+			...model(),
+			mountedTabs,
+			tabItems: [
+				{ key: "file", label: "Files" },
+				{ key: "todo", label: "Todo" },
+			],
+			standalone: {
+				available: true,
+				enabled: true,
+				keys: new Set<"file" | "todo">(["file", "todo"]),
+				active: "file",
+			},
+		};
+		const renderWithActive = (active: "file" | "todo" | null): void => {
+			act(() => {
+				root.render(
+					<ActivityPanelView
+						actions={actions()}
+						Frame={frame}
+						model={{ ...sharedModel, standalone: { ...sharedModel.standalone, active } }}
+					/>,
+				);
+			});
+		};
+
+		renderWithActive("file");
+		const fileContent = container.querySelector('[data-tab-content="file"]');
+		const todoContent = container.querySelector('[data-tab-content="todo"]');
+		expect(fileContent).not.toBeNull();
+		expect(todoContent).not.toBeNull();
+		expect(renders).toEqual({ file: 1, todo: 1 });
+
+		renderWithActive("todo");
+		expect(container.querySelector('[data-tab-content="file"]')).toBe(fileContent);
+		expect(container.querySelector('[data-tab-content="todo"]')).toBe(todoContent);
+		expect(renders).toEqual({ file: 1, todo: 1 });
+		const fileWrapper = fileContent?.parentElement?.parentElement;
+		const todoWrapper = todoContent?.parentElement?.parentElement;
+		expect(fileWrapper?.classList.contains("invisible")).toBe(true);
+		expect(todoWrapper?.classList.contains("invisible")).toBe(false);
+
+		// 切回会话 tab：舞台整个隐藏但仍保持布局，不触发整块重排。
+		renderWithActive(null);
+		expect(renders).toEqual({ file: 1, todo: 1 });
+		expect(container.querySelector("[data-activity-standalone-stage]")?.classList.contains("invisible")).toBe(true);
 	});
 });

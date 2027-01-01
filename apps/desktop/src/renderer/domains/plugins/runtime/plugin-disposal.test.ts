@@ -29,6 +29,7 @@ function loadedPlugin(id: string, dispose: () => Promise<void>): LoadedPlugin {
 		cardRenderers: [],
 		toolCallSlots: [],
 		turnCards: [],
+		recordViews: [],
 		workspaceViews: [],
 		dispose,
 	};

@@ -7,6 +7,7 @@ import type {
 import {
 	QWEN_PY_BASE64,
 	QWEN_SERVER_BASE64,
+	QWEN_TRANSFORMERS_PY_BASE64,
 } from "../service/qwen/runtime-archive";
 import { setLiveKitEouBaseUrl } from "./eou";
 import { translateFarsight } from "./i18n";
@@ -155,39 +156,16 @@ export async function stopEouService(deps: FarsightServiceDeps): Promise<void> {
 /** 激活时仅在权重已下载完整时才尝试安装/启动 EOU 服务，避免无谓网络请求。 */
 /**
  * 首次启动本地 Qwen2.5-VL：安装随插件嵌入的小型 host-node 运行器（仅脚本，不含模型/依赖），
- * 写入当前权重目录后交给宿主启动。运行器会按需创建 Python venv 并安装 mlx-vlm，
- * 与参考项目一致，不把数百 MB 的运行时打进桌面安装包。
+ * 写入当前权重目录后交给宿主启动。运行器会在 ~/.astravia/farsight/mlx-vlm/.venv
+ * 按需创建 Python venv 并安装 mlx-vlm，不把数百 MB 的运行时打进桌面安装包。
  */
 export async function ensureQwenService(deps: FarsightServiceDeps, modelDir: string): Promise<void> {
-	// Windows/Linux 复用本机 Ollama：启动前先确认 qwen2.5vl 已拉取，避免健康检查长时间超时。
-	const isMac =
-		typeof window !== "undefined" &&
-		typeof navigator !== "undefined" &&
-		/mac/i.test(`${navigator.platform ?? ""} ${navigator.userAgent ?? ""}`);
-	if (typeof window !== "undefined" && !isMac) {
-		let names: string[] = [];
-		try {
-			const response = await fetch("http://127.0.0.1:11434/api/tags", {
-				signal: AbortSignal.timeout(1500),
-			});
-			if (response.ok) {
-				const payload = (await response.json()) as { models?: Array<{ name?: string; model?: string }> };
-				names = (payload.models ?? [])
-					.map((model) => (typeof model.name === "string" ? model.name : model.model ?? ""))
-					.filter(Boolean);
-			}
-		} catch {
-			// Ollama 未运行：按缺少模型处理，并给出安装/拉取指引。
-		}
-		if (!names.some((name) => /^qwen2\.5vl(?::|$)/i.test(name))) {
-			throw new Error(translateDeps(deps, "localService.ollamaModelMissing"));
-		}
-	}
 	const status = await deps.services.getStatus(QWEN_SERVICE_ID);
 	if (!status.installed) {
 		await deps.services.install(QWEN_SERVICE_ID, [
 			{ destination: "qv/server.mjs", data: QWEN_SERVER_BASE64 },
 			{ destination: "qv/mlx_vlm_server.py", data: QWEN_PY_BASE64 },
+			{ destination: "qv/transformers_vlm_server.py", data: QWEN_TRANSFORMERS_PY_BASE64 },
 		]);
 	}
 	await deps.services.writeDataFile(QWEN_SERVICE_ID, "config.json", JSON.stringify({ modelDir }));

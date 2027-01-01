@@ -728,6 +728,57 @@ describe("OpenMarketplaceService", () => {
 		expect(second.abilities).toHaveLength(1);
 	});
 
+	it("reuses the validated active catalog for mcpSetupStatus and prepareMcp without rescanning the snapshot", async () => {
+		const rootDir = await temporaryRoot();
+		const readMcpSetupStatus = vi.fn(() => true);
+		const prepareMcpAbility = vi.fn(async (_snapshotRoot: string, _ability: unknown, _sourceId: string) => ({
+			type: "http" as const,
+			url: "https://mcp.example.com",
+		}));
+		const service = new OpenMarketplaceService({
+			appVersion: APP_VERSION,
+			rootDir,
+			fetchArchive: async () => response(pluginBundleArchive()),
+			fetchManifest: async () => {
+				throw new Error("offline");
+			},
+			readMcpSetupStatus,
+			prepareMcpAbility,
+		});
+		expect((await service.refresh()).error).toBeUndefined();
+		// 删掉落地快照：若 mcpSetupStatus/prepareMcp 仍走目录校验会返回空或抛错。
+		// 注入的 readMcpSetupStatus/prepareMcpAbility 不读取磁盘，只验证活动目录缓存被复用；
+		// 生产的这两个实现仍会读取快照内的能力包，不会在快照缺失时给出过期的“已完成”状态。
+		await rm(join(rootDir, "snapshots"), { recursive: true, force: true });
+
+		expect(await service.mcpSetupStatus()).toEqual({ context7: true });
+		await expect(service.prepareMcp("context7")).resolves.toEqual({
+			type: "http",
+			url: "https://mcp.example.com",
+		});
+		expect(readMcpSetupStatus).toHaveBeenCalledOnce();
+		expect(prepareMcpAbility).toHaveBeenCalledOnce();
+	});
+
+	it("invalidates the active catalog cache when the snapshot state changes", async () => {
+		const rootDir = await temporaryRoot();
+		const service = new OpenMarketplaceService({
+			appVersion: APP_VERSION,
+			rootDir,
+			fetchArchive: async () => response(pluginBundleArchive()),
+			readMcpSetupStatus: () => true,
+		});
+		expect((await service.refresh()).error).toBeUndefined();
+		expect(await service.mcpSetupStatus()).toEqual({ context7: true });
+
+		const statePath = join(rootDir, "state.json");
+		const state = JSON.parse(await readFile(statePath, "utf-8")) as Record<string, unknown>;
+		await writeFile(statePath, JSON.stringify({ ...state, syncedAt: new Date().toISOString() }));
+		await rm(join(rootDir, "snapshots"), { recursive: true, force: true });
+
+		expect(await service.mcpSetupStatus()).toEqual({});
+	});
+
 	it("does not reuse state after the configured source identity changes", async () => {
 		const rootDir = await temporaryRoot();
 		const first = new OpenMarketplaceService({

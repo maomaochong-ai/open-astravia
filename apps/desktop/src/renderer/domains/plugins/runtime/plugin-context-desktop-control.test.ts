@@ -14,6 +14,7 @@ const bridge = {
 	screenSnapshot: vi.fn<DesktopControlBridge["screenSnapshot"]>(),
 	act: vi.fn<DesktopControlBridge["act"]>(),
 	launchApp: vi.fn<DesktopControlBridge["launchApp"]>(),
+	closeApp: vi.fn<DesktopControlBridge["closeApp"]>(),
 	overlay: vi.fn<DesktopControlBridge["overlay"]>(),
 	permissionStatus: vi.fn<DesktopControlBridge["permissionStatus"]>(),
 	permissionRequest: vi.fn<DesktopControlBridge["permissionRequest"]>(),

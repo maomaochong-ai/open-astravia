@@ -151,7 +151,7 @@ export function BrowserPanelView({
 					ref={webviewRef}
 					src="about:blank"
 					partition={partition}
-					allowpopups={true}
+					allowpopups={"true" as unknown as boolean}
 					className="h-full w-full"
 				/>
 				{children}

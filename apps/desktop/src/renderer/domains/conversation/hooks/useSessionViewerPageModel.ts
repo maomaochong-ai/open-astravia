@@ -8,7 +8,7 @@ import {
 } from "@shared/store/atoms";
 import { useParams } from "@tanstack/react-router";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { fullHistoryToChat } from "../services/chat-service";
 import { applyViewerHistoryDelta } from "../services/viewer-history-delta";
@@ -49,6 +49,8 @@ export interface SessionViewerPageModel {
 
 export function useSessionViewerPageModel(): SessionViewerPageModel {
 	const { t } = useTranslation("chat");
+	const tRef = useRef(t);
+	tRef.current = t;
 	const params = useParams({ strict: false }) as { path?: string };
 	const encodedPath = params.path as string | undefined;
 	const path = encodedPath ? decodeURIComponent(encodedPath) : "";
@@ -64,9 +66,9 @@ export function useSessionViewerPageModel(): SessionViewerPageModel {
 	const closeInlinePreview = useSetAtom(closeInlineFilePreviewAtom);
 	const isIm = useMemo(() => isPathUnderDir(path, imCwd), [path, imCwd]);
 	const exportTitle = useMemo(() => {
-		const fileName = path.split(/[\\/]/).at(-1) ?? t("sessionViewer.export.defaultTitle");
+		const fileName = path.split(/[\\/]/).at(-1) ?? tRef.current("sessionViewer.export.defaultTitle");
 		return fileName.replace(/\.jsonl$/i, "");
-	}, [path, t]);
+	}, [path]);
 	const handleStartExport = useCallback(() => setExporting(true), []);
 	const handleExportFinished = useCallback(() => setExporting(false), []);
 	const isKnowledge = useMemo(() => isPathUnderDir(path, kbCwd), [path, kbCwd]);
@@ -121,7 +123,15 @@ export function useSessionViewerPageModel(): SessionViewerPageModel {
 				setMessages(next);
 				await subscribe();
 			} catch (err) {
-				if (!cancelled) setError((err as Error).message);
+				if (!cancelled) {
+					const message = (err as Error).message ?? "";
+					// 旧任务引用的子会话可能已被清理；不要向用户直接抛底层 reader/ENOENT 错误。
+					setError(
+						/No runtime session history reader supports|ENOENT|no such file|not found/i.test(message)
+							? tRef.current("sessionViewer.error.missingRecord")
+							: message,
+					);
+				}
 			}
 		})();
 

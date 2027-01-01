@@ -21,7 +21,7 @@ import java.util.Date
  */
 class SessionsWidget : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
-        val summary = WidgetSummary.of(AndroidAppContainer.get(context).mirror.state.value)
+        val summary = WidgetSummary.of(AndroidAppContainer.get(context).activeState.value)
         manager.updateAppWidget(ids, views(context, summary))
     }
 

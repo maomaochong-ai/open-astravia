@@ -212,6 +212,9 @@ export function registerPluginCapabilitiesIpc(): () => void {
 	ipcMain.handle(PLUGIN_CAPABILITY_CHANNELS.DESKTOP_CONTROL_LAUNCH_APP, (_event, sessionId: unknown, input: unknown) =>
 		adapter.desktopLaunchApp(requireString(sessionId, "sessionId"), input),
 	);
+	ipcMain.handle(PLUGIN_CAPABILITY_CHANNELS.DESKTOP_CONTROL_CLOSE_APP, (_event, sessionId: unknown, input: unknown) =>
+		adapter.desktopCloseApp(requireString(sessionId, "sessionId"), input),
+	);
 	ipcMain.handle(PLUGIN_CAPABILITY_CHANNELS.DESKTOP_CONTROL_OVERLAY, (_event, sessionId: unknown, input: unknown) =>
 		adapter.desktopOverlay(requireString(sessionId, "sessionId"), input),
 	);
@@ -579,6 +582,17 @@ export function registerPluginCapabilitiesIpc(): () => void {
 	});
 	ipcMain.handle(PLUGIN_CAPABILITY_CHANNELS.FS_READ_BINARY_FILE, (_event, sessionId: unknown, path: unknown) =>
 		adapter.readBinaryFile(requireString(sessionId, "sessionId"), requireString(path, "path")),
+	);
+	ipcMain.handle(
+		PLUGIN_CAPABILITY_CHANNELS.FS_GET_PREVIEW_URL,
+		(_event, sessionId: unknown, path: unknown, options: unknown) =>
+			adapter.getPreviewUrl(
+				requireString(sessionId, "sessionId"),
+				requireString(path, "path"),
+				typeof options === "object" && options !== null
+					? (options as { readonly mimeType?: unknown; readonly kind?: unknown })
+					: undefined,
+			),
 	);
 	ipcMain.handle(
 		PLUGIN_CAPABILITY_CHANNELS.FS_WRITE_FILE,

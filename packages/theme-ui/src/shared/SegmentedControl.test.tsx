@@ -173,6 +173,24 @@ describe("SegmentedControl", () => {
 		expect(indicator()?.className).not.toContain("transition-[transform,width]");
 	});
 
+	it("fills the container with equal-width segments when fill is enabled", () => {
+		act(() => {
+			root.render(
+				createElement(SegmentedControl<Key>, {
+					items: ITEMS,
+					value: "board",
+					onChange: vi.fn(),
+					fill: true,
+					className: "rounded-full",
+				}),
+			);
+		});
+		const list = buttons();
+		expect(container.querySelector("div")?.className).toContain("flex w-full");
+		expect(list).toHaveLength(ITEMS.length);
+		for (const button of list) expect(button.className).toContain("flex-1");
+	});
+
 	it("keeps native button semantics for click and keyboard activation", () => {
 		const onChange = vi.fn();
 		act(() => {

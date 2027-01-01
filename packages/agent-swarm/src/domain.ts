@@ -1,6 +1,7 @@
 import { appendBoardMessage } from "./board.js";
 import type {
 	SwarmBoardPost,
+	SwarmLandingRecord,
 	SwarmPauseReason,
 	SwarmSessionDocument,
 	SwarmStatus,
@@ -9,6 +10,7 @@ import type {
 	SwarmWorker,
 	SwarmWorkerState,
 } from "./contracts.js";
+import type { TreeSnapshot } from "./merge.js";
 
 const SWARM_STATUS_TRANSITIONS: Readonly<Record<SwarmStatus, readonly SwarmStatus[]>> = {
 	running: ["paused", "ending", "completed", "failed", "cancelled"],
@@ -106,14 +108,60 @@ export function workerUnlandedFiles(worker: SwarmWorker): number {
 	return worker.unlandedFiles ?? 0;
 }
 
+/** 落地/丢弃记录的修订号；旧记录没有该字段时按 1 读取。 */
+export function swarmLandingRev(landing: Pick<SwarmLandingRecord, "rev">): number {
+	return landing.rev ?? 1;
+}
+
 /** 工蜂是否有尚未落地的改动（包括已退役但从丢弃快照恢复过来的工蜂）。 */
 export function workerHasUnlandedChanges(session: SwarmSessionDocument, worker: SwarmWorker): boolean {
 	if (workerUnlandedFiles(worker) <= 0) return false;
 	if (worker.state !== "retired") return true;
+	return hasRestoredDiscard(session, worker.id);
+}
+
+/** 该工蜂是否有从丢弃快照恢复出来、尚未重新处理掉的丢弃记录。 */
+export function hasRestoredDiscard(session: SwarmSessionDocument, workerId: string): boolean {
 	return (session.landings ?? []).some(
 		(landing) =>
-			(landing.kind ?? "landed") === "discarded" && landing.workerId === worker.id && landing.status === "restored",
+			(landing.kind ?? "landed") === "discarded" && landing.workerId === workerId && landing.status === "restored",
 	);
+}
+
+/**
+ * 已退役工蜂恢复出来的改动再次被丢弃：把原来的丢弃记录改回 `discarded`，
+ * 保留原 id 与 at，更新快照并递增修订号，不新增重复记录。
+ */
+export function discardRestoredLandings(
+	session: SwarmSessionDocument,
+	workerId: string,
+	snapshot: TreeSnapshot | undefined,
+): SwarmSessionDocument {
+	const landings = session.landings ?? [];
+	const restoredIds = new Set(
+		landings
+			.filter(
+				(landing) =>
+					(landing.kind ?? "landed") === "discarded" &&
+					landing.workerId === workerId &&
+					landing.status === "restored",
+			)
+			.map((landing) => landing.id),
+	);
+	if (restoredIds.size === 0) return session;
+	return {
+		...session,
+		landings: landings.map((landing) =>
+			restoredIds.has(landing.id)
+				? {
+						...landing,
+						status: "discarded" as const,
+						rev: swarmLandingRev(landing) + 1,
+						...(snapshot ? { discardSnapshot: snapshot } : {}),
+					}
+				: landing,
+		),
+	};
 }
 
 /** 所有还有改动等待落地的工蜂（含从丢弃快照恢复的退役工蜂）。 */

@@ -3,14 +3,14 @@ import { Button } from "@astravia-org/ui";
 import { memo, useEffect, useMemo, useState } from "react";
 import { CodeBlock } from "./CodeBlock";
 import type { MarkdownCodeBlockProps } from "./definition";
-import { createPreviewDocument, MARKDOWN_PREVIEW_FRAME_NAME, MAX_PREVIEW_LENGTH } from "./preview-policy";
+import { createPreviewDocument, MARKDOWN_PREVIEW_FRAME_NAME, MAX_PREVIEW_LENGTH, previewThemeSurfaces } from "./preview-policy";
 import { defaultRichContentLabels } from "./rich-labels";
 import { SvgPreview } from "./SvgPreview";
 import { useRichVisibility } from "./use-rich-visibility";
 
 /** Product recipe; source/copy retain the existing CodeBlock primitives. */
 export const RichCodeBlock = memo(function RichCodeBlock(props: MarkdownCodeBlockProps) {
-	const { code, lang, live = false } = props;
+	const { code, lang, live = false, theme } = props;
 	const host = useMarkdownHost();
 	const [failed, setFailed] = useState(false);
 	const labels = props.labels.rich ?? defaultRichContentLabels;
@@ -46,9 +46,10 @@ export const RichCodeBlock = memo(function RichCodeBlock(props: MarkdownCodeBloc
 		}, () => { if (!cancelled) { setFailed(true); setRunSource(null); } });
 		return () => { cancelled = true; stop?.(); };
 	}, [running, code, host]);
+	const previewTheme = theme === "dark" ? "dark" : "light";
 	const srcDoc = useMemo(
-		() => (active && !svg && !live && !oversized && !showSource ? createPreviewDocument(code) : ""),
-		[active, svg, live, oversized, showSource, code],
+		() => (active && !svg && !live && !oversized && !showSource ? createPreviewDocument(code, { scripts: true, theme: previewTheme }) : ""),
+		[active, svg, live, oversized, showSource, code, previewTheme],
 	);
 	return (
 		<CodeBlock.Root {...props}>
@@ -108,9 +109,13 @@ export const RichCodeBlock = memo(function RichCodeBlock(props: MarkdownCodeBloc
 											name={MARKDOWN_PREVIEW_FRAME_NAME}
 											title={labels.html}
 											srcDoc={srcDoc}
-											sandbox=""
+											sandbox="allow-scripts"
 											referrerPolicy="no-referrer"
 											allow="camera 'none'; microphone 'none'; geolocation 'none'; clipboard-read 'none'; clipboard-write 'none'"
+											style={{
+												backgroundColor: previewThemeSurfaces[previewTheme].background,
+												colorScheme: previewThemeSurfaces[previewTheme].colorScheme,
+											}}
 											className="h-80 w-full border-0"
 										/>
 									) : (

@@ -829,6 +829,15 @@ textarea:disabled,
 	--sidebar-vibrancy-tint: 35%;
 }
 
+/* 非激活活动标签保持布局与测量结果（不用 display:none），但插件（如 React Flow 节点）会在
+ * 后代节点上内联写 visibility: visible / pointer-events: all，覆盖父级的 invisible / pointer-events-none，
+ * 导致切到其他标签后仍残留绘制并拦截点击。这里用属性选择器整棵子树强制隐藏。 */
+[data-activity-tab-inactive],
+[data-activity-tab-inactive] * {
+	visibility: hidden !important;
+	pointer-events: none !important;
+}
+
 /* 有弹出层蒙层（.overlay-backdrop，见 @astravia-org/ui 的 OVERLAY_BACKDROP_CLASS）时把侧边栏换成实色。
    侧边栏半透明是为了透出原生毛玻璃，但 backdrop-filter 模糊出的结果同样半透明，
    盖不住底下仍然清晰的文字，会出现「主内容糊了、侧边栏字还是清楚的」。换成实色后蒙层

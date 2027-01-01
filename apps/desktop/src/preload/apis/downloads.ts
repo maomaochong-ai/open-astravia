@@ -12,6 +12,7 @@ const DOWNLOAD_CHANNELS = {
 	OPEN_FILE: "astravia:downloads:open-file",
 	SHOW_IN_FOLDER: "astravia:downloads:show-in-folder",
 	GET_DEFAULT_DIR: "astravia:downloads:get-default-dir",
+	RESOLVE_MODEL_SOURCES: "astravia:downloads:resolve-model-sources",
 	EVENT: "astravia:downloads:event",
 } as const;
 
@@ -27,6 +28,7 @@ export function createDownloadsApi(ipc: IpcRenderer): Pick<DesktopApi, "download
 			openFile: (id) => ipc.invoke(DOWNLOAD_CHANNELS.OPEN_FILE, id),
 			showInFolder: (id) => ipc.invoke(DOWNLOAD_CHANNELS.SHOW_IN_FOLDER, id),
 			getDefaultDir: () => ipc.invoke(DOWNLOAD_CHANNELS.GET_DEFAULT_DIR),
+			resolveModelSources: (request) => ipc.invoke(DOWNLOAD_CHANNELS.RESOLVE_MODEL_SOURCES, request),
 			onEvent: (handler) => onIpcEvent(ipc, DOWNLOAD_CHANNELS.EVENT, handler),
 		},
 	};

@@ -103,8 +103,8 @@ describe("network and namespaced storage foundation capabilities", () => {
 		expect(FOUNDATION_STORAGE_CAPABILITY_CATALOG).toHaveLength(13);
 		expect(FOUNDATION_NETWORK_CAPABILITY_CATALOG).toHaveLength(1);
 		expect(FOUNDATION_GATEWAY_CAPABILITY_CATALOG).toHaveLength(1);
-		expect(FOUNDATION_DESKTOP_CONTROL_CAPABILITY_CATALOG).toHaveLength(7);
-		expect(FOUNDATION_CAPABILITY_CATALOG).toHaveLength(46);
+		expect(FOUNDATION_DESKTOP_CONTROL_CAPABILITY_CATALOG).toHaveLength(8);
+		expect(FOUNDATION_CAPABILITY_CATALOG).toHaveLength(47);
 		expect(() => JSON.stringify(FOUNDATION_CAPABILITY_CATALOG)).not.toThrow();
 		expect(
 			FOUNDATION_CAPABILITY_CATALOG.every(({ inputSchema, outputSchema }) => {

@@ -26,7 +26,7 @@ class AppContainerTest {
                     ),
                     backgroundScope,
                 )
-            val container = AppContainer(preferences = AppPreferences(MapSettings()), scope = backgroundScope, mirror = mirror)
+            val container = AppContainer(preferences = AppPreferences(MapSettings()), scope = backgroundScope, mirrorOverride = mirror)
             assertFalse(container.visible.value)
 
             container.screenStarted()

@@ -3,7 +3,7 @@
 	"name": "%plugin.name%",
 	"icon": "icon.svg",
 	"version": "0.1.0",
-	"pluginApiVersion": "^2.26.0",
+	"pluginApiVersion": "^2.31.0",
 	"entry": "dist/mf-manifest.json",
 	"moduleFederation": {
 		"remoteName": "farsight",
@@ -17,19 +17,37 @@
 		"ui.slot.global",
 		"storage.read",
 		"storage.write",
+		"fs.write",
 		"desktop-control.observe",
 		"desktop-control.interact",
 		"desktop-control.frontmost",
+		"browser.open",
+		"browser.read",
+		"browser.interact",
+		"browser.runtime.manage",
 		"speech.input",
 		"downloads.manage",
 		"network.fetch",
 		"shell.openExternal",
 		"ai.complete",
+		"ai.ocr.recognize",
+		"agent.skills.control",
 		"agent.session.write",
 		"agent.session.read"
 	],
+	"agent": {
+		"skillPaths": [
+			"agent/skills/desktop-control"
+		]
+	},
+	"browser": {
+		"allowedHosts": [
+			"*"
+		]
+	},
 	"network": {
 		"allowedHosts": [
+			"127.0.0.1",
 			"github.com",
 			"objects.githubusercontent.com",
 			"release-assets.githubusercontent.com"

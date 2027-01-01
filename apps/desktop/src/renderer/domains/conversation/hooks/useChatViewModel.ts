@@ -227,6 +227,9 @@ export function useChatViewModel(): ChatViewModelResult {
 			// pending path is the visual identity. It avoids old -> null -> target
 			// Virtuoso resets while Runtime-bound activeSession is intentionally absent.
 			sessionId: pendingSessionOpen?.sessionPath ?? activeSessionPath,
+			standaloneScope:
+				(pendingSessionOpen?.sessionPath ?? activeSessionPath) ||
+				(pendingSessionCreation?.newSessionDraftKey ?? null),
 			workSurface,
 		},
 	};

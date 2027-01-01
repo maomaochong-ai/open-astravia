@@ -126,7 +126,7 @@ describe("CodingAgentSessionExecutionRuntime", () => {
 	it("isolates background tasks and publishes session observations plus model-visible non-conversation notifications", async () => {
 		const first = createRuntimeFixture("session-first");
 		const second = createRuntimeFixture("session-second");
-		const command = process.platform === "win32" ? "Write-Output done" : "true";
+		const command = "echo done";
 
 		try {
 			const task = first.runtime.backgroundService.spawn({
@@ -200,7 +200,7 @@ function createRuntimeFixture(
 				createToolSet: () =>
 					createNodeSandboxCodingToolEnvironment({
 						cwd: process.cwd(),
-						platform: "linux",
+						platform: process.platform,
 						commandOperations: sandboxCommandOperations,
 						unsandboxedCommandOperations: sandboxCommandOperations,
 						editPathPolicy: { getRejectionReason: () => undefined },

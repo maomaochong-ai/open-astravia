@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 import type { SwarmSessionDocument } from "@astravia/agent-swarm";
+import { swarmWorkerColor } from "@astravia-org/theme-ui/swarm";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -107,6 +108,15 @@ describe("SwarmReplyCards", () => {
 		expect(screen.getByText("Logs are clean")).toBeTruthy();
 		expect(screen.getByText("reply.pendingTitle @ui")).toBeTruthy();
 		expect(screen.getByText("reply.pending")).toBeTruthy();
+		const apiAvatar = document.querySelector<HTMLElement>('[data-swarm-reply="api"] [role="img"]')!;
+		const uiAvatar = document.querySelector<HTMLElement>('[data-swarm-reply="ui"] [role="img"]')!;
+		expect(apiAvatar.getAttribute("aria-label")).toBe("@api");
+		expect(uiAvatar.getAttribute("aria-label")).toBe("@ui");
+		expect(apiAvatar.style.getPropertyValue("--pixel-bee-color")).toBe(swarmWorkerColor(0));
+		expect(uiAvatar.style.getPropertyValue("--pixel-bee-color")).toBe(swarmWorkerColor(1));
+		expect(apiAvatar.style.getPropertyValue("--pixel-bee-color")).not.toBe(
+			uiAvatar.style.getPropertyValue("--pixel-bee-color"),
+		);
 		fireEvent.click(screen.getByText("reply.openRecord"));
 		await waitFor(() =>
 			expect(captured.navigate).toHaveBeenCalledWith({

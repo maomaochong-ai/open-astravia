@@ -1,9 +1,11 @@
 import type { AssistantSessionEvent, SessionEvent } from "@astravia/runtime-core";
+import type { PluginConversationTurn } from "@astravia-org/plugin-sdk";
 import {
 	abortConversationAgentMessage,
 	type ConversationUserMessageViewModel,
 	createConversationAgentMessage,
 	createConversationUserMessage,
+	pluginTurnFeedItemId,
 	readConversationWakeReason,
 	reduceConversationMessageEvent,
 	settlePendingToolCalls,
@@ -59,6 +61,11 @@ export type ConversationFeedAction =
 			readonly items: readonly ChatConversationItem[];
 			readonly revision: number;
 	  })
+	/** 分页回填更早的历史：插到当前列表前面，已存在的同一持久条目保留原地并按需补齐。 */
+	| (RuntimeScoped & {
+			readonly type: "history.prepended";
+			readonly items: readonly ChatConversationItem[];
+	  })
 	/**
 	 * History taken together with a new subscription. Messages of `runningTurnId` are
 	 * left out: the subscription replays that Turn from its start, and rebuilding it
@@ -84,6 +91,7 @@ export type ConversationFeedAction =
 			readonly id: string;
 			readonly patch: Partial<ConversationUserMessageViewModel>;
 	  })
+	| (RuntimeScoped & { readonly type: "pluginTurn.upsert"; readonly turn: PluginConversationTurn })
 	| (RuntimeScoped & {
 			readonly type: "error.appended";
 			readonly message: string;
@@ -124,6 +132,8 @@ export function reduceConversationFeed(
 			return mergeHistorySnapshot(state, action.items, action.revision);
 		case "history.appended":
 			return mergeAppendedHistory(state, action.items, action.revision);
+		case "history.prepended":
+			return prependHistory(state, action.items);
 		case "feed.attached":
 			return attachFeed(state, action.items, action.revision, action.runningTurnId);
 		case "runtime.events": {
@@ -161,6 +171,8 @@ export function reduceConversationFeed(
 		}
 		case "user.updated":
 			return updateUser(state, action.id, action.patch);
+		case "pluginTurn.upsert":
+			return withItems(state, upsertItem(state.items, pluginTurnFeedItem(action.turn)));
 		case "error.appended":
 			return appendFeedError(state, action);
 		case "items.truncated": {
@@ -934,6 +946,42 @@ function bindFeed(
 }
 
 // ─── Helpers ───
+
+function prependHistory(
+	state: ConversationFeedState,
+	incoming: readonly ChatConversationItem[],
+): ConversationFeedState {
+	if (incoming.length === 0) return state;
+	const uniqueById = new Map<string, ChatConversationItem>();
+	for (const item of incoming) if (!uniqueById.has(item.id)) uniqueById.set(item.id, item);
+	const present = new Set(state.items.map((item) => item.id));
+	const additions = [...uniqueById.values()].filter((item) => !present.has(item.id));
+	let changed = false;
+	const existing = state.items.map((item) => {
+		const replacement = uniqueById.get(item.id);
+		if (!replacement || !state.durableIds.has(item.id)) return item;
+		// 尾部预览可能从某一回合中间开始，分页拿到完整回合后补齐完整回复块。
+		if (item.kind === "agent" && replacement.kind === "agent" && replacement.blocks.length > item.blocks.length) {
+			changed = true;
+			return withStableRenderKey(item, replacement);
+		}
+		return item;
+	});
+	if (additions.length === 0 && !changed) return state;
+	const durableIds = new Set(state.durableIds);
+	for (const item of uniqueById.values()) durableIds.add(item.id);
+	const items = additions.length > 0 ? [...additions, ...existing] : existing;
+	return { ...state, items, durableIds };
+}
+
+export function pluginTurnFeedItem(turn: PluginConversationTurn): ChatConversationItem {
+	return {
+		kind: "event",
+		id: pluginTurnFeedItemId(turn),
+		timestamp: turn.startedAt,
+		event: { kind: "plugin-turn", turn },
+	};
+}
 
 function withItems(state: ConversationFeedState, items: readonly ChatConversationItem[]): ConversationFeedState {
 	return items === state.items ? state : { ...state, items };

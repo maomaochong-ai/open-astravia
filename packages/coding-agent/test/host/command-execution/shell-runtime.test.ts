@@ -85,10 +85,14 @@ describe("shell 解析缓存", () => {
 	it("命令前缀跟着同一次设置读取走，不会与 shell 选择错位", () => {
 		const fixture = createFixture({ shellPath: undefined, shellCommandPrefix: "Set-Alias ll Get-ChildItem" });
 
-		// 未设 shellPath → 自动选择到 PowerShell，前缀就该带上 PowerShell 的 UTF-8 编码。
+		// 未设 shellPath → 自动选择到 PowerShell；Windows 上还会附加 UTF-8 输出编码前缀。
 		const invocation = fixture.runtime.resolveInvocation();
 		expect(invocation.commandPrefix).toContain("Set-Alias ll Get-ChildItem");
-		expect(invocation.commandPrefix).toContain("[Console]::OutputEncoding");
+		if (process.platform === "win32") {
+			expect(invocation.commandPrefix).toContain("[Console]::OutputEncoding");
+		} else {
+			expect(invocation.commandPrefix).toBe("Set-Alias ll Get-ChildItem");
+		}
 
 		fixture.setSettings({ shellPath: GIT_BASH, shellCommandPrefix: "Set-Alias ll Get-ChildItem" });
 

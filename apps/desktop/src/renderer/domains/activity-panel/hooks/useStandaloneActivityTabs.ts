@@ -1,13 +1,16 @@
 import type { TabBarItem } from "@shared/components/ui/tab-bar";
 import type { ActivityTabKey } from "@shared/lib/project-profile";
 import {
+	registerStandaloneActivityHostAtom,
 	resolveStandaloneView,
+	type StandaloneActivityHost,
 	type StandaloneAddableTab,
-	standaloneActivityHostAtom,
 	standaloneStateByScopeAtom,
+	unregisterStandaloneActivityHostAtom,
+	updateStandaloneActivityHostAtom,
 } from "@shared/store/standalone-activity-atoms";
 import { useAtomValue, useSetAtom } from "jotai";
-import { useLayoutEffect, useMemo } from "react";
+import { useLayoutEffect, useMemo, useRef } from "react";
 
 export interface StandaloneActivityTabs {
 	/** 这个页面有没有独立模式（会话页和新会话页有）。 */
@@ -32,16 +35,42 @@ export function useStandaloneActivityTabs({
 	availableTabs: readonly StandaloneAddableTab[];
 }): StandaloneActivityTabs {
 	const stateOf = useAtomValue(standaloneStateByScopeAtom);
-	const setHost = useSetAtom(standaloneActivityHostAtom);
+	const registerHost = useSetAtom(registerStandaloneActivityHostAtom);
+	const updateHost = useSetAtom(updateStandaloneActivityHostAtom);
+	const unregisterHost = useSetAtom(unregisterStandaloneActivityHostAtom);
 	const state = scope ? stateOf(scope) : undefined;
+	const host = useMemo<StandaloneActivityHost | null>(
+		() => (scope ? { scope, workspaceId, tabs: tabItems, offBar: [...restorableTabs, ...availableTabs] } : null),
+		[availableTabs, restorableTabs, scope, tabItems, workspaceId],
+	);
+	const hostRef = useRef(host);
+	hostRef.current = host;
+	const tokenRef = useRef<symbol | null>(null);
 
-	// 布局前上报：顶栏标签、会话列的显隐与面板内容在同一帧切换。
+	// 挂载 / 切换 scope 才登记并成为当前 host。tab 增减只走下面的更新，不会让旧页面重新抢走 host。
 	useLayoutEffect(() => {
-		if (!scope) return;
-		const host = { scope, workspaceId, tabs: tabItems, offBar: [...restorableTabs, ...availableTabs] };
-		setHost(host);
-		return () => setHost((current) => (current === host ? null : current));
-	}, [availableTabs, restorableTabs, scope, setHost, tabItems, workspaceId]);
+		if (!scope) {
+			tokenRef.current = null;
+			return;
+		}
+		const latest = hostRef.current;
+		if (!latest) return;
+		const token = Symbol("standalone-activity-host");
+		tokenRef.current = token;
+		registerHost({ scope, token, host: latest });
+		return () => {
+			if (tokenRef.current === token) tokenRef.current = null;
+			unregisterHost({ scope, token });
+		};
+	}, [registerHost, scope, unregisterHost]);
+
+	// 布局前更新：顶栏标签、会话列的显隐与面板内容在同一帧切换。
+	useLayoutEffect(() => {
+		if (!host || !scope) return;
+		const token = tokenRef.current;
+		if (!token) return;
+		updateHost({ scope, token, host });
+	}, [host, scope, updateHost]);
 
 	return useMemo(() => {
 		const view = resolveStandaloneView(state, tabItems);

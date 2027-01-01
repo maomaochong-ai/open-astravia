@@ -104,7 +104,7 @@ describe("UpdateRestartDialogView", () => {
 		expect(html).not.toContain("功能 B");
 	});
 
-	it("带上赞助位时标明赞助并展示介绍", () => {
+	it("带上赞助位时标明广告位并展示介绍", () => {
 		const html = renderToStaticMarkup(
 			<UpdateRestartDialogView
 				bannerSrc={undefined}
@@ -117,7 +117,7 @@ describe("UpdateRestartDialogView", () => {
 						name: "Acme",
 						tagline: "一句话",
 						icon: "data:image/png;base64,AA==",
-						badge: "赞助",
+						badge: "广告位",
 						onOpen: () => {},
 					},
 				]}
@@ -125,7 +125,7 @@ describe("UpdateRestartDialogView", () => {
 				visible
 			/>,
 		);
-		expect(html).toContain("赞助");
+		expect(html).toContain("广告位");
 		expect(html).toContain("Acme");
 		expect(html).toContain("一句话");
 	});

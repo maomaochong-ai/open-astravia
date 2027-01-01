@@ -20,9 +20,25 @@ export class PluginContentArtifactStore implements ContentArtifactStore {
 	) {}
 
 	async putImported(id: string, content: ImportedContentAsset): Promise<StoredImportedContent> {
-		const stored = content.file
-			? await this.storage.putBlobFromFile({ id, file: content.file, mimeType: content.mimeType })
-			: await this.storage.putBlob({ id, data: content.data, mimeType: content.mimeType });
+		let stored: { id: string; mimeType: string };
+		if (content.file) {
+			stored = await this.storage.putBlobFromFile({ id, file: content.file, mimeType: content.mimeType });
+		} else if (content.sourcePath !== undefined) {
+			if (typeof this.storage.putBlobFromPath === "function") {
+				stored = await this.storage.putBlobFromPath({
+					id,
+					path: content.sourcePath,
+					mimeType: content.mimeType,
+				});
+			} else {
+				// Older hosts lack zero-copy path import; smaller files still work through readBinaryFile.
+				const file = await this.fs.readBinaryFile(content.sourcePath);
+				const mimeType = file.mimeType === "application/octet-stream" ? content.mimeType : file.mimeType;
+				stored = await this.storage.putBlob({ id, data: file.data, mimeType });
+			}
+		} else {
+			stored = await this.storage.putBlob({ id, data: content.data, mimeType: content.mimeType });
+		}
 		return { blobId: stored.id, mimeType: stored.mimeType };
 	}
 

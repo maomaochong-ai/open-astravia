@@ -1,4 +1,5 @@
 import type { ContextCompactionEligibility, ContextCompositionReport } from "@astravia/runtime-core";
+import type { PluginConversationTurn } from "@astravia-org/plugin-sdk";
 import type { DesktopMcpElicitationRequest } from "@preload/api";
 import type {
 	AppshotAttachment,
@@ -43,6 +44,7 @@ export type ChatTimelineEventViewModel =
 			readonly tokensBefore?: number;
 	  }
 	| { readonly kind: "delegation"; readonly label: string; readonly requestId: string; readonly timestamp: number }
+	| { readonly kind: "plugin-turn"; readonly turn: PluginConversationTurn }
 	| TeamMemberSummaryEventViewModel;
 
 /** Display-only content kept beside a specific tool row and rendered independently while the process is expanded. */

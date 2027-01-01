@@ -90,6 +90,18 @@ describe("standalone layout across restarts", () => {
 		app.store.set(app.atoms.closeStandaloneActivityTabAtom, "file");
 		expect(app.view()).toEqual({ enabled: true, tabs: [], active: null });
 	});
+
+	it("returns to the session tab while keeping opened tabs and layout", async () => {
+		const app = await launch();
+		app.openSession("a");
+		app.enter("file");
+		app.enter("browser");
+		app.store.set(app.atoms.showSessionTabAtom, "a");
+		expect(app.view()).toEqual({ enabled: true, tabs: ["file", "browser"], active: null });
+		// 再次切回原会话时不会恢复上次停留的面板标签。
+		app.store.set(app.atoms.showSessionTabAtom, "a");
+		expect(app.view()).toEqual({ enabled: true, tabs: ["file", "browser"], active: null });
+	});
 });
 
 describe("default session layout", () => {

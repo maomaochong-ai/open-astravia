@@ -153,6 +153,10 @@ await ctx.conversation.sendPrompt("处理画布上新贴的备注");
 
 `createSession(cwd, { navigate })` 建完即设为活动会话，默认跳转到对话页（与用户手动发送的观感一致）；后台任务可传 `navigate: false` 留在当前路由。执行模式跟随宿主当前选择。它**不做复用判断**——已有活动会话时照样新建，要不要新开由插件按自己的语义决定。与 `official.sessions.create`（按 sessionId 显式寻址、与当前路由无关的后台编排）的分工是：`createSession` 仍然是「用户当前正在看的那个会话」这条线。
 
+`ctx.conversation.presentTurn(turn, options?)` 在会话时间线里发布一张只读的插件任务卡片（例如 Farsight 的最终结果），不会写入模型上下文，也不会触发宿主 Agent 回合。需要 `agent.session.write` 与 Plugin API `^2.28.0`，旧宿主没有该方法。`turn` 包含 `id`、`pluginId`、`source`（`voice` / `text` / `suggestion`）、`goal`、`reply`、`status` 等字段；调用方应在任务结束后只发布最终结果，运行中的过程留在自己的活动面板里。`options.sessionId` 指定卡片归属的活动会话，`options.workspaceCwd` 在没有活动会话时用于自动开会话，`options.persist: true` 会把最终卡片写进会话历史以便重开恢复。
+
+插件需要把一次任务记录在对话区独立展示时，用 `ctx.ui.registerRecordView({ recordType, component })` 注册记录内容，并在活动面板索引里调用 `ctx.ui.openRecordView(recordType, recordId, { title? })`。宿主打开 `/record/<pluginId>/<recordType>/<recordId>`：自带返回当前对话的按钮、标题和右侧活动面板，插件组件收到 `{ pluginId, recordType, recordId, params?, renderMessageList? }` 只负责渲染记录内容。需要 `ui.slot.activity-tab` 与 Plugin API `^2.29.0`；旧宿主没有这两个方法，调用前判空。Plugin API `^2.31.0` 起宿主还会传入 `renderMessageList(messages)`，传入 `{ id, role: "user" | "assistant", text, streaming? }` 即可复用宿主会话消息列表的流式渲染；插件不应自己绘制消息卡片。
+
 ## 注册 Agent 工具
 
 `ctx.agent.registerTool` 让插件用 JS 注册一个 **agent 可见的工具**：coding-agent 只看到工具 shell（schema + 描述），实际执行经 IPC 回到你的 renderer handler。需要 `agent.tools.register`（注册）+ `agent.toolHandler.execute`（执行）。返回 `Disposable`。
@@ -728,7 +732,7 @@ page.url;                // 跟随重定向之后的最终地址
 
 ## 语音输入 ctx.speech
 
-`ctx.speech` 复用宿主的流式语音输入（与输入栏麦克风使用同一套识别器与模型），需要 `speech.input` 权限；缺权限时每个方法都抛 `Plugin permission denied: speech.input`。插件只驱动识别会话并订阅结果，不直接持有麦克风。旧宿主没有这个接口，兼容旧宿主时使用前判空。`pushAudio()` 需要 Plugin API `^2.26.0`，旧宿主没有这个方法，使用它的插件必须声明对应下限，或调用前判空。
+`ctx.speech` 复用宿主的流式语音输入（与输入栏麦克风使用同一套识别器与模型），需要 `speech.input` 权限；缺权限时每个方法都抛 `Plugin permission denied: speech.input`。插件只驱动识别会话并订阅结果，不直接持有麦克风。旧宿主没有这个接口，兼容旧宿主时使用前判空。`pushAudio()` 需要 Plugin API `^2.26.0`，旧宿主没有这个方法，使用它的插件必须声明对应下限，或调用前判空。`speak(text)` 使用宿主系统语音合成播报助手回复（而非识别原文），需要 Plugin API `^2.31.0` 与 `speech.input` 权限，新播报会打断旧播报；旧宿主没有该方法，调用前判空或回退到浏览器语音。
 
 ```ts
 interface PluginSpeechApi {

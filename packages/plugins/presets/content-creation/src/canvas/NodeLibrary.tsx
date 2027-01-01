@@ -140,6 +140,7 @@ export function EmptyCanvasStarter({ onAdd, onOpenAssets, offsetLeft, onContextM
 				if (!onContextMenu) return;
 				if (!(event.target instanceof Element) || !event.target.closest(".cc-empty-card")) return;
 				event.preventDefault();
+				event.stopPropagation();
 				onContextMenu(event.clientX, event.clientY);
 			}}
 		>

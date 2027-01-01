@@ -1634,7 +1634,10 @@
 			"ollama": "Local Ollama",
 			"groupHost": "Host",
 			"groupLocal": "Local models",
-			"groupOllama": "Local Ollama"
+			"groupOllama": "Local Ollama",
+			"customLocal": "Custom local endpoint",
+			"customVisionUrl": "Vision service URL",
+			"customVisionUrlHint": "OpenAI-compatible /v1/chat/completions URL using model qwen2.5vl:7b."
 		},
 		"prefs": {
 			"mode": "Control mode",
@@ -1642,20 +1645,26 @@
 			"modeGuide": "Guide only",
 			"modeDryRun": "Dry run",
 			"stt": "Recognition engine",
+			"sttHint": "One speech recognizer is enough; full-duplex AmphionLive is macOS-only and automatically falls back to streaming speech when unavailable on Windows/Linux.",
 			"sttStream": "Streaming Zipformer",
 			"sttLocal": "Local refine SenseVoice",
 			"sttDuplex": "Full duplex AmphionLive",
 			"screenControl": "Control screen",
 			"controlTarget": "Control target",
 			"controlTargetOwn": "This window",
-			"controlTargetFrontmost": "Frontmost app",
+			"controlTargetFrontmost": "Other apps",
 			"duplex": "Full duplex interaction",
 			"tts": "Speak replies",
+			"ttsEnabledSample": "Voice replies are on. I will answer your spoken commands out loud.",
 			"capsule": "Floating capsule shape",
 			"capsuleHint": "How the bottom-right entry is shown",
 			"capsuleExpanded": "Expanded",
 			"capsuleOrb": "Collapsed orb",
-			"capsuleHidden": "Hidden"
+			"capsuleHidden": "Hidden",
+			"controlTargetHint": "This window operates Astravia without extra permissions. Other apps operates the other app you switch to (the current foreground window) and needs Accessibility and Screen Recording permissions.",
+			"controlTargetUnsupported": "Not supported on this platform",
+			"sttBrowser": "Browser speech",
+			"sttBrowserUnavailable": "Unavailable"
 		},
 		"models": {
 			"download": "Download",
@@ -1679,7 +1688,8 @@
 				"amphion": "Full-duplex speech while acting, interrupt at any time",
 				"whisper": "Lightweight multilingual speech model",
 				"eou": "Semantic turn-end detection to avoid premature cuts",
-				"vlm": "Local vision brain (macOS MLX)",
+				"vlm": "Built-in offline vision brain (macOS MLX, no Ollama)",
+				"vlmWin": "Built-in offline vision brain (Windows/Linux Transformers, no Ollama)",
 				"dexter": "Pixel-level pointer when no element list exists"
 			},
 			"tier": {
@@ -1698,20 +1708,61 @@
 				"downloaded": "Downloaded",
 				"failed": "Download failed",
 				"paused": "Paused",
-				"canceled": "Canceled"
+				"canceled": "Canceled",
+				"unsupported": "Not supported on this platform"
+			},
+			"requirement": {
+				"amphion": "macOS only (Apple Silicon 16GB+)",
+				"vlm": "macOS only (Apple Silicon 16GB+, Python 3 required)",
+				"vlmWin": "Windows/Linux only (Python 3 required, no Ollama)",
+				"dexter": "macOS only (Apple Silicon 16GB+)"
+			},
+			"note": {
+				"vlm": "Auto-provisions Python + mlx-vlm on first launch on macOS (no Ollama)",
+				"vlmWin": "Auto-provisions a private Python + Transformers environment on first launch on Windows/Linux (no Ollama)"
 			},
 			"start": "Start",
 			"stop": "Stop",
+			"starting": "Starting…",
+			"stopping": "Stopping…",
+			"serviceUnavailable": "The local model runtime is not ready yet; try again shortly",
+			"startFailedGeneric": "Local service failed to start; check permissions or model files",
 			"group": {
 				"voice": "1. Speech recognition (pick one)",
 				"voiceHint": "Lets Farsight hear you locally; no need to install multiple.",
 				"turn": "2. Turn detection (optional)",
 				"turnHint": "Avoids cutting you off during short thinking pauses.",
 				"vision": "3. Vision & pointer (optional)",
-				"visionHint": "Offline screen vision or pixel pointer refinement; skip if you already have a working model."
+				"visionHint": "On macOS, Python + mlx-vlm is provisioned automatically on first launch (no Ollama); on Windows/Linux use a local Ollama vision model or Follow Agent model."
 			},
 			"ollamaMode": "Local Ollama",
-			"ollamaHint": "uses local Ollama qwen2.5vl:7b"
+			"ollamaHint": "Ollama · recommended qwen2.5vl:7b / qwen2.5vl:3b / minicpm-v / llava"
+		},
+		"guide": {
+			"title": "Learn Farsight",
+			"open": "Learn Farsight",
+			"close": "Close",
+			"next": "Next",
+			"done": "Got it",
+			"description": "Four quick steps to see how Farsight listens, sees, acts and keeps records.",
+			"steps": {
+				"wake": {
+					"title": "Wake and give a command",
+					"body": "Click the microphone on the Farsight capsule to speak, or expand it and type a command. Streaming speech is bundled; local refinement and full-duplex models can be downloaded from the model library."
+				},
+				"target": {
+					"title": "Choose the control target",
+					"body": "This window only operates Astravia itself and needs no extra OS permissions. Other apps can operate the other app you are using (the current foreground window) and requires Accessibility and Screen Recording permissions."
+				},
+				"mode": {
+					"title": "Choose how to run",
+					"body": "Auto execute performs actions directly; Guide only shows annotations without clicking; Dry run asks for confirmation before each key action. Complex tasks can be handed to a dedicated host Agent session."
+				},
+				"review": {
+					"title": "Review process and history",
+					"body": "Overview, operations, activity and history keep the model plan, executed steps and reply for each command; the model library shows download progress and local service status."
+				}
+			}
 		}
 	},
 	"betaBadge": "BETA",
@@ -1948,7 +1999,7 @@
 	"requestFailed": "Request failed",
 	"modelsTitle": "Model Configuration",
 	"fetchFailed": "Failed to fetch",
-	"sponsoredProviders": "Sponsored providers",
+	"sponsoredProviders": "Ad slots",
 	"visitWebsite": "Visit website",
 	"presetProviders": "Preset Providers",
 	"clickRetry": "Click to retry",

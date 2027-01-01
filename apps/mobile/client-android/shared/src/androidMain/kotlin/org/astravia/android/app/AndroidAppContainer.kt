@@ -19,7 +19,7 @@ import org.astravia.android.core.DeviceName
 import org.astravia.android.core.nowEpochMs
 import org.astravia.android.data.remote.SqliteSessionCache
 import org.astravia.android.data.secure.KeystoreSecretStore
-import org.astravia.android.domain.work.DesktopMirror
+import org.astravia.android.domain.work.DesktopConnections
 import org.astravia.android.domain.work.WidgetSummary
 import org.astravia.android.ui.remote.NativeRemoteDesktopSessions
 
@@ -54,14 +54,14 @@ object AndroidAppContainer {
                 // Plugin view files are fetched again when the system clears the cache.
                 pluginViewsDir = File(context.cacheDir, "plugin-views"),
             )
-        val container = AppContainer(preferences = preferences, scope = scope, mirror = DesktopMirror(platform, scope))
+        val container = AppContainer(preferences = preferences, scope = scope, connections = DesktopConnections(platform, scope))
         // Started here too, for when the link service brings the process back without a screen.
-        container.mirror.start()
+        container.start()
         SessionNotifier.watch(context, container, scope)
         // The home screen widget follows the counts; while offline it says since when.
         scope.launch {
             var lastOnline: Long? = null
-            container.mirror.state
+            container.activeState
                 .map { state ->
                     if (state.online) lastOnline = nowEpochMs()
                     WidgetSummary.of(state, lastOnline ?: state.desktop?.lastSeenAt?.takeIf { it > 0 })
@@ -71,7 +71,7 @@ object AndroidAppContainer {
         // The link service runs while the user wants news in the background and a desktop is
         // paired; it is started while the app is on screen, which Android requires.
         scope.launch {
-            combine(preferences.backgroundLink, container.mirror.state.map { it.paired }, container.visible) { wanted, paired, visible ->
+            combine(preferences.backgroundLink, container.desktops.map { list -> list.any { it.paired } }, container.visible) { wanted, paired, visible ->
                 when {
                     !wanted || !paired -> false
                     visible -> true

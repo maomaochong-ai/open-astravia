@@ -1,15 +1,15 @@
 import { cn, OVERLAY_BACKDROP_CLASS } from "@astravia-org/ui/utils";
 import { AnimatePresence, motion } from "motion/react";
 import {
+	type ComponentPropsWithoutRef,
 	createContext,
 	forwardRef,
-	type ComponentPropsWithoutRef,
 	type JSX,
 	type ReactNode,
+	type Ref,
 	useCallback,
 	useContext,
 	useRef,
-	useState,
 } from "react";
 import { ResizeHandle } from "../layout/ResizeHandle";
 
@@ -18,6 +18,8 @@ interface ActivityPanelContextValue {
 	readonly isOpen: boolean;
 	readonly isResizing: boolean;
 	readonly close: () => void;
+	readonly registerDesktop: (element: HTMLElement | null) => void;
+	readonly registerSurface: (element: HTMLDivElement | null) => void;
 	readonly resize: (delta: number) => void;
 	readonly resizeEnd: () => void;
 	readonly resizeReset?: () => void;
@@ -25,6 +27,11 @@ interface ActivityPanelContextValue {
 }
 
 const ActivityPanelContext = createContext<ActivityPanelContextValue | null>(null);
+
+function assignRef<T>(ref: Ref<T> | undefined, value: T | null): void {
+	if (typeof ref === "function") ref(value);
+	else if (ref) (ref as { current: T | null }).current = value;
+}
 
 export interface ActivityPanelRootProps {
 	readonly children: ReactNode;
@@ -59,15 +66,20 @@ export function ActivityPanelRoot({
 	const clampWidth = (value: number): number => Math.min(maxWidth, Math.max(minWidth, value));
 	const resolvedWidth = clampWidth(width);
 	const liveWidthRef = useRef(resolvedWidth);
-	const [liveWidth, setLiveWidth] = useState(resolvedWidth);
-	const [locallyResizing, setLocallyResizing] = useState(false);
+	const desktopRef = useRef<HTMLElement | null>(null);
+	const surfaceRef = useRef<HTMLDivElement | null>(null);
 	const resizeBoundsRef = useRef({ minWidth, maxWidth });
 	resizeBoundsRef.current = { minWidth, maxWidth };
 
+	const registerDesktop = useCallback((element: HTMLElement | null) => {
+		desktopRef.current = element;
+	}, []);
+	const registerSurface = useCallback((element: HTMLDivElement | null) => {
+		surfaceRef.current = element;
+	}, []);
 	const resizeStart = useCallback((): void => {
 		liveWidthRef.current = resolvedWidth;
-		setLiveWidth(resolvedWidth);
-		setLocallyResizing(true);
+		surfaceRef.current?.style.setProperty("transition", "none");
 		onResizeStart?.();
 	}, [onResizeStart, resolvedWidth]);
 	const resize = useCallback(
@@ -79,15 +91,18 @@ export function ActivityPanelRoot({
 			);
 			if (nextWidth === liveWidthRef.current) return;
 			liveWidthRef.current = nextWidth;
-			setLiveWidth(nextWidth);
+			// Write the live width straight to the two sizing nodes: a React state update per
+			// pointer move re-renders the whole panel tree while the user is dragging.
+			const widthCss = `${nextWidth}px`;
+			if (desktopRef.current) desktopRef.current.style.width = widthCss;
+			if (surfaceRef.current) surfaceRef.current.style.width = widthCss;
 			onResize?.(nextWidth);
 		},
 		[onResize],
 	);
 	const resizeEnd = useCallback((): void => {
-		const finalWidth = liveWidthRef.current;
-		onResizeEnd?.(finalWidth);
-		setLocallyResizing(false);
+		onResizeEnd?.(liveWidthRef.current);
+		surfaceRef.current?.style.removeProperty("transition");
 	}, [onResizeEnd]);
 	const close = useCallback(() => onOpenChange(false), [onOpenChange]);
 
@@ -95,9 +110,11 @@ export function ActivityPanelRoot({
 		<ActivityPanelContext.Provider
 			value={{
 				close,
-				displayedWidth: locallyResizing ? clampWidth(liveWidth) : resolvedWidth,
+				displayedWidth: resolvedWidth,
 				isOpen,
-				isResizing: locallyResizing || isResizing,
+				isResizing,
+				registerDesktop,
+				registerSurface,
 				resize,
 				resizeEnd,
 				resizeReset: onResizeReset,
@@ -123,11 +140,14 @@ export const ActivityPanelDesktop = forwardRef<HTMLElement, ActivityPanelDesktop
 		{ present = true, className, children, style, ...props },
 		forwardedRef,
 	) {
-		const { displayedWidth, isOpen } = useActivityPanelContext("Desktop");
+		const { displayedWidth, isOpen, registerDesktop } = useActivityPanelContext("Desktop");
 		if (!present) return null;
 		return (
 			<aside
-				ref={forwardedRef}
+				ref={(node) => {
+					registerDesktop(node);
+					assignRef(forwardedRef, node);
+				}}
 				className={cn(
 					"relative flex h-full min-h-0 shrink-0 flex-col overflow-visible",
 					className,
@@ -149,10 +169,13 @@ export interface ActivityPanelSurfaceProps extends ComponentPropsWithoutRef<"div
 /** 视觉表面：与桌面布局边界解耦，自己用 transform 滑出，布局不参与动画。 */
 export const ActivityPanelSurface = forwardRef<HTMLDivElement, ActivityPanelSurfaceProps>(
 	function ActivityPanelSurface({ className, children, style, ...props }, forwardedRef) {
-		const { displayedWidth, isOpen, isResizing } = useActivityPanelContext("Surface");
+		const { displayedWidth, isOpen, isResizing, registerSurface } = useActivityPanelContext("Surface");
 		return (
 			<div
-				ref={forwardedRef}
+				ref={(node) => {
+					registerSurface(node);
+					assignRef(forwardedRef, node);
+				}}
 				aria-hidden={!isOpen}
 				inert={!isOpen}
 				className={cn(

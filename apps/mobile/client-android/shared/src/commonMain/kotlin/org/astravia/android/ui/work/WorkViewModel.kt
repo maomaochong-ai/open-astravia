@@ -67,8 +67,16 @@ interface WorkActions {
  * (kept per session, so leaving a chat does not lose what was typed), and the
  * actions, each run on the view model's main-thread scope like the mirror itself.
  */
-class WorkViewModel(private val mirror: DesktopMirror) : ViewModel(), WorkActions {
-    val state: StateFlow<MirrorState> = mirror.state
+class WorkViewModel(
+    private val mirrorProvider: () -> DesktopMirror,
+    activeState: StateFlow<MirrorState>,
+) : ViewModel(), WorkActions {
+    constructor(mirror: DesktopMirror) : this({ mirror }, mirror.state)
+
+    private val mirror: DesktopMirror
+        get() = mirrorProvider()
+
+    val state: StateFlow<MirrorState> = activeState
 
     private val _drafts = MutableStateFlow<Map<String, PromptDraft>>(emptyMap())
     val drafts: StateFlow<Map<String, PromptDraft>> = _drafts.asStateFlow()

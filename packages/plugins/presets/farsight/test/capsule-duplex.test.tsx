@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import type { PluginSpeechApi } from "@astravia-org/plugin-sdk";
+import type { ReactNode } from "react";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FarsightActivityStore, setFarsightActivityStore } from "../src/activity-store";
@@ -13,8 +14,21 @@ vi.mock("@astravia-org/plugin-sdk", () => ({
 	useTranslation: () => ({ locale: "zh", t: (key: string) => key }),
 }));
 
+vi.mock("@astravia-org/ui/button", () => ({
+	Button: ({ children, variant: _variant, size: _size, ...props }: { children?: ReactNode; variant?: string; size?: string; [key: string]: unknown }) => (
+		<button {...props}>{children}</button>
+	),
+}));
+
 vi.mock("@astravia-org/theme-ui/plugin-ui", () => ({
 	SegmentedControl: () => <div data-testid="segmented" />,
+	MotionSelect: ({ value, onValueChange, options, ...props }: { value: string; onValueChange: (value: string) => void; options: readonly { value: string; label: string }[]; [key: string]: unknown }) => (
+		<select aria-label={String(props["aria-label"] ?? "")} value={value} onChange={(event) => onValueChange(event.target.value)}>
+			{options.map((option) => (
+				<option key={option.value} value={option.value}>{option.label}</option>
+			))}
+		</select>
+	),
 }));
 
 vi.mock("../src/duplex-client", () => ({
@@ -23,6 +37,10 @@ vi.mock("../src/duplex-client", () => ({
 	startAmphionLiveSession: async () => {
 		throw new Error("connection refused");
 	},
+}));
+
+vi.mock("../src/host-speech-capture", () => ({
+	startHostSpeechCapture: async () => ({ stop: async () => undefined }),
 }));
 
 beforeEach(() => {
@@ -38,7 +56,7 @@ afterEach(() => {
 });
 
 describe("FarsightCapsule full-duplex failure", () => {
-	it("reports an actionable error without falling back to streaming ASR", async () => {
+	it("automatically falls back to streaming ASR and keeps listening when full-duplex is unavailable", async () => {
 		const store = new FarsightActivityStore();
 		setFarsightActivityStore(store);
 		setFarsightRuntime({
@@ -64,10 +82,11 @@ describe("FarsightCapsule full-duplex failure", () => {
 		fireEvent.click(screen.getByRole("button", { name: "capsule.micStart" }));
 
 		await waitFor(() => {
-			expect(store.getState().events.some((event) => event.type === "service" && event.text === "capsule.duplexUnavailable")).toBe(true);
+			expect(store.getState().events.some((event) => event.type === "service" && event.text === "capsule.duplexFallback")).toBe(true);
 		});
-		expect(start).not.toHaveBeenCalled();
-		expect(window.localStorage.getItem("astravia.farsight.stt-engine")).toBe("duplex");
+		await waitFor(() => expect(start).toHaveBeenCalledTimes(1));
+		expect(window.localStorage.getItem("astravia.farsight.stt-engine")).toBe("stream");
+		expect(window.localStorage.getItem("astravia.farsight.duplex")).toBe("0");
 	});
 });
 

@@ -23,6 +23,6 @@ export function useSwarmActivity(runtimeIds: readonly string[]) {
 		);
 		return [...unique.values()].sort((left, right) => right.updatedAt - left.updatedAt);
 	}, []);
-	const { sessions, refresh } = useLiveSwarmSessions(load, runtimeKey);
+	const { sessions, refresh } = useLiveSwarmSessions(load, runtimeKey, runtimeIds);
 	return { sessions, session: sessions[0], refresh };
 }

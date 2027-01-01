@@ -2,6 +2,8 @@ import { execFile } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import type {
 	DesktopAction,
+	DesktopCloseAppInput,
+	DesktopCloseAppResult,
 	DesktopElement,
 	DesktopElementSnapshotInput,
 	DesktopLaunchAppInput,
@@ -21,7 +23,7 @@ import {
 	requestHelperPermissions,
 } from "../appshot/appshot-service.js";
 import { type DesktopControlEngine, DesktopControlError } from "./contracts.js";
-import { scheduleCursorOverlayHide, showCursorOverlay } from "./cursor-overlay.js";
+import { cursorMetaForAction, scheduleCursorOverlayHide, showCursorOverlay } from "./cursor-overlay.js";
 
 function clampGrid(value: unknown): number {
 	if (typeof value !== "number" || !Number.isFinite(value)) return 0;
@@ -130,7 +132,7 @@ export class NativeDesktopControlEngine implements DesktopControlEngine {
 	}
 
 	async act(input: { target: DesktopTarget; action: DesktopAction }, signal?: AbortSignal): Promise<void> {
-		showCursorOverlay();
+		showCursorOverlay(cursorMetaForAction(input.action));
 		try {
 			const result = await performFrontmostAction(input.action, signal);
 			if (!result.ok) {
@@ -148,6 +150,39 @@ export class NativeDesktopControlEngine implements DesktopControlEngine {
 	async launchApp(input: DesktopLaunchAppInput, signal?: AbortSignal): Promise<DesktopLaunchAppResult> {
 		const { launched, message } = await openApplication(input.name, signal);
 		return { launched, ...(message !== undefined ? { message } : {}) };
+	}
+
+	async closeApp(input: DesktopCloseAppInput, signal?: AbortSignal): Promise<DesktopCloseAppResult> {
+		if (process.platform !== "darwin") return { closed: false, message: "close-app 仅支持 macOS" };
+		const name = input.name.trim();
+		if (!name) return { closed: false, message: "应用名不能为空" };
+		if (/[\u0000-\u001f\u007f"]/u.test(name)) return { closed: false, message: "应用名包含不支持的字符" };
+		const script = [
+			'tell application "System Events"',
+			`  set matched to false`,
+			`  repeat with p in (every application process whose name contains ${JSON.stringify(name)})`,
+			"    try",
+			"      repeat with w in (every window of p)",
+			"        try",
+			'          perform action "AXPress" of (first button of w whose subrole is "AXCloseButton")',
+			"        end try",
+			"      end repeat",
+			"      set matched to true",
+			"    end try",
+			"  end repeat",
+			"  return matched",
+			"end tell",
+		].join("\n");
+		return new Promise<DesktopCloseAppResult>((resolve) => {
+			execFile("osascript", ["-e", script], { timeout: 8000, ...(signal ? { signal } : {}) }, (error, stdout) => {
+				if (error) {
+					resolve({ closed: false, message: error.message });
+					return;
+				}
+				if (String(stdout).trim() === "true") resolve({ closed: true });
+				else resolve({ closed: false, message: `未找到可关闭的应用窗口：${name}` });
+			});
+		});
 	}
 
 	async permissionStatus(): Promise<DesktopPermissionStatus> {

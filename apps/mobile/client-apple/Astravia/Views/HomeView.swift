@@ -12,6 +12,7 @@ struct HomeView: View {
 	@State private var filter = SessionFilter()
 	@State private var query = ""
 	@State private var searchActive = false
+	@State private var desktopsOpen = false
 	/// The session whose delete is waiting on confirmation.
 	@State private var deleting: RemoteSessionSummary?
 	@State private var depth = ScrollDepth()
@@ -54,6 +55,10 @@ struct HomeView: View {
 		.animation(.snappy, value: searching)
 		.refreshable { await model.refreshSessions() }
 		.sessionDeleteDialog($deleting, model: model)
+		.sheet(isPresented: $desktopsOpen) {
+			DesktopSwitcherSheet()
+				.environment(router)
+		}
 		// The title only names the page for Back and VoiceOver.
 		.navigationTitle(L10n.Home.title)
 		.toolbarVisibility(.hidden, for: .navigationBar)
@@ -147,6 +152,11 @@ struct HomeView: View {
 			EntryRow(symbol: "qrcode.viewfinder", title: L10n.Home.connectComputer, detail: model.desktop?.desktopName, identifier: "home.connect") {
 				router.showPairing = true
 			}
+			if model.pairedDesktops.count > 1 {
+				EntryRow(symbol: "desktopcomputer", title: L10n.Home.computers, detail: model.desktop?.desktopName, identifier: "home.desktops") {
+					desktopsOpen = true
+				}
+			}
 			if RemoteControlEntry.isOffered {
 				EntryRow(symbol: "display", title: L10n.Remote.title, identifier: "home.remote") {
 					router.openRemote()
@@ -208,6 +218,104 @@ struct HomeView: View {
 		model.projects.first { $0.cwd == cwd }?.name
 			?? model.sessions.first { $0.projectCwd == cwd }?.projectName
 			?? URL(fileURLWithPath: cwd).lastPathComponent
+	}
+}
+
+/// Switches the active paired computer while every other one keeps its link alive.
+struct DesktopSwitcherSheet: View {
+	@Environment(AppModel.self) private var model
+	@Environment(Router.self) private var router
+	@Environment(\.dismiss) private var dismiss
+	@State private var unpairTargetKey: String?
+
+	var body: some View {
+		NavigationStack {
+			List {
+				Section {
+					ForEach(model.pairedDesktops, id: \.desktopIdentityKey) { desktop in
+						let current = desktop.desktopIdentityKey == model.desktopKey
+						Button {
+							model.switchDesktop(to: desktop.desktopIdentityKey)
+							dismiss()
+							router.startNewSession()
+						} label: {
+							HStack(spacing: 14) {
+								Image(systemName: "laptopcomputer")
+									.font(.system(size: 22, weight: .medium))
+									.foregroundStyle(Theme.pillInk)
+									.frame(width: 46, height: 46)
+									.background(Theme.pill.gradient, in: .rect(cornerRadius: 12))
+								VStack(alignment: .leading, spacing: 2) {
+									Text(desktop.desktopName)
+										.font(.body.weight(.medium))
+										.foregroundStyle(Theme.ink)
+										.lineLimit(1)
+									Text(linkLine(model.desktopLinks[desktop.desktopIdentityKey] ?? .offline))
+										.font(.subheadline)
+										.foregroundStyle(.secondary)
+										.lineLimit(1)
+								}
+								Spacer(minLength: 8)
+								if current {
+									Image(systemName: "checkmark.circle.fill")
+										.foregroundStyle(Theme.green)
+										.accessibilityLabel(L10n.Settings.currentComputer)
+								}
+							}
+							.contentShape(.rect)
+						}
+						.buttonStyle(.plain)
+						.accessibilityIdentifier("desktops.row.\(desktop.desktopIdentityKey)")
+						.swipeActions(edge: .trailing, allowsFullSwipe: false) {
+							Button(role: .destructive) {
+								unpairTargetKey = desktop.desktopIdentityKey
+							} label: {
+								Label(L10n.Settings.unpair, systemImage: "trash")
+							}
+						}
+					}
+				} footer: {
+					Text(L10n.Settings.switchComputerHint)
+				}
+				Section {
+					Button {
+						dismiss()
+						router.openPairing()
+					} label: {
+						Label(L10n.Settings.rescan, systemImage: "qrcode.viewfinder")
+					}
+					.foregroundStyle(Theme.ink)
+				}
+			}
+			.navigationTitle(L10n.Settings.computers)
+			.navigationBarTitleDisplayMode(.inline)
+			.toolbar {
+				ToolbarItem(placement: .topBarTrailing) {
+					Button(L10n.Common.close, systemImage: "xmark") { dismiss() }
+				}
+			}
+		}
+		.presentationDetents([.medium, .large])
+		.alert(L10n.Settings.unpair, isPresented: Binding(get: { unpairTargetKey != nil }, set: { if !$0 { unpairTargetKey = nil } })) {
+			Button(L10n.Common.cancel, role: .cancel) { unpairTargetKey = nil }
+			Button(L10n.Settings.unpair, role: .destructive) {
+				model.unpair(unpairTargetKey)
+				unpairTargetKey = nil
+			}
+		} message: {
+			Text(L10n.Settings.unpairConfirm)
+		}
+	}
+
+	private func linkLine(_ link: LinkSnapshot) -> String {
+		switch LinkIndicator(link) {
+		case .online:
+			guard let channel = link.channel else { return L10n.Common.online }
+			return "\(L10n.Common.online) · \(channel.label)"
+		case .connecting: return L10n.Link.connecting
+		case let .reconnecting(attempt): return L10n.Link.reconnecting(attempt)
+		case .offline: return L10n.Common.offline
+		}
 	}
 }
 

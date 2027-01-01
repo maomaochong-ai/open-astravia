@@ -35,6 +35,7 @@ const CHANNELS = {
 	GET_MESSAGES: "astravia:session:get-messages",
 	GET_FULL_HISTORY: "astravia:session:get-full-history",
 	GET_HISTORY_SINCE: "astravia:session:get-history-since",
+	GET_HISTORY_PAGE: "astravia:session:get-history-page",
 	NAVIGATE_FOR_EDIT: "astravia:session:navigate-for-edit",
 	SWITCH_BRANCH: "astravia:session:switch-branch",
 	DELETE_MESSAGE: "astravia:session:delete-message",
@@ -88,6 +89,7 @@ const CHANNELS = {
 	SET_PERSONALIZATION: "astravia:session:set-personalization",
 	DELETE: "astravia:session:delete",
 	RENAME: "astravia:session:rename",
+	APPEND_METADATA: "astravia:session:append-metadata",
 	AUTO_TITLE: "astravia:session:auto-title",
 	NEXT_PROMPT_SUGGESTIONS: "astravia:session:next-prompt-suggestions",
 	DISPOSE: "astravia:session:dispose",
@@ -139,18 +141,24 @@ export function createSessionApi(ipc: IpcRenderer): Pick<DesktopApi, "session"> 
 					[sessionId],
 					decodeSessionEvent,
 				),
-			attach: (sessionId, handlers, historyCursor) =>
-				attachById(
+			attach: (sessionId, handlers, historyCursor, options) => {
+				const args: unknown[] = [sessionId];
+				if (historyCursor || options?.deferHistory) {
+					args.push(
+						historyCursor ? { length: historyCursor.length, anchorEntryId: historyCursor.anchorEntryId } : null,
+					);
+				}
+				if (options?.deferHistory) args.push({ deferHistory: true });
+				return attachById(
 					ipc,
 					CHANNELS.ATTACH,
 					CHANNELS.EVENT,
 					CHANNELS.UNSUBSCRIBE,
 					handlers,
-					historyCursor
-						? [sessionId, { length: historyCursor.length, anchorEntryId: historyCursor.anchorEntryId }]
-						: [sessionId],
+					args,
 					decodeSessionEvent,
-				),
+				);
+			},
 			onQuestionRequest: (handler) => onIpcEvent(ipc, CHANNELS.QUESTION_REQUEST, handler),
 			listPendingQuestions: () => ipc.invoke(CHANNELS.QUESTION_LIST_PENDING),
 			listPendingQuestionPaths: () => ipc.invoke(CHANNELS.QUESTION_LIST_PENDING_PATHS),
@@ -212,6 +220,7 @@ export function createSessionApi(ipc: IpcRenderer): Pick<DesktopApi, "session"> 
 			getMessages: (sessionId) => ipc.invoke(CHANNELS.GET_MESSAGES, sessionId),
 			getFullHistory: (sessionId) => ipc.invoke(CHANNELS.GET_FULL_HISTORY, sessionId),
 			getHistorySince: (sessionId, cursor) => ipc.invoke(CHANNELS.GET_HISTORY_SINCE, sessionId, cursor),
+			getHistoryPage: (sessionId, request) => ipc.invoke(CHANNELS.GET_HISTORY_PAGE, sessionId, request),
 			navigateForEdit: (sessionId, entryId) => ipc.invoke(CHANNELS.NAVIGATE_FOR_EDIT, sessionId, entryId),
 			switchBranch: (sessionId, entryId) => ipc.invoke(CHANNELS.SWITCH_BRANCH, sessionId, entryId),
 			deleteMessage: (sessionId, entryId) => ipc.invoke(CHANNELS.DELETE_MESSAGE, sessionId, entryId),
@@ -220,6 +229,8 @@ export function createSessionApi(ipc: IpcRenderer): Pick<DesktopApi, "session"> 
 			forkSession: (sessionId, entryId) => ipc.invoke(CHANNELS.FORK_SESSION, sessionId, entryId),
 			delete: (sessionPath) => ipc.invoke(CHANNELS.DELETE, sessionPath),
 			rename: (sessionPath, name) => ipc.invoke(CHANNELS.RENAME, sessionPath, name),
+			appendMetadata: (sessionId, customType, data) =>
+				ipc.invoke(CHANNELS.APPEND_METADATA, sessionId, customType, data),
 			autoTitle: (sessionId, userText, assistantText) =>
 				ipc.invoke(CHANNELS.AUTO_TITLE, sessionId, userText, assistantText),
 			nextPromptSuggestions: (sessionId, conversation) =>

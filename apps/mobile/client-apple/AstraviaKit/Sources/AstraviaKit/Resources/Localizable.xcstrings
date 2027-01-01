@@ -3231,13 +3231,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Can't reach your computer. Make sure both are on the same Wi-Fi."
+            "value": "Can't reach your computer. Check that both are on the same Wi-Fi, or that the computer is online with Remote Connection enabled."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "连不上电脑，请检查是否在同一 Wi-Fi"
+            "value": "连不上电脑，请检查是否在同一 Wi-Fi，或确认电脑在线且已开启远程连接"
           }
         }
       }
@@ -3544,6 +3544,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "正在监听局域网中的 Astravia 节点..."
+          }
+        }
+      }
+    },
+    "pair.notConnected": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not connected"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未连接"
           }
         }
       }
@@ -6746,6 +6763,74 @@
           "stringUnit": {
             "state": "translated",
             "value": "打开蜂群"
+          }
+        }
+      }
+    },
+    "home.computers": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Computers"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "电脑"
+          }
+        }
+      }
+    },
+    "settings.computers": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Computers"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "电脑"
+          }
+        }
+      }
+    },
+    "settings.currentComputer": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Current"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前"
+          }
+        }
+      }
+    },
+    "settings.switchComputerHint": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stays connected to multiple computers at once. Tap one to switch; swipe left to unpair."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可以同时连接多台电脑。点按切换，左滑可解除配对。"
           }
         }
       }

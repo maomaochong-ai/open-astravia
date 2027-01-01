@@ -83,7 +83,8 @@ describe("Desktop RuntimeHost capabilities", () => {
 			runtime.invokeSessionExtension(sessionId, CODING_AGENT_NEXT_PROMPT_SUGGESTIONS, { conversation: "Proceed" }),
 		).resolves.toEqual(["Continue"]);
 		expect(calls).toEqual([
-			[MODEL.id, "minimal"],
+			// Title generation intentionally disables reasoning to keep the title out of thinking.
+			[MODEL.id, undefined],
 			[preferred.id, "medium"],
 			[MODEL.id, "high"],
 			[MODEL.id, "minimal"],

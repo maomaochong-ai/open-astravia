@@ -1,6 +1,7 @@
 import { isSshProjectUri } from "@astravia/ssh-transport/project-uri";
 import type { ProjectContextMenuViewProps } from "@astravia-org/theme-ui/project";
 import type { Project } from "@shared/store/atoms";
+import { showToast } from "@shared/store/toast-atoms";
 import { useCallback } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -72,6 +73,14 @@ export function useProjectContextMenuModel({
 		onClose();
 	}, [cwd, onClose]);
 
+	const handleCopyPath = useCallback(() => {
+		onClose();
+		void navigator.clipboard.writeText(cwd).then(
+			() => showToast({ variant: "success", message: t("contextMenu.projectPathCopied") }),
+			() => showToast({ variant: "error", message: t("contextMenu.copyProjectPathFailed") }),
+		);
+	}, [cwd, onClose, t]);
+
 	return {
 		// 远程项目在这台电脑上没有对应的位置，系统文件管理器无从显示。
 		canOpenInFolder: !isSshProjectUri(cwd),
@@ -82,6 +91,7 @@ export function useProjectContextMenuModel({
 		labels: {
 			manageSessions: t("contextMenu.manageSessions"),
 			openInFolder: isMac ? t("contextMenu.openInFinder") : t("contextMenu.openInExplorer"),
+			copyProjectPath: t("contextMenu.copyProjectPath"),
 			archiveProject: t("contextMenu.archiveProject"),
 			removeFromList: t("contextMenu.removeFromList"),
 			clearConversation: t("contextMenu.clearConversation"),
@@ -94,6 +104,7 @@ export function useProjectContextMenuModel({
 		onClearClaw: onClearClaw ? handleClearClaw : undefined,
 		onClearConversation: onClearConversation ? handleClearConversation : undefined,
 		onClose,
+		onCopyPath: handleCopyPath,
 		onManageSessions: onManageSessions ? handleManageSessions : undefined,
 		onOpenClawSettings: onOpenClawSettings ? handleOpenClawSettings : undefined,
 		onOpenInFolder: handleOpenInFolder,

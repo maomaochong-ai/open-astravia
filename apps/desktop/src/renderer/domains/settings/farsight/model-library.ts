@@ -31,6 +31,12 @@ export interface FarsightModelEntry {
 	hfFile?: string;
 	/** 仅能在该桌面平台运行（MLX 模型仅 Apple Silicon macOS）。 */
 	platform?: "darwin";
+	/** 支持多个桌面平台的模型显式列出平台；为空时沿用 platform 或全平台。 */
+	platforms?: readonly ("darwin" | "win32" | "linux")[];
+	/** 不支持当前平台时展示的硬件/系统要求文案键。 */
+	requirementKey?: string;
+	/** 始终展示的安装/运行说明文案键。 */
+	noteKey?: string;
 	/** 随宿主语音输入分发，无需下载。 */
 	bundled?: boolean;
 }
@@ -45,10 +51,21 @@ function detectClientPlatform(): string {
 }
 
 export function isModelPlatformSupported(
-	model: Pick<FarsightModelEntry, "platform">,
+	model: Pick<FarsightModelEntry, "platform" | "platforms">,
 	platform: string = detectClientPlatform(),
 ): boolean {
-	return !model.platform || platform === "unknown" || platform === model.platform;
+	if (platform === "unknown") return true;
+	if (model.platforms && model.platforms.length > 0) {
+		return model.platforms.includes(platform as "darwin" | "win32" | "linux");
+	}
+	return !model.platform || platform === model.platform;
+}
+
+const OLLAMA_VISION_MODEL_RE = /(?:vl|vision|llava|moondream|minicpm-v|gemma3)/i;
+
+/** 判断 Ollama 模型名是否可作为本地看屏模型（含 Windows/Linux 常见替代模型）。 */
+export function isVisionModelName(name: string): boolean {
+	return OLLAMA_VISION_MODEL_RE.test(name);
 }
 
 export const FARSIGHT_MODELS: readonly FarsightModelEntry[] = [
@@ -79,6 +96,7 @@ export const FARSIGHT_MODELS: readonly FarsightModelEntry[] = [
 		hfRepo: "AmphionLive/AmphionLive-1.0-9B-MLX-4bit",
 		healthUrl: "http://127.0.0.1:8769/healthz",
 		platform: "darwin",
+		requirementKey: "farsight.models.requirement.amphion",
 	},
 	{
 		id: "whisper-base",
@@ -108,6 +126,20 @@ export const FARSIGHT_MODELS: readonly FarsightModelEntry[] = [
 		hfRepo: "mlx-community/Qwen2.5-VL-7B-Instruct-4bit",
 		healthUrl: "http://127.0.0.1:8086/v1/models",
 		platform: "darwin",
+		requirementKey: "farsight.models.requirement.vlm",
+		noteKey: "farsight.models.note.vlm",
+	},
+	{
+		id: "qwen2.5-vl-3b",
+		name: "Qwen2.5-VL-3B-Instruct",
+		roleKey: "farsight.models.role.vlmWin",
+		tierKey: "farsight.models.tier.offline",
+		expectedMb: 7000,
+		hfRepo: "Qwen/Qwen2.5-VL-3B-Instruct",
+		healthUrl: "http://127.0.0.1:8086/v1/models",
+		platforms: ["win32", "linux"],
+		requirementKey: "farsight.models.requirement.vlmWin",
+		noteKey: "farsight.models.note.vlmWin",
 	},
 	{
 		id: "dexter-0.8b",
@@ -118,6 +150,7 @@ export const FARSIGHT_MODELS: readonly FarsightModelEntry[] = [
 		hfRepo: "SteelmanLabs/Dexter-1-0.8B",
 		healthUrl: "http://127.0.0.1:8084/",
 		platform: "darwin",
+		requirementKey: "farsight.models.requirement.dexter",
 	},
 ];
 

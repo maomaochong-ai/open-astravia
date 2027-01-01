@@ -29,6 +29,13 @@ export interface PluginFsBinaryReadResult {
 	size: number;
 }
 
+export interface PluginFsPreviewUrlOptions {
+	/** Optional MIME type for the streamed preview; the host otherwise derives it from the path. */
+	readonly mimeType?: string;
+	/** Media family used for ambiguous containers such as `.webm`. */
+	readonly kind?: "image" | "video" | "audio";
+}
+
 export interface PluginFsSaveAsOptions {
 	title?: string;
 	/** Defaults to a single filter derived from the default file name's extension. */
@@ -79,6 +86,11 @@ export interface PluginFsApi {
 	readDir(dirPath: string): Promise<PluginFsEntry[]>;
 	readFile(filePath: string): Promise<PluginFsReadResult>;
 	readBinaryFile(filePath: string): Promise<PluginFsBinaryReadResult>;
+	/**
+	 * Returns a host-streamed media URL for an authorized file instead of loading its bytes
+	 * into memory. Optional for older hosts; callers should fall back to readBinaryFile.
+	 */
+	getPreviewUrl?(filePath: string, options?: PluginFsPreviewUrlOptions): Promise<string | null>;
 	/** Pass `encoding: "base64"` to write binary payloads (decoded from base64 text). */
 	writeFile(filePath: string, content: string, encoding?: "utf8" | "base64"): Promise<void>;
 	stat(filePath: string): Promise<PluginFsStatResult | null>;

@@ -880,6 +880,11 @@
             "minimum": 0,
             "type": "integer"
           },
+          "cursorLabel": {
+            "minLength": 1,
+            "maxLength": 64,
+            "type": "string"
+          },
           "action": {
             "anyOf": [
               {
@@ -1148,6 +1153,9 @@
             ]
           },
           "interactiveOnly": {
+            "type": "boolean"
+          },
+          "fresh": {
             "type": "boolean"
           }
         }
@@ -1593,6 +1601,39 @@
         ],
         "properties": {
           "launched": {
+            "type": "boolean"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "version": 1
+    },
+    {
+      "id": "cap.foundation.astravia.desktop-control.close-app",
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "minLength": 1,
+            "maxLength": 128,
+            "type": "string"
+          }
+        }
+      },
+      "kind": "command",
+      "layer": "foundation",
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "closed"
+        ],
+        "properties": {
+          "closed": {
             "type": "boolean"
           },
           "message": {

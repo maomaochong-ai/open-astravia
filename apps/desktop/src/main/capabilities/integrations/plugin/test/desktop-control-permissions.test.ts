@@ -53,6 +53,9 @@ describe("PluginCapabilityAdapter desktop-control permissions", () => {
 		expect(() => adapter.desktopLaunchApp(sessionId, { name: "Finder" })).toThrowError(
 			expect.objectContaining({ code: CAPABILITY_ERROR_CODES.ACCESS_DENIED }),
 		);
+		expect(() => adapter.desktopCloseApp(sessionId, { name: "Notepad" })).toThrowError(
+			expect.objectContaining({ code: CAPABILITY_ERROR_CODES.ACCESS_DENIED }),
+		);
 	});
 
 	it("frontmost grants cross-application observe/act, launch and permission request", async () => {
@@ -64,6 +67,7 @@ describe("PluginCapabilityAdapter desktop-control permissions", () => {
 			adapter.desktopAct(sessionId, { target: "frontmost", action: { type: "key", combo: "Escape" } }),
 		).resolves.toMatchObject({ target: "own-window" });
 		await expect(adapter.desktopLaunchApp(sessionId, { name: "Finder" })).resolves.toMatchObject({ launched: true });
+		await expect(adapter.desktopCloseApp(sessionId, { name: "Notepad" })).resolves.toMatchObject({ closed: true });
 		await expect(adapter.desktopPermissionRequest(sessionId, { permission: "accessibility" })).resolves.toMatchObject(
 			{
 				granted: true,

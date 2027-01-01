@@ -18,7 +18,7 @@ const eou = LOCAL_MODEL_SPECS.find((spec) => spec.id === "livekit-eou");
 const streaming = LOCAL_MODEL_SPECS.find((spec) => spec.id === "streaming-asr");
 
 describe("model library catalog", () => {
-	it("covers all seven groups of local models", () => {
+	it("covers all local model specs", () => {
 		expect(LOCAL_MODEL_SPECS.map((spec) => spec.id)).toEqual([
 			"streaming-asr",
 			"sensevoice",
@@ -26,6 +26,7 @@ describe("model library catalog", () => {
 			"whisper-base",
 			"livekit-eou",
 			"qwen2.5-vl-7b",
+			"qwen2.5-vl-3b",
 			"dexter-0.8b",
 		]);
 		expect(streaming?.bundled).toBe(true);

@@ -25,11 +25,11 @@ import {
 	filePreviewAtom,
 	fileTreeCacheAtom,
 	getProjectDisplayName,
-	inlineFilePreviewAtom,
 	inlineFilePreviewContextReadonlyAtom,
 	type FileExplorerRevealRequest,
 	type FilePreviewItem,
 	type FsEntry,
+	openDefaultInlineFilePreviewAtom,
 	openInlineFilePreviewAtom,
 	pluginFileExplorerToolbarActionsAtom,
 	remapFilePreviewTabsPathAtom,
@@ -131,7 +131,7 @@ export function useFilesPanelModel(
 	const selection = useFileExplorerSelection({ rootDir, cache, expandedDirs });
 
 	const [contextMenu, setContextMenu] = useAtom(fileContextMenuAtom);
-	const setPreview = useSetAtom(inlineFilePreviewAtom);
+	const openDefaultPreview = useSetAtom(openDefaultInlineFilePreviewAtom);
 	const globalRevealRequest = useAtomValue(fileExplorerRevealRequestAtom);
 	const clearRevealRequest = useSetAtom(clearFileExplorerRevealRequestAtom);
 	const [treeRevealNonce, setTreeRevealNonce] = useState(0);
@@ -458,8 +458,9 @@ export function useFilesPanelModel(
 		const files = (cache.get(rootDir) ?? []).filter((e) => !e.isDirectory);
 		if (files.length === 0) return;
 		const items: FilePreviewItem[] = files.map((e) => ({ name: e.name, path: e.path, size: e.size }));
-		setPreview({ items, index: 0 });
-	}, [openFileOverride, narrow, previewCtx, rootDir, previewAvailable, cache, setPreview, selection.focusedPath]);
+		// 交给 store 用实时预览状态再判一次：渲染闭包里的 previewCtx 可能是恢复前的旧值。
+		openDefaultPreview({ cwd: rootDir, ctx: { items, index: 0 } });
+	}, [openFileOverride, narrow, previewCtx, rootDir, previewAvailable, cache, openDefaultPreview, selection.focusedPath]);
 
 	const appliedFocusKeyRef = useRef<string | null>(null);
 	const startedRevealKeyRef = useRef<string | null>(null);

@@ -19,9 +19,14 @@ describe("matchInstantCommand", () => {
 		expect(matchInstantCommand("往下翻", "drive", "zh")).toMatchObject({
 			commands: [{ verb: "scroll", dy: 420 }],
 		});
-		// 打开应用等语义指令不再走硬编码快速路径，交由模型规划器执行。
+		// 常见系统应用走零模型即时打开，其余语义指令仍交由模型规划器执行。
 		expect(matchInstantCommand("打开计算器", "drive", "zh")).toBeNull();
-		expect(matchInstantCommand("open finder", "drive", "en")).toBeNull();
+		expect(matchInstantCommand("open finder", "drive", "en")).toMatchObject({
+			commands: [{ verb: "open_os", target: "finder" }],
+		});
+		expect(matchInstantCommand("打开微信", "drive", "zh")).toMatchObject({
+			commands: [{ verb: "open_os", target: "微信" }],
+		});
 	});
 
 	it("rejects multi-clause tasks and guide mode", () => {
@@ -49,9 +54,16 @@ describe("matchInstantCommand", () => {
 });
 
 describe("matchQuickRule", () => {
-	it("leaves search and open-link phrasing to the planner", () => {
-		expect(matchQuickRule("搜索 Astravia 文档", elements, "zh")).toBeNull();
-		expect(matchQuickRule("打开 https://example.com/news", elements, "zh")).toBeNull();
+	it("routes browser searches and explicit URLs to deterministic browser commands", () => {
+		expect(matchQuickRule("搜索 Astravia 文档", elements, "zh")?.commands[0]).toMatchObject({
+			verb: "builtin_open",
+			target: expect.stringContaining("bing.com/search?q=Astravia"),
+		});
+		expect(matchQuickRule("打开 https://example.com/news", elements, "zh")?.commands[0]).toMatchObject({
+			verb: "browser_open",
+			target: "https://example.com/news",
+		});
+		expect(matchQuickRule("搜索今天的热门新闻并总结要点", elements, "zh")).toBeNull();
 	});
 
 	it("clicks Astravia elements by visible name", () => {
@@ -122,8 +134,11 @@ describe("matchQuickRule", () => {
 		]);
 	});
 
-	it("keeps single-clause behavior intact and does not split search queries into rules", () => {
-		expect(matchQuickRule("搜索 Astravia，文档", elements, "zh")).toBeNull();
+	it("keeps single-clause behavior intact and routes plain searches without splitting queries", () => {
+		expect(matchQuickRule("搜索 Astravia，文档", elements, "zh")?.commands[0]).toMatchObject({
+			verb: "builtin_open",
+			target: expect.stringContaining("bing.com/search?q="),
+		});
 		expect(matchQuickRule("发送消息", elements, "zh")?.commands).toHaveLength(1);
 		expect(matchQuickRule("打开设置，然后不存在的事情", elements, "zh")).toBeNull();
 	});

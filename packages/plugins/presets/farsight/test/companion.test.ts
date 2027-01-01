@@ -4,6 +4,7 @@ import type {
 	PluginDesktopAction,
 	PluginDesktopControlApi,
 	PluginDesktopElement,
+	PluginConversationTurn,
 } from "@astravia-org/plugin-sdk";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { FarsightActivityStore } from "../src/activity-store";
@@ -38,6 +39,7 @@ function memoryStorage() {
 function createHarness(
 	plannerText = "press #0",
 	pointerResolver?: (input: { task: string }) => Promise<{ x: number; y: number; ms?: number } | null>,
+	speak?: (text: string) => void,
 ) {
 	const acts: PluginDesktopAction[] = [];
 	const launched: string[] = [];
@@ -112,6 +114,7 @@ function createHarness(
 		openExternal: (url) => opened.push(url),
 		visionPlanner: async () => null,
 		...(pointerResolver ? { pointerResolver } : {}),
+		...(speak ? { speak } : {}),
 	});
 	return { acts, launched, opened, saved, store, companion, repository };
 }
@@ -174,7 +177,7 @@ describe("FarsightCompanion", () => {
 			refineTranscript: refine,
 		});
 		await voiceCompanion.handleTranscript("打开描览器", "stream");
-		expect(refine).toHaveBeenCalledWith("打开描览器");
+		expect(refine).toHaveBeenCalledWith("打开描览器", expect.objectContaining({ mode: "drive", locale: "zh" }));
 		expect(streamStore.getState().events.some((e) => e.type === "transcript" && e.text === "打开浏览器")).toBe(true);
 	});
 
@@ -232,6 +235,93 @@ describe("FarsightCompanion", () => {
 		expect(harness.saved[0]).toMatchObject({ goal: "帮我打开新闻页面", agentReply: record?.agentReply });
 	});
 
+	it("opens a browser page and executes browser click commands with snapshot context", async () => {
+		let plannerCalls = 0;
+		const browser = {
+			runtime: {
+				status: vi.fn(async () => ({ phase: "ready" })),
+				install: vi.fn(),
+			},
+			sessions: {
+				create: vi.fn(async () => ({ id: "browser-1", status: "ready" })),
+				get: vi.fn(async () => ({ id: "browser-1", status: "ready" })),
+				close: vi.fn(async () => undefined),
+			},
+			navigate: vi.fn(async (sessionId: string, url: string) => ({
+				sessionId,
+				revision: 2,
+				url,
+				title: "Example",
+			})),
+			snapshot: vi.fn(async () => ({
+				sessionId: "browser-1",
+				revision: 2,
+				url: "https://example.com",
+				title: "Example",
+				content: 'button "登录" [ref=@e1]',
+			})),
+			act: vi.fn(async (sessionId: string) => ({
+				sessionId,
+				revision: 3,
+				url: "https://example.com/home",
+				title: "Home",
+				output: "clicked",
+			})),
+		};
+		const prompts: string[] = [];
+		const store = new FarsightActivityStore();
+		const companion = new FarsightCompanion({
+			desktopControl: {
+				async elementSnapshot() {
+					return { target: "own-window", revision: 1, elements };
+				},
+				async screenSnapshot() {
+					return { target: "own-window", revision: 1, dataUrl: "data:image/png;base64,AA==" };
+				},
+				async act() {
+					throw new Error("desktop action should not run for browser commands");
+				},
+				async launchApp() {
+					return { launched: false };
+				},
+				async permissionStatus() {
+					return { supported: true, microphone: true, accessibility: true, screenRecording: true };
+				},
+				async permissionRequest() {
+					return { granted: true };
+				},
+			} as unknown as PluginDesktopControlApi,
+			browser: browser as never,
+			ai: {
+				async complete(request: { prompt: string }) {
+					prompts.push(request.prompt);
+					plannerCalls += 1;
+					return {
+						modelKey: "local",
+						text: plannerCalls === 1 ? 'browser_click "@e1"' : 'done "已登录"',
+						stopReason: "stop",
+						usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0 },
+					};
+				},
+			} as unknown as PluginAiApi,
+			repository: createFarsightRepository(memoryStorage().api as never),
+			store,
+			locale: () => "zh",
+			openExternal: () => undefined,
+		});
+		const record = await companion.handleTranscript("打开网页 https://example.com 点击登录", "text");
+		expect(browser.navigate).toHaveBeenCalledWith("browser-1", "https://example.com");
+		expect(browser.act).toHaveBeenCalledWith(
+			"browser-1",
+			{ type: "click", target: "@e1" },
+			{ snapshotRevision: 2, cursorLabel: "点击" },
+		);
+		expect(prompts.some((prompt) => prompt.includes('button "登录" [ref=@e1]'))).toBe(true);
+		expect(record?.goal).toBe("打开网页 https://example.com 点击登录");
+		expect(record?.steps.map((step) => step.kind)).toEqual(["browser_open", "browser_click"]);
+		expect(record?.steps.every((step) => step.status === "done")).toBe(true);
+	});
+
 	it("persists streamed model planning output and final reply in the history trace", async () => {
 		const harness = createHarness("press #0");
 		const record = await harness.companion.handleTranscript("帮我点发送");
@@ -265,6 +355,18 @@ describe("FarsightCompanion", () => {
 		const harness = createHarness("press #0");
 		await harness.companion.handleTranscript("把刚才说的事处理一下");
 		expect(harness.store.getState().active?.steps[0]).toMatchObject({ status: "confirm" });
+	});
+
+	it("executes a confirmed dry-run step only after acceptance", async () => {
+		writeFarsightPrefs({ mode: "dry-run" });
+		const harness = createHarness("press #1");
+		const pending = await harness.companion.handleTranscript("把我刚才说的事处理一下");
+		expect(pending).toBeNull();
+		expect(harness.acts).toHaveLength(0);
+		const stepId = harness.store.getState().active?.steps[0]?.id ?? "";
+		const finalized = await harness.companion.resolveConfirm(stepId, true);
+		expect(harness.acts).toEqual([{ type: "click", element: 1 }]);
+		expect(finalized?.steps[0]).toMatchObject({ status: "done" });
 	});
 
 	it("pauses an active run when the user takes over", async () => {
@@ -307,6 +409,135 @@ describe("FarsightCompanion", () => {
 		const record = await harness.companion.handleTranscript("帮我把窗口里的事情安排一下");
 		expect(record?.status).toBe("failed");
 		expect(record?.steps[0]).toMatchObject({ status: "failed", kind: "plan" });
+	});
+
+	it("speaks the final reply only when voice playback is enabled", async () => {
+		const spoken: string[] = [];
+		writeFarsightPrefs({ ttsOn: false });
+		const harness = createHarness("press #0", undefined, (text) => spoken.push(text));
+		await harness.companion.handleTranscript("发送消息");
+		expect(spoken).toEqual([]);
+
+		writeFarsightPrefs({ ttsOn: true });
+		await harness.companion.handleTranscript("发送消息");
+		expect(spoken).toEqual(["已发送。"]);
+	});
+
+	it("asks the model for fresh suggestions with product context and recent goals", async () => {
+		const complete = vi.fn(async () => ({
+			modelKey: "test",
+			text: '["让 Agent 修复登录测试","用内置浏览器查今日新闻"]',
+			stopReason: "stop",
+			usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0 },
+		}));
+		const store = new FarsightActivityStore();
+		store.pushEvent({ type: "transcript", source: "stream", text: "打开设置" });
+		const repository = createFarsightRepository(memoryStorage().api as never);
+		await repository.save({
+			id: "exec-history",
+			goal: "最近完成的任务",
+			startedAt: "2026-01-01T00:00:00.000Z",
+			durationMs: 10,
+			rounds: 1,
+			status: "done",
+			steps: [],
+		});
+		const companion = new FarsightCompanion({
+			desktopControl: {
+				async elementSnapshot() {
+					return { target: "own-window", revision: 1, elements };
+				},
+			} as unknown as PluginDesktopControlApi,
+			ai: { complete } as unknown as PluginAiApi,
+			repository,
+			store,
+			locale: () => "zh",
+			openExternal: () => undefined,
+			getWorkspaceCwd: () => "C:/work/open-astravia",
+		});
+		const result = await companion.generateSuggestions({
+			current: ["打开计算器"],
+			seen: ["打开记事本"],
+			count: 4,
+		});
+		expect(result?.map((item) => item.label)).toEqual(["让 Agent 修复登录测试", "用内置浏览器查今日新闻"]);
+		const request = (complete.mock.calls[0] as unknown as [{ prompt: string; systemPrompt: string }])[0];
+		expect(request.systemPrompt).toContain("千里眼");
+		expect(request.prompt).toContain("工作区：open-astravia");
+		expect(request.prompt).toContain("最近任务：最近完成的任务");
+		expect(request.prompt).toContain("最近转写：打开设置");
+		expect(request.prompt).toContain("当前展示：打开计算器");
+		expect(request.prompt).toContain("打开记事本");
+	});
+
+	it("speaks a say line immediately without repeating it at finalize", async () => {
+		const spoken: string[] = [];
+		writeFarsightPrefs({ ttsOn: true });
+		const harness = createHarness('say "已完成"', undefined, (text) => spoken.push(text));
+		await harness.companion.handleTranscript("帮我把窗口里的事情安排一下");
+		expect(spoken).toEqual(["已完成"]);
+	});
+
+	it("does not read the user transcript back when the reply only echoes it", async () => {
+		const spoken: string[] = [];
+		writeFarsightPrefs({ ttsOn: true });
+		const goal = "帮我把窗口里的事情安排一下";
+		const harness = createHarness(`say "${goal}"`, undefined, (text) => spoken.push(text));
+		await harness.companion.handleTranscript(goal);
+		expect(spoken).toEqual(["好的，已收到。"]);
+		expect(spoken).not.toContain(goal);
+	});
+
+	it("falls back to element-table planning when frontmost screen capture lacks permission", async () => {
+		writeFarsightPrefs({
+			controlTarget: "frontmost",
+			visionModel: "host-agent",
+			screenControl: true,
+			mode: "drive",
+			ttsOn: false,
+		});
+		const acts: PluginDesktopAction[] = [];
+		const companion = new FarsightCompanion({
+			desktopControl: {
+				async elementSnapshot(input) {
+					return { target: input.target, revision: 1, elements };
+				},
+				async screenSnapshot() {
+					throw new Error("frontmost 目标需要屏幕录制权限（当前未授权）");
+				},
+				async act(input) {
+					acts.push(input.action);
+					return { target: input.target, revision: 2 };
+				},
+				async launchApp() {
+					return { launched: true };
+				},
+				async permissionStatus() {
+					return { supported: true, microphone: true, accessibility: true, screenRecording: false };
+				},
+				async permissionRequest() {
+					return { granted: false };
+				},
+			} as unknown as PluginDesktopControlApi,
+			ai: {
+				async complete() {
+					return {
+						modelKey: "local",
+						text: "press #0",
+						stopReason: "stop",
+						usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0 },
+					};
+				},
+			} as unknown as PluginAiApi,
+			repository: createFarsightRepository(memoryStorage().api as never),
+			store: new FarsightActivityStore(),
+			locale: () => "zh",
+			openExternal: () => undefined,
+		});
+		const record = await companion.handleTranscript("帮我把窗口里的事情安排一下");
+		expect(record?.status).toBe("done");
+		expect(acts).toEqual([{ type: "click", element: 0 }]);
+		writeFarsightPrefs({ controlTarget: "own-window", visionModel: "builtin-local:qwen2.5-vl-7b" });
 	});
 
 	it("resolves pointer commands through the Dexter lane and clicks the predicted point", async () => {
@@ -379,6 +610,52 @@ describe("FarsightCompanion", () => {
 		const annotations = harness.store.getState().annotations;
 		expect(annotations).toHaveLength(1);
 		expect(annotations[0]).toMatchObject({ guide: "point", point: { x: 140, y: 116 } });
+	});
+
+	it("does not launch apps or browsers in guide mode", async () => {
+		writeFarsightPrefs({ mode: "guide" });
+		const launched: string[] = [];
+		const builtinOpen = vi.fn(async (url: string) => ({ sessionId: "builtin", revision: 1, url, title: "Search" }));
+		// 使用简单 planner 替身，避免依赖 harness 内部字段。
+		const guideCompanion = new FarsightCompanion({
+			desktopControl: {
+				async elementSnapshot() {
+					return { target: "own-window", revision: 1, elements };
+				},
+				async launchApp(input: { name: string }) {
+					launched.push(input.name);
+					return { launched: true };
+				},
+			} as unknown as PluginDesktopControlApi,
+			browser: { builtin: { open: builtinOpen } } as never,
+			ai: {
+				async complete() {
+					return {
+						modelKey: "local",
+						text: 'answer "请按步骤操作"',
+						stopReason: "stop",
+						usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0 },
+					};
+				},
+				async stream(_request, options) {
+					options?.onTextDelta?.({ delta: 'answer "请按步骤操作"', text: 'answer "请按步骤操作"' });
+					return {
+						modelKey: "local",
+						text: 'answer "请按步骤操作"',
+						stopReason: "stop" as const,
+						usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0 },
+					};
+				},
+			} as unknown as PluginAiApi,
+			repository: createFarsightRepository(memoryStorage().api as never),
+			store: new FarsightActivityStore(),
+			locale: () => "zh",
+			openExternal: () => undefined,
+		});
+		await guideCompanion.handleTranscript("用内置浏览器搜索今天的AI新闻并总结");
+		await guideCompanion.handleTranscript("打开计算器");
+		expect(launched).toEqual([]);
+		expect(builtinOpen).not.toHaveBeenCalled();
 	});
 
 	it("populates dry-run target geometry for confirm steps", async () => {
@@ -455,6 +732,61 @@ describe("FarsightCompanion", () => {
 		expect(acts).toEqual([{ type: "click", element: 0 }]);
 		expect(record?.rounds).toBe(2);
 		expect(record?.status).toBe("done");
+	});
+
+	it("automatically re-observes the launched app in the next round instead of stopping after open", async () => {
+		writeFarsightPrefs({ controlTarget: "frontmost", mode: "drive", screenControl: true, ttsOn: false, visionModel: "builtin-local:qwen2.5-vl-7b" });
+		const launched: string[] = [];
+		const acts: PluginDesktopAction[] = [];
+		const calls: number[] = [];
+		let revision = 0;
+		const desktopControl = {
+			async elementSnapshot() {
+				revision += 1;
+				return { target: "frontmost", revision, elements };
+			},
+			async screenSnapshot() {
+				revision += 1;
+				return { target: "frontmost", revision, dataUrl: "data:image/png;base64,AA==" };
+			},
+			async act(input: { action: PluginDesktopAction }) {
+				acts.push(input.action);
+				revision += 1;
+				return { target: "frontmost", revision };
+			},
+			async launchApp(input: { name: string }) {
+				launched.push(input.name);
+				return { launched: true };
+			},
+			async permissionStatus() {
+				return { supported: true, microphone: true, accessibility: true, screenRecording: true };
+			},
+			async permissionRequest() {
+				return { granted: true };
+			},
+		} as unknown as PluginDesktopControlApi;
+		const companion = new FarsightCompanion({
+			desktopControl,
+			ai: { async complete() { throw new Error("unused"); } } as unknown as PluginAiApi,
+			repository: createFarsightRepository(memoryStorage().api as never),
+			store: new FarsightActivityStore(),
+			locale: () => "zh",
+			openExternal: () => undefined,
+			visionPlanner: async (input) => {
+				calls.push(input.round ?? 1);
+				if ((input.round ?? 1) === 1) {
+					return [{ verb: "open_os", target: "ExampleApp", raw: 'open "ExampleApp"' }];
+				}
+				return [{ verb: "el_click", elementId: 0, raw: "press #0" }];
+			},
+		});
+		const record = await companion.handleTranscript("打开示例应用并发送消息");
+		expect(launched).toEqual(["ExampleApp"]);
+		expect(calls).toEqual([1, 2]);
+		expect(acts).toEqual([{ type: "click", element: 0 }]);
+		expect(record?.rounds).toBe(2);
+		expect(record?.status).toBe("done");
+		writeFarsightPrefs({ controlTarget: "own-window" });
 	});
 
 	it("stops the active agent and forwards explicit agent prompts", async () => {
@@ -764,7 +1096,7 @@ describe("FarsightCompanion", () => {
 		expect(harness.acts).toHaveLength(0);
 	});
 
-	it("does not auto-send ambiguous typed commands into the active host conversation", async () => {
+	it("auto-sends an unparsed command to the active host conversation and releases the failed run", async () => {
 		const sent: string[] = [];
 		const harness = createHarness("好的，我已经理解了你的需求。");
 		harness.companion = new FarsightCompanion({
@@ -800,10 +1132,12 @@ describe("FarsightCompanion", () => {
 			visionPlanner: async () => null,
 		});
 		const record = await harness.companion.handleTranscript("帮我把窗口里的事情安排一下");
-		expect(sent).toEqual([]);
-		expect(record?.status).toBe("failed");
-		expect(record?.steps[0]).toMatchObject({ kind: "plan", status: "failed" });
-		expect(record?.agentReply).toContain("不会自动发送到当前对话");
+		expect(sent).toEqual(["帮我把窗口里的事情安排一下"]);
+		expect(record?.status).toBe("done");
+		expect(record?.steps[0]).toMatchObject({ kind: "agent", status: "done" });
+		expect(record?.agentReply).toContain("已把指令交给宿主 Agent");
+		expect(harness.store.getState().active).toBeNull();
+		expect(harness.companion.isBusy()).toBe(false);
 	});
 
 	it("keeps a newer run active when the previous run finishes saving late", async () => {
@@ -935,5 +1269,798 @@ describe("FarsightCompanion", () => {
 		);
 		expect(record?.steps.some((step) => step.kind === "plan")).toBe(false);
 		writeFarsightPrefs({ controlTarget: "own-window", mode: "drive" });
+	});
+	it("opens the built-in browser with a deterministic search without calling the planner", async () => {
+		const builtinOpen = vi.fn(async (url: string) => ({
+			sessionId: "builtin",
+			revision: 1,
+			url,
+			title: "Search",
+		}));
+		const builtinSnapshot = vi.fn(async () => ({
+			sessionId: "builtin",
+			revision: 2,
+			url: "https://www.bing.com/search?q=today",
+			title: "Search",
+			content: '@e1 [button] "Result"',
+		}));
+		const builtinAct = vi.fn(async () => ({
+			sessionId: "builtin",
+			revision: 3,
+			url: "https://www.bing.com/search?q=today",
+			title: "Search",
+		}));
+		const planner = vi.fn(async () => {
+			throw new Error("planner should not run for deterministic search");
+		});
+		const store = new FarsightActivityStore();
+		const companion = new FarsightCompanion({
+			desktopControl: {
+				async elementSnapshot() {
+					return { target: "own-window", revision: 1, elements };
+				},
+				async screenSnapshot() {
+					return { target: "own-window", revision: 1, dataUrl: "data:image/png;base64,AA==" };
+				},
+				async act() {
+					throw new Error("desktop action should not run");
+				},
+				async launchApp() {
+					return { launched: false };
+				},
+				async permissionStatus() {
+					return { supported: true, microphone: true, accessibility: true, screenRecording: true };
+				},
+				async permissionRequest() {
+					return { granted: true };
+				},
+			} as unknown as PluginDesktopControlApi,
+			browser: {
+				builtin: {
+					open: builtinOpen,
+					snapshot: builtinSnapshot,
+					act: builtinAct,
+				},
+			} as never,
+			ai: { complete: planner, stream: planner } as unknown as PluginAiApi,
+			repository: createFarsightRepository(memoryStorage().api as never),
+			store,
+			locale: () => "zh",
+			openExternal: () => undefined,
+		});
+		const record = await companion.handleTranscript("打开内置浏览器搜索今天的新闻", "text");
+		expect(builtinOpen).toHaveBeenCalledWith("https://www.bing.com/search?q=" + encodeURIComponent("今天的新闻"));
+		expect(builtinSnapshot).not.toHaveBeenCalled();
+		expect(planner).not.toHaveBeenCalled();
+		expect(record?.steps.map((step) => step.kind)).toEqual(["builtin_open"]);
+		expect(record?.status).toBe("done");
+	});
+
+	it("summarizes built-in and external browser search results", async () => {
+		const builtinOpen = vi.fn(async (url: string) => ({ sessionId: "builtin", revision: 1, url, title: "Search" }));
+		const builtinSnapshot = vi.fn(async () => ({
+			sessionId: "builtin",
+			revision: 2,
+			url: "https://www.bing.com/search?q=ai",
+			title: "AI 新闻",
+			content: '@e1 [link] "今日 AI 新闻摘要"',
+		}));
+		const plannedPrompts: string[] = [];
+		const ai = {
+			async complete(request: { prompt: string }) {
+				plannedPrompts.push(request.prompt);
+				return {
+					modelKey: "local",
+					text: 'done "今日 AI 新闻摘要：模型发布与产品更新"',
+					stopReason: "stop",
+					usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0 },
+				};
+			},
+			async stream(request: { prompt: string }, options?: { onTextDelta?: (event: { delta: string; text: string }) => void }) {
+				plannedPrompts.push(request.prompt);
+				const text = 'done "今日 AI 新闻摘要：模型发布与产品更新"';
+				options?.onTextDelta?.({ delta: text, text });
+				return {
+					modelKey: "local",
+					text,
+					stopReason: "stop" as const,
+					usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0 },
+				};
+			},
+		} as unknown as PluginAiApi;
+		const companion = new FarsightCompanion({
+			desktopControl: {
+				async elementSnapshot() {
+					return { target: "own-window", revision: 1, elements };
+				},
+				async screenSnapshot() {
+					return { target: "own-window", revision: 1, dataUrl: "data:image/png;base64,AA==" };
+				},
+			} as unknown as PluginDesktopControlApi,
+			browser: {
+				builtin: { open: builtinOpen, snapshot: builtinSnapshot, act: vi.fn() },
+				runtime: { status: vi.fn(async () => ({ phase: "ready" })), install: vi.fn() },
+				sessions: {
+					create: vi.fn(async () => ({ id: "managed-1", status: "ready" })),
+					get: vi.fn(async () => ({ id: "managed-1", status: "ready" })),
+					close: vi.fn(async () => undefined),
+				},
+				navigate: vi.fn(async (sessionId: string, url: string) => ({
+					sessionId,
+					revision: 2,
+					url,
+					title: "Search",
+				})),
+				snapshot: vi.fn(async () => ({
+					sessionId: "managed-1",
+					revision: 3,
+					url: "https://www.bing.com/search?q=opensource",
+					title: "Search",
+					content: '@e1 [link] "开源项目资料"',
+				})),
+				act: vi.fn(),
+			} as never,
+			ai,
+			repository: createFarsightRepository(memoryStorage().api as never),
+			store: new FarsightActivityStore(),
+			locale: () => "zh",
+			openExternal: () => undefined,
+		});
+		const builtinRecord = await companion.handleTranscript("用内置浏览器搜索今天的 AI 新闻并总结要点", "text");
+		expect(builtinOpen).toHaveBeenCalledWith(
+			"https://www.bing.com/search?q=" + encodeURIComponent("今天的 AI 新闻"),
+		);
+		expect(builtinSnapshot).toHaveBeenCalled();
+		expect(builtinRecord?.agentReply).toContain("今日 AI 新闻摘要");
+		expect(plannedPrompts.some((prompt) => prompt.includes("今日 AI 新闻摘要"))).toBe(true);
+
+		const externalRecord = await companion.handleTranscript("用外部浏览器搜索开源项目资料并总结要点", "text");
+		expect(externalRecord?.status).toBe("done");
+		expect(companion["browser"].hasSession()).toBe(true);
+	});
+
+	it("clicks inside the built-in browser after opening a URL", async () => {
+		const builtinOpen = vi.fn(async (url: string) => ({ sessionId: "builtin", revision: 1, url, title: "Example" }));
+		const builtinSnapshot = vi.fn(async () => ({
+			sessionId: "builtin",
+			revision: 2,
+			url: "https://example.com/",
+			title: "Example",
+			content: '@e1 [button] "登录"',
+		}));
+		const builtinAct = vi.fn(async () => ({
+			sessionId: "builtin",
+			revision: 3,
+			url: "https://example.com/home",
+			title: "Home",
+			output: "click",
+		}));
+		let plannerCalls = 0;
+		const prompts: string[] = [];
+		const store = new FarsightActivityStore();
+		const companion = new FarsightCompanion({
+			desktopControl: {
+				async elementSnapshot() {
+					return { target: "own-window", revision: 1, elements };
+				},
+				async screenSnapshot() {
+					return { target: "own-window", revision: 1, dataUrl: "data:image/png;base64,AA==" };
+				},
+				async act() {
+					throw new Error("desktop action should not run");
+				},
+				async launchApp() {
+					return { launched: false };
+				},
+				async permissionStatus() {
+					return { supported: true, microphone: true, accessibility: true, screenRecording: true };
+				},
+				async permissionRequest() {
+					return { granted: true };
+				},
+			} as unknown as PluginDesktopControlApi,
+			browser: {
+				builtin: {
+					open: builtinOpen,
+					snapshot: builtinSnapshot,
+					act: builtinAct,
+				},
+			} as never,
+			ai: {
+				async complete(request: { systemPrompt: string; prompt: string }) {
+					prompts.push(request.systemPrompt, request.prompt);
+					plannerCalls += 1;
+					return {
+						modelKey: "local",
+						text: plannerCalls === 1 ? 'builtin_click "@e1"' : 'done "已登录"',
+						stopReason: "stop",
+						usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0 },
+					};
+				},
+			} as unknown as PluginAiApi,
+			repository: createFarsightRepository(memoryStorage().api as never),
+			store,
+			locale: () => "zh",
+			openExternal: () => undefined,
+		});
+		const record = await companion.handleTranscript("在内置浏览器打开 https://example.com 点击登录", "text");
+		expect(builtinOpen).toHaveBeenCalledWith("https://example.com");
+		expect(builtinSnapshot).toHaveBeenCalled();
+		expect(builtinAct).toHaveBeenCalledWith(
+			{ type: "click", target: "@e1" },
+			expect.objectContaining({ cursorLabel: "点击" }),
+		);
+		expect(prompts.some((text) => text.includes("builtin_click"))).toBe(true);
+		expect(prompts.some((text) => text.includes('@e1 [button] "登录"'))).toBe(true);
+		expect(record?.steps.map((step) => step.kind)).toEqual(["builtin_open", "builtin_click"]);
+		expect(record?.status).toBe("done");
+	});
+
+	it("feeds OCR visible text into own-window planning so follow-up instructions can continue", async () => {
+		writeFarsightPrefs({ mode: "drive", screenControl: true, controlTarget: "own-window", visionModel: "host-agent" });
+		const prompts: string[] = [];
+		const store = new FarsightActivityStore();
+		const companion = new FarsightCompanion({
+			desktopControl: {
+				async elementSnapshot() {
+					return { target: "own-window", revision: 1, elements: [] };
+				},
+				async screenSnapshot() {
+					return { target: "own-window", revision: 2, dataUrl: "data:image/png;base64,AAAA" };
+				},
+			} as unknown as PluginDesktopControlApi,
+			ai: {
+				async complete(request: { prompt: string }) {
+					prompts.push(request.prompt);
+					return {
+						modelKey: "local",
+						text: 'done "继续完成"',
+						stopReason: "stop",
+						usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0 },
+					};
+				},
+				async stream(request: { prompt: string }) {
+					prompts.push(request.prompt);
+					return {
+						modelKey: "local",
+						text: 'done "继续完成"',
+						stopReason: "stop",
+						usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0 },
+					};
+				},
+			} as unknown as PluginAiApi,
+			readScreenText: async () => [{ text: "当前对话：继续整理列表", x: 500, y: 400, w: 300, h: 40 }],
+			repository: createFarsightRepository(memoryStorage().api as never),
+			store,
+			locale: () => "zh",
+			openExternal: () => undefined,
+		});
+		const record = await companion.handleTranscript("继续帮我整理", "stream");
+		expect(prompts.some((text) => text.includes("当前对话：继续整理列表"))).toBe(true);
+		expect(record?.status).toBe("done");
+	});
+
+	it("falls back to own-window observation when Astravia itself is foreground, then switches to the launched QQ app", async () => {
+		writeFarsightPrefs({ mode: "drive", screenControl: true, controlTarget: "frontmost", ttsOn: false });
+		const launched: string[] = [];
+		let qqOpened = false;
+		const prompts: string[] = [];
+		let plannerCalls = 0;
+		const store = new FarsightActivityStore();
+		const companion = new FarsightCompanion({
+			desktopControl: {
+				async elementSnapshot(input: { target: string }) {
+					if (input.target === "frontmost") {
+						if (!qqOpened) throw new Error("foreground window belongs to the excluded process");
+						return {
+							target: "frontmost",
+							revision: 2,
+							elements: [{ n: 0, role: "list", name: "活跃群聊", x: 10, y: 10, w: 50, h: 20 }],
+						};
+					}
+					return { target: "own-window", revision: 1, elements };
+				},
+				async screenSnapshot(input: { target: string }) {
+					if (input.target === "frontmost" && !qqOpened) {
+						throw new Error("foreground window belongs to the excluded process");
+					}
+					return { target: input.target, revision: 2, dataUrl: "data:image/png;base64,AA==" };
+				},
+				async act() {
+					return { target: "frontmost", revision: 3 };
+				},
+				async launchApp(input: { name: string }) {
+					launched.push(input.name);
+					qqOpened = true;
+					return { launched: true };
+				},
+				async permissionStatus() {
+					return { supported: true, microphone: true, accessibility: true, screenRecording: true };
+				},
+				async permissionRequest() {
+					return { granted: true };
+				},
+			} as unknown as PluginDesktopControlApi,
+			ai: {
+				async complete(request: { prompt: string }) {
+					prompts.push(request.prompt);
+					plannerCalls += 1;
+					return {
+						modelKey: "local",
+						text: plannerCalls === 1 ? 'open "QQ"' : 'done "已查看活跃群聊并总结"',
+						stopReason: "stop",
+						usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0 },
+					};
+				},
+			} as unknown as PluginAiApi,
+			repository: createFarsightRepository(memoryStorage().api as never),
+			store,
+			locale: () => "zh",
+			openExternal: () => undefined,
+		});
+		const record = await companion.handleTranscript(
+			"打开桌面 QQ，查看今天有哪些活跃群聊，并总结每个群聊里发了什么消息",
+			"text",
+		);
+		expect(launched).toEqual(["QQ"]);
+		expect(plannerCalls).toBe(2);
+		expect(prompts[1]).toContain("活跃群聊");
+		expect(record?.status).toBe("done");
+		expect(record?.steps.map((step) => step.kind)).toEqual(["observe", "launchApp"]);
+		expect(record?.agentReply).toContain("已查看活跃群聊");
+	});
+
+	it("accumulates screen observations and saves the synthesized iQIYI recommendations as Markdown", async () => {
+		writeFarsightPrefs({ mode: "drive", screenControl: true, controlTarget: "frontmost", ttsOn: false });
+		const prompts: string[] = [];
+		let plannerCalls = 0;
+		const savedMarkdown: Array<{ fileName: string; content: string }> = [];
+		const store = new FarsightActivityStore();
+		const companion = new FarsightCompanion({
+			desktopControl: {
+				async elementSnapshot(input: { target: string }) {
+					return { target: input.target, revision: 1, elements: [] };
+				},
+				async screenSnapshot(input: { target: string }) {
+					return { target: input.target, revision: 1, dataUrl: "data:image/png;base64,AA==" };
+				},
+				async act() {
+					return { target: "frontmost", revision: 2 };
+				},
+				async launchApp() {
+					return { launched: true };
+				},
+				async permissionStatus() {
+					return { supported: true, microphone: true, accessibility: true, screenRecording: true };
+				},
+				async permissionRequest() {
+					return { granted: true };
+				},
+			} as unknown as PluginDesktopControlApi,
+			readScreenText: async () => [{ text: "今日热播：庆余年 第二季", x: 400, y: 200 }],
+			saveMarkdown: async (fileName, content) => {
+				savedMarkdown.push({ fileName, content });
+				return { path: `/workspace/${fileName}` };
+			},
+			ai: {
+				async complete(request: { systemPrompt?: string; prompt: string }) {
+					prompts.push(request.prompt);
+					if ((request.systemPrompt ?? "").includes("follow-up assistant")) {
+						return {
+							modelKey: "local",
+							text: "# 今日推荐影片（详细版）\n\n- 《庆余年 第二季》：补充剧情与看点。",
+							stopReason: "stop",
+							usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0 },
+						};
+					}
+					if ((request.systemPrompt ?? "").includes("final answer synthesizer")) {
+						return {
+							modelKey: "local",
+							text: "# 今日推荐影片\n\n- 《庆余年 第二季》：今日热播。",
+							stopReason: "stop",
+							usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0 },
+						};
+					}
+					plannerCalls += 1;
+					return {
+						modelKey: "local",
+						text: plannerCalls === 1 ? 'open "爱奇艺"\nnext' : "next",
+						stopReason: "stop",
+						usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0 },
+					};
+				},
+			} as unknown as PluginAiApi,
+			repository: createFarsightRepository(memoryStorage().api as never),
+			store,
+			locale: () => "zh",
+			openExternal: () => undefined,
+		});
+		const record = await companion.handleTranscript(
+			"打开桌面爱奇艺，查看今日热门电视剧，总结成推荐影片md",
+			"text",
+		);
+		expect(prompts.some((text) => text.includes("Earlier observations collected during this run"))).toBe(true);
+		expect(prompts.some((text) => text.includes("庆余年 第二季"))).toBe(true);
+		expect(savedMarkdown).toHaveLength(1);
+		expect(savedMarkdown[0]?.fileName).toBe("今日推荐影片.md");
+		expect(savedMarkdown[0]?.content).toContain("庆余年");
+		expect(record?.status).toBe("done");
+		expect(record?.steps.at(-1)).toMatchObject({
+			kind: "file",
+			status: "done",
+			target: "/workspace/今日推荐影片.md",
+		});
+		expect(record?.agentReply).toContain("已保存到工作区");
+
+		const plannerCallsBeforeFollowUp = plannerCalls;
+		const followUp = await companion.handleTranscript("把刚才的总结再详细一点，仍用 Markdown", "text");
+		expect(followUp?.status).toBe("done");
+		expect(followUp?.agentReply).toContain("补充剧情与看点");
+		expect(savedMarkdown).toHaveLength(2);
+		expect(savedMarkdown[1]?.fileName).toBe("今日推荐影片（详细版）.md");
+		expect(prompts.some((text) => text.includes("Follow-up instruction"))).toBe(true);
+		// 纯文本后续不再重新读取桌面元素或截图。
+		expect(plannerCalls).toBe(plannerCallsBeforeFollowUp);
+	});
+
+	it("extends the round budget while observations keep making progress and stops when stalled", async () => {
+		writeFarsightPrefs({ mode: "drive", screenControl: true, controlTarget: "frontmost", ttsOn: false });
+		let screenCalls = 0;
+		let plannerCalls = 0;
+		const store = new FarsightActivityStore();
+		const companion = new FarsightCompanion({
+			desktopControl: {
+				async elementSnapshot(input: { target: string }) {
+					return { target: input.target, revision: 1, elements: [] };
+				},
+				async screenSnapshot(input: { target: string }) {
+					return { target: input.target, revision: 1, dataUrl: "data:image/png;base64,AA==" };
+				},
+				async act() {
+					return { target: "frontmost", revision: 2 };
+				},
+				async launchApp() {
+					return { launched: true };
+				},
+				async permissionStatus() {
+					return { supported: true, microphone: true, accessibility: true, screenRecording: true };
+				},
+				async permissionRequest() {
+					return { granted: true };
+				},
+			} as unknown as PluginDesktopControlApi,
+			readScreenText: async () => {
+				screenCalls += 1;
+				return [{ text: `内容 ${screenCalls}`, x: 100, y: 100 }];
+			},
+			ai: {
+				async complete() {
+					plannerCalls += 1;
+					return {
+						modelKey: "local",
+						text: plannerCalls >= 9 ? 'done "已看到 9 屏内容"' : "next",
+						stopReason: "stop",
+						usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0 },
+					};
+				},
+			} as unknown as PluginAiApi,
+			repository: createFarsightRepository(memoryStorage().api as never),
+			store,
+			locale: () => "zh",
+			openExternal: () => undefined,
+		});
+		const record = await companion.handleTranscript("查看内容", "text");
+		expect(record?.status).toBe("done");
+		expect(record?.rounds).toBe(9);
+		expect(record?.agentReply).toContain("已看到 9 屏内容");
+		expect(store.getState().events.some((event) => event.text.includes("轮次预算自动延长"))).toBe(true);
+
+		// 连续两轮没有新观测也没有新动作时应提前收尾，而不是耗到硬上限。
+		writeFarsightPrefs({ mode: "drive", screenControl: true, controlTarget: "frontmost", ttsOn: false });
+		let stuckPlannerCalls = 0;
+		const stuckStore = new FarsightActivityStore();
+		const stuckCompanion = new FarsightCompanion({
+			desktopControl: {
+				async elementSnapshot(input: { target: string }) {
+					return { target: input.target, revision: 1, elements: [] };
+				},
+				async screenSnapshot(input: { target: string }) {
+					return { target: input.target, revision: 1, dataUrl: "data:image/png;base64,AA==" };
+				},
+				async act() {
+					return { target: "frontmost", revision: 2 };
+				},
+				async launchApp() {
+					return { launched: true };
+				},
+				async permissionStatus() {
+					return { supported: true, microphone: true, accessibility: true, screenRecording: true };
+				},
+				async permissionRequest() {
+					return { granted: true };
+				},
+			} as unknown as PluginDesktopControlApi,
+			readScreenText: async () => [{ text: "固定内容", x: 100, y: 100 }],
+			ai: {
+				async complete() {
+					stuckPlannerCalls += 1;
+					return {
+						modelKey: "local",
+						text: "press ALT+TAB\nwait 500\nnext",
+						stopReason: "stop",
+						usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0 },
+					};
+				},
+			} as unknown as PluginAiApi,
+			repository: createFarsightRepository(memoryStorage().api as never),
+			store: stuckStore,
+			locale: () => "zh",
+			openExternal: () => undefined,
+		});
+		const stuckRecord = await stuckCompanion.handleTranscript("查看内容", "text");
+		expect(stuckRecord?.status).toBe("done");
+		expect(stuckRecord?.rounds).toBeLessThan(7);
+		expect(stuckPlannerCalls).toBeLessThan(7);
+		expect(stuckStore.getState().events.some((event) => event.text.includes("没有新进展"))).toBe(true);
+	});
+
+	it("blocks accidental drag actions unless the task explicitly asks for dragging", async () => {
+		writeFarsightPrefs({ mode: "drive", screenControl: true, controlTarget: "frontmost", ttsOn: false });
+		const act = vi.fn(async () => ({ target: "frontmost" as const, revision: 2 }));
+		let plannerCalls = 0;
+		const dragCompanion = new FarsightCompanion({
+			desktopControl: {
+				async elementSnapshot(input: { target: string }) {
+					return { target: input.target, revision: 1, elements: [] };
+				},
+				async screenSnapshot(input: { target: string }) {
+					return { target: input.target, revision: 1, dataUrl: "data:image/png;base64,AA==" };
+				},
+				act,
+				async launchApp() {
+					return { launched: true };
+				},
+				async permissionStatus() {
+					return { supported: true, microphone: true, accessibility: true, screenRecording: true };
+				},
+				async permissionRequest() {
+					return { granted: true };
+				},
+			} as unknown as PluginDesktopControlApi,
+			ai: {
+				async complete() {
+					plannerCalls += 1;
+					return {
+						modelKey: "local",
+						text: plannerCalls === 1 ? "drag 100 200 300 400\nnext" : 'done "结束"',
+						stopReason: "stop",
+						usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0 },
+					};
+				},
+			} as unknown as PluginAiApi,
+			repository: createFarsightRepository(memoryStorage().api as never),
+			store: new FarsightActivityStore(),
+			locale: () => "zh",
+			openExternal: () => undefined,
+		});
+		const dragRecord = await dragCompanion.handleTranscript("打开应用看看列表", "text");
+		expect(act).not.toHaveBeenCalled();
+		expect(dragRecord?.steps.some((step) => (step.note ?? "").includes("已拦截拖拽"))).toBe(true);
+	});
+	it("streams the final answer into the conversation turn and persists it", async () => {
+		writeFarsightPrefs({ mode: "drive", screenControl: true, controlTarget: "frontmost", ttsOn: false });
+		const turns: Array<{ turn: PluginConversationTurn; persist?: boolean; workspaceCwd?: string }> = [];
+		const savedMarkdown: Array<{ fileName: string; content: string }> = [];
+		let plannerCalls = 0;
+		const companion = new FarsightCompanion({
+			desktopControl: {
+				async elementSnapshot(input: { target: string }) {
+					return { target: input.target, revision: 1, elements: [] };
+				},
+				async screenSnapshot(input: { target: string }) {
+					return { target: input.target, revision: 1, dataUrl: "data:image/png;base64,AA==" };
+				},
+				async act() {
+					return { target: "frontmost", revision: 2 };
+				},
+				async launchApp() {
+					return { launched: true };
+				},
+				async permissionStatus() {
+					return { supported: true, microphone: true, accessibility: true, screenRecording: true };
+				},
+				async permissionRequest() {
+					return { granted: true };
+				},
+			} as unknown as PluginDesktopControlApi,
+			readScreenText: async () => [{ text: "今日热播：庆余年 第二季", x: 400, y: 200 }],
+			ai: {
+				async complete() {
+					return {
+						modelKey: "local",
+						text: "",
+						stopReason: "stop",
+						usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0 },
+					};
+				},
+				async stream(request: { systemPrompt?: string }, options?: { onTextDelta?: (event: { delta: string; text: string }) => void }) {
+					if ((request.systemPrompt ?? "").includes("final answer synthesizer")) {
+						options?.onTextDelta?.({ delta: "# 今日推荐影片", text: "# 今日推荐影片" });
+						options?.onTextDelta?.({ delta: "\n\n- 《庆余年》", text: "# 今日推荐影片\n\n- 《庆余年》" });
+						return {
+							modelKey: "local",
+							text: "# 今日推荐影片\n\n- 《庆余年》",
+							stopReason: "stop",
+							usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0 },
+						};
+					}
+					plannerCalls += 1;
+					return {
+						modelKey: "local",
+						text: plannerCalls === 1 ? 'open "应用"\nnext' : "next",
+						stopReason: "stop",
+						usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0 },
+					};
+				},
+			} as unknown as PluginAiApi,
+			presentTurn: async (turn, options) => {
+				turns.push({
+					turn,
+					...(options?.persist ? { persist: true } : {}),
+					...(options?.workspaceCwd ? { workspaceCwd: options.workspaceCwd } : {}),
+					...(options?.sessionId ? { sessionId: options.sessionId } : {}),
+				});
+			},
+			getWorkspaceCwd: () => "C:/workspace",
+			getActiveConversationId: () => "session-1",
+			saveMarkdown: async (fileName, content) => {
+				savedMarkdown.push({ fileName, content });
+				return { path: `C:/workspace/${fileName}` };
+			},
+			repository: createFarsightRepository(memoryStorage().api as never),
+			store: new FarsightActivityStore(),
+			locale: () => "zh",
+			openExternal: () => undefined,
+		});
+		const record = await companion.handleTranscript("打开桌面应用查看今日内容，总结成md", "text", {
+			submissionKind: "suggestion",
+		});
+		expect(record?.status).toBe("done");
+		expect(savedMarkdown[0]?.fileName).toBe("今日推荐影片.md");
+		// 对话区只收最终结果卡片：运行中不再发布任何实时卡片，活动面板负责过程展示。
+		expect(turns).toHaveLength(1);
+		const persisted = turns.find((entry) => entry.persist === true);
+		expect(persisted?.workspaceCwd).toBe("C:/workspace");
+		expect(persisted?.sessionId).toBe("session-1");
+		expect(persisted?.turn.source).toBe("suggestion");
+		expect(persisted?.turn.status).toBe("done");
+		expect(persisted?.turn.reply).toContain("# 今日推荐影片");
+		expect(persisted?.turn.artifacts).toContainEqual(
+			expect.objectContaining({ kind: "markdown", name: "今日推荐影片.md", path: "C:/workspace/今日推荐影片.md" }),
+		);
+	});
+
+});
+
+describe("Farsight mode semantics and external app closing", () => {
+	function createModeCompanion(overrides: {
+		closeApp?: (input: { name: string }) => Promise<{ closed: boolean; message?: string }>;
+		launchApp?: (input: { name: string }) => Promise<{ launched: boolean; message?: string }>;
+		builtinOpen?: (url: string) => Promise<{ sessionId: string; revision: number; url: string; title?: string }>;
+		ai?: PluginAiApi;
+	} = {}) {
+		const store = new FarsightActivityStore();
+		const closeApp = vi.fn(overrides.closeApp ?? (async () => ({ closed: true })));
+		const launchApp = vi.fn(overrides.launchApp ?? (async () => ({ launched: true })));
+		const builtinOpen = vi.fn(
+			overrides.builtinOpen ??
+				(async (url: string) => ({ sessionId: "builtin", revision: 1, url, title: "Search" })),
+		);
+		const companion = new FarsightCompanion({
+			desktopControl: {
+				async elementSnapshot() {
+					return { target: "own-window", revision: 1, elements };
+				},
+				async screenSnapshot() {
+					return { target: "own-window", revision: 1, dataUrl: "data:image/png;base64,AA==" };
+				},
+				async act() {
+					throw new Error("desktop action should not run");
+				},
+				launchApp,
+				closeApp,
+				async overlay() {},
+				async permissionStatus() {
+					return { supported: true, microphone: true, accessibility: true, screenRecording: true };
+				},
+				async permissionRequest() {
+					return { granted: true };
+				},
+			} as unknown as PluginDesktopControlApi,
+			browser: {
+				builtin: { open: builtinOpen, snapshot: vi.fn(), act: vi.fn() },
+			} as never,
+			ai: overrides.ai ?? ({ async complete() { throw new Error("offline"); } } as unknown as PluginAiApi),
+			repository: createFarsightRepository(memoryStorage().api as never),
+			store,
+			locale: () => "zh",
+			openExternal: () => undefined,
+			refineTranscript: async (text) => text,
+		});
+		return { companion, store, closeApp, launchApp, builtinOpen };
+	}
+
+	it("closes an external app deterministically in auto mode without launching it first", async () => {
+		writeFarsightPrefs({ mode: "drive", controlTarget: "own-window" });
+		const { companion, closeApp, launchApp } = createModeCompanion();
+		const record = await companion.handleTranscript("关闭记事本", "text");
+		expect(closeApp).toHaveBeenCalledWith({ name: "Notepad" });
+		expect(launchApp).not.toHaveBeenCalled();
+		expect(record?.status).toBe("done");
+		expect(record?.steps[0]).toMatchObject({ kind: "close_os", status: "done", note: "已关闭" });
+	});
+
+	it("requires confirmation for closing an app in dry-run mode", async () => {
+		writeFarsightPrefs({ mode: "dry-run", controlTarget: "own-window" });
+		const { companion, store, closeApp } = createModeCompanion();
+		const initial = await companion.handleTranscript("关闭记事本", "text");
+		expect(initial).toBeNull();
+		expect(closeApp).not.toHaveBeenCalled();
+		const pending = store.getState().active?.steps[0];
+		expect(pending).toMatchObject({ kind: "close_os", status: "confirm" });
+		expect(pending?.id).toBeTruthy();
+		const record = await companion.resolveConfirm(pending!.id!, true);
+		expect(closeApp).toHaveBeenCalledWith({ name: "Notepad" });
+		expect(record?.status).toBe("done");
+		writeFarsightPrefs({ mode: "drive" });
+	});
+
+	it("keeps guide mode read-only for close commands", async () => {
+		writeFarsightPrefs({ mode: "guide", controlTarget: "own-window" });
+		const { companion, closeApp, launchApp } = createModeCompanion();
+		await companion.handleTranscript("关闭记事本", "text");
+		expect(closeApp).not.toHaveBeenCalled();
+		expect(launchApp).not.toHaveBeenCalled();
+		writeFarsightPrefs({ mode: "drive" });
+	});
+
+	it("does not navigate the browser in dry-run until the preview step is confirmed", async () => {
+		writeFarsightPrefs({ mode: "dry-run", controlTarget: "own-window" });
+		const { companion, store, builtinOpen } = createModeCompanion();
+		const initial = await companion.handleTranscript("搜索今天的新闻", "text");
+		expect(initial).toBeNull();
+		expect(builtinOpen).not.toHaveBeenCalled();
+		const pending = store.getState().active?.steps[0];
+		expect(pending).toMatchObject({ kind: "builtin_open", status: "confirm" });
+		const record = await companion.resolveConfirm(pending!.id!, true);
+		expect(builtinOpen).toHaveBeenCalledWith(
+			"https://www.bing.com/search?q=" + encodeURIComponent("今天的新闻"),
+		);
+		expect(record?.status).toBe("done");
+		writeFarsightPrefs({ mode: "drive" });
+	});
+
+	it("sanitizes noisy streamed transcripts before semantic refinement", async () => {
+		writeFarsightPrefs({ mode: "drive", controlTarget: "own-window" });
+		const refine = vi.fn(async (text: string) => text);
+		const store = new FarsightActivityStore();
+		const companion = new FarsightCompanion({
+			desktopControl: {
+				async elementSnapshot() {
+					return { target: "own-window", revision: 1, elements };
+				},
+			} as unknown as PluginDesktopControlApi,
+			ai: { async complete() { throw new Error("unused"); } } as unknown as PluginAiApi,
+			repository: createFarsightRepository(memoryStorage().api as never),
+			store,
+			locale: () => "zh",
+			openExternal: () => undefined,
+			refineTranscript: refine,
+		});
+		await companion.handleTranscript("\u200b嗯，帮我把窗口里的事情安排一下。谢谢观看", "stream");
+		expect(refine).toHaveBeenCalledWith("帮我把窗口里的事情安排一下", expect.objectContaining({ mode: "drive" }));
+		expect(
+			store.getState().events.some((event) => event.type === "transcript" && event.text === "帮我把窗口里的事情安排一下"),
+		).toBe(true);
 	});
 });

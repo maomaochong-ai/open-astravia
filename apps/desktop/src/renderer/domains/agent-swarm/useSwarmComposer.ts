@@ -30,7 +30,8 @@ export function useSwarmComposer(runtimeId: string | null | undefined): SwarmCom
 	const { t } = useTranslation("agent-swarm");
 	const store = useStore();
 	const load = useCallback(() => (runtimeId ? loadSwarmByCoordinator(runtimeId) : Promise.resolve([])), [runtimeId]);
-	const { sessions } = useLiveSwarmSessions(load, runtimeId ?? "");
+	const coordinatorIds = useMemo(() => (runtimeId ? [runtimeId] : []), [runtimeId]);
+	const { sessions } = useLiveSwarmSessions(load, runtimeId ?? "", coordinatorIds);
 	const session =
 		sessions.find(
 			(candidate) =>

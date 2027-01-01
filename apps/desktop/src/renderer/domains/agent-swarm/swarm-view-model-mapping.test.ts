@@ -325,4 +325,15 @@ describe("swarmViewModelFromDocument", () => {
 			expect(swarmBusyWorkerCount(session), status).toBe(0);
 		}
 	});
+
+	it("assigns each worker a stable dispatch index in roster order so its avatar colour is distinct", () => {
+		const session = document({
+			workers: [
+				{ id: "worker-1", handle: "preview-fix", sessionId: "s1", state: "running" },
+				{ id: "worker-2", handle: "tab-perf", sessionId: "s2", state: "running" },
+				{ id: "worker-3", handle: "verifier", sessionId: "s3", state: "idle", kind: "verifier" },
+			],
+		});
+		expect(swarmViewModelFromDocument(session).workers.map((worker) => worker.dispatchIndex)).toEqual([0, 1, 2]);
+	});
 });

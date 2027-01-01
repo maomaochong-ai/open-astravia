@@ -15,6 +15,7 @@ const captured = vi.hoisted(() => ({
 	onTogglePanel: vi.fn(),
 	feed: vi.fn(),
 	navigate: vi.fn(),
+	activityPanelProps: undefined as Record<string, unknown> | undefined,
 	origin: undefined as "subagent" | undefined,
 	messages: [{ id: "message-1" }] as unknown[],
 }));
@@ -27,9 +28,19 @@ vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => k
 vi.mock("@astravia-org/theme-sdk/appearance", () => ({ useThemeSurface: () => undefined }));
 vi.mock("@astravia-org/theme-ui/chat", async (importOriginal) => ({
 	...(await importOriginal<typeof ThemeChat>()),
-	SessionViewerPageView: ({ messageList }: { messageList: ReactNode }) => <main>{messageList}</main>,
+	SessionViewerPageView: ({ messageList, activityPanel }: { messageList: ReactNode; activityPanel?: ReactNode }) => (
+		<main>
+			{messageList}
+			{activityPanel}
+		</main>
+	),
 }));
-vi.mock("@domains/activity-panel/components/ActivityPanel", () => ({ ActivityPanel: () => <aside /> }));
+vi.mock("@domains/activity-panel/components/ActivityPanel", () => ({
+	ActivityPanel: (props: Record<string, unknown>) => {
+		captured.activityPanelProps = props;
+		return <aside />;
+	},
+}));
 vi.mock("../hooks/useSessionViewerPageModel", () => ({
 	useSessionViewerPageModel: () => ({
 		path: "C:/sessions/example.jsonl",
@@ -78,6 +89,10 @@ describe("SessionViewerPage header composition", () => {
 		const page = render(<SessionViewerPage />);
 		expect(store.get(pageHeaderTitleAtom)).toBe("@api");
 		expect(screen.getByTestId("feed").dataset.cwd).toBe("/project");
+		expect(captured.activityPanelProps).toMatchObject({
+			pluginScenario: "conversation",
+		});
+		expect(captured.activityPanelProps?.enablePluginTabs).toBeUndefined();
 		const left = render(<>{store.get(pageHeaderLeftSlotAtom)}</>);
 		await userEvent.click(screen.getByRole("button", { name: "subagentCard.back" }));
 		expect(captured.navigate).toHaveBeenCalledWith({ to: "/" });

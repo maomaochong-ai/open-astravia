@@ -44,7 +44,7 @@ class AppViewModelWorkTest {
     }
 
     private fun viewModel(preferences: AppPreferences = AppPreferences(MapSettings())) =
-        AppViewModel(AppContainer(preferences = preferences, mirror = unpairedMirror()))
+        AppViewModel(AppContainer(preferences = preferences, mirrorOverride = unpairedMirror()))
 
     @Test
     fun theAppOpensOnNewSessionWhereBackLeaves() =
@@ -189,7 +189,7 @@ class AppViewModelWorkTest {
     fun aScannedCodeOnlyQrCodeIsLookedUpOnTheRelayItNames() =
         runTest(dispatcher) {
             val asked = mutableListOf<String>()
-            val vm = AppViewModel(AppContainer(preferences = AppPreferences(MapSettings()), mirror = unpairedMirror()), InviteCodeLookup { url -> asked += url; 404 to "" })
+            val vm = AppViewModel(AppContainer(preferences = AppPreferences(MapSettings()), mirrorOverride = unpairedMirror()), InviteCodeLookup { url -> asked += url; 404 to "" })
             advanceUntilIdle()
 
             vm.connectDesktop("ASTRAVIA://PAIR/K7Q29MXD/482913")

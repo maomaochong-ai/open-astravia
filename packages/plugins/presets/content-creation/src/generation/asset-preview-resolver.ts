@@ -75,6 +75,12 @@ export class ContentAssetPreviewResolver {
 					return null;
 				}
 				if (!stat) return null;
+				if (typeof this.fs.getPreviewUrl === "function") {
+					const previewUrl = await this.fs
+						.getPreviewUrl(path, { mimeType: asset.mimeType, kind: asset.kind })
+						.catch(() => null);
+					if (previewUrl) return previewUrl;
+				}
 				const file = await this.fs.readBinaryFile(path);
 				const mimeType = file.mimeType === "application/octet-stream" ? asset.mimeType : file.mimeType;
 				return `data:${mimeType};base64,${file.data}`;

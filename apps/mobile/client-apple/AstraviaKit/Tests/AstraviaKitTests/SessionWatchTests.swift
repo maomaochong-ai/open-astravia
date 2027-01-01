@@ -20,6 +20,18 @@ import Testing
 		#expect(alerts.first { $0.sessionId == "q" }?.detail == "要发邮件吗？")
 	}
 
+	@Test func alertsCarryTheirDesktopKeyAndName() {
+		var watch = SessionWatch()
+		let alerts = watch.update(
+			from: [session("a", .running)],
+			to: [session("a", .completed)],
+			desktopKey: "desktop-mac",
+			desktopName: "MacBook Pro"
+		)
+		#expect(alerts.first?.desktopKey == "desktop-mac")
+		#expect(alerts.first?.desktopName == "MacBook Pro")
+	}
+
 	@Test func staysQuietForNewSessionsAndStatusesThatAreNotNews() {
 		var watch = SessionWatch()
 		// Restored from the cache, then fetched: nothing was seen change.

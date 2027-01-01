@@ -250,6 +250,15 @@ const EXPLICIT_DEPENDENCY_SOURCES = new Map([
 	["sherpa-onnx-win-x64", PLATFORM_NATIVE_PACKAGE_TESTS],
 	["sherpa-onnx-darwin-arm64", PLATFORM_NATIVE_PACKAGE_TESTS],
 	["sherpa-onnx-darwin-x64", PLATFORM_NATIVE_PACKAGE_TESTS],
+	// 图标集合由 Tailwind/Iconify 按 class 解析，桌面源码没有静态 import；
+	// 依赖变动由文件树图标渲染测试覆盖。
+	[
+		"@iconify-json/vscode-icons",
+		[
+			"src/renderer/domains/file-explorer/FileTreeView.test.tsx",
+			"src/renderer/domains/file-explorer/file-explorer-display.flow.test.tsx",
+		],
+	],
 ]);
 
 /**
@@ -709,15 +718,6 @@ function printPlan(plan, selection) {
 
 export function runImpactTestPlan(plan) {
 	if (plan.selectionErrors.length > 0) return 1;
-	if (plan.runQuality) {
-		const qualityCode = runBun([join(repoRoot, "scripts/quality/run-vitest.mjs"), "--run", ...plan.qualityTests]);
-		if (qualityCode !== 0) return qualityCode;
-	}
-	if (plan.targets.length === 0) {
-		ok("[test:impact] no affected testable code; skip");
-		return 0;
-	}
-
 	const buildDependencies = buildableTestDependencies(plan.targets.map((target) => target.key));
 	if (buildDependencies.length > 0) {
 		ok(`[test:impact] building workspace dependencies: ${buildDependencies.join(", ")}`);
@@ -730,6 +730,14 @@ export function runImpactTestPlan(plan) {
 			...buildDependencies.map((packageName) => `--filter=${packageName}`),
 		]);
 		if (buildCode !== 0) return buildCode;
+	}
+	if (plan.runQuality) {
+		const qualityCode = runBun([join(repoRoot, "scripts/quality/run-vitest.mjs"), "--run", ...plan.qualityTests]);
+		if (qualityCode !== 0) return qualityCode;
+	}
+	if (plan.targets.length === 0) {
+		ok("[test:impact] no affected testable code; skip");
+		return 0;
 	}
 
 	for (const target of plan.targets) {

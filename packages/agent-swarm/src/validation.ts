@@ -167,6 +167,7 @@ export const SwarmSessionDocumentSchema = Type.Object(
 				Type.Object(
 					{
 						id,
+						rev: Type.Optional(Type.Integer({ minimum: 1 })),
 						workerId: id,
 						files: Type.Array(Type.String({ minLength: 1, maxLength: 4_096 }), { maxItems: 100_000 }),
 						kind: Type.Optional(Type.Union([Type.Literal("landed"), Type.Literal("discarded")])),
@@ -197,8 +198,9 @@ export const SwarmSessionDocumentSchema = Type.Object(
 type ParsedSwarmSessionDocument = Static<typeof SwarmSessionDocumentSchema>;
 
 export function parseSwarmSessionDocument(value: unknown): SwarmSessionDocument {
-	if (!Value.Check(SwarmSessionDocumentSchema, value)) throw new Error("Invalid swarm session document");
-	const session: ParsedSwarmSessionDocument = value;
+	const normalized = normalizeLegacySessionDocument(value);
+	if (!Value.Check(SwarmSessionDocumentSchema, normalized)) throw new Error("Invalid swarm session document");
+	const session: ParsedSwarmSessionDocument = normalized;
 	assertSwarmSessionInvariants(session as unknown as SwarmSessionDocument);
 	// 读取时剥掉旧版内联快照的 null 占位，恢复成可选字段缺省的文档形状。
 	for (const worker of session.workers) {
@@ -215,6 +217,77 @@ export function parseSwarmSessionDocument(value: unknown): SwarmSessionDocument 
 		}
 	}
 	return session as unknown as SwarmSessionDocument;
+}
+
+/**
+ * 兼容旧版蜂巢记录里缺省或已改名的字段：这些字段当时未写入，不代表记录损坏。
+ * 只补齐能确定语义的缺省值，其余仍交给 Schema 拒绝。
+ */
+function normalizeLegacySessionDocument(value: unknown): unknown {
+	if (!isRecord(value)) return value;
+	let changed = false;
+	const next: Record<string, unknown> = { ...value };
+	if (Array.isArray(next.workers)) {
+		let workersChanged = false;
+		const workers = next.workers.map((worker) => {
+			if (!isRecord(worker) || worker.sessionId !== undefined) return worker;
+			workersChanged = true;
+			return { ...worker, sessionId: "" };
+		});
+		if (workersChanged) {
+			next.workers = workers;
+			changed = true;
+		}
+	}
+	if (Array.isArray(next.landings)) {
+		let landingsChanged = false;
+		const landings = next.landings.map((landing) => {
+			const normalized = normalizeLegacyLanding(landing);
+			if (normalized.changed) landingsChanged = true;
+			return normalized.value;
+		});
+		if (landingsChanged) {
+			next.landings = landings;
+			changed = true;
+		}
+	}
+	return changed ? next : value;
+}
+
+function normalizeLegacyLanding(value: unknown): { readonly value: unknown; readonly changed: boolean } {
+	if (!isRecord(value)) return { value, changed: false };
+	let changed = false;
+	const next: Record<string, unknown> = { ...value };
+	// 旧记录可能只保存了工蜂 handle（worker/member），读取时按 workerId 交给下游按 id/handle 匹配。
+	// 只有字符串别名才是旧格式；其它类型继续交给 Schema 拒绝，不能借剥离别名掩盖非法记录。
+	let legacyWorker: string | undefined;
+	if (typeof next.worker === "string") {
+		legacyWorker = next.worker;
+		delete next.worker;
+		changed = true;
+	}
+	if (typeof next.member === "string") {
+		legacyWorker ??= next.member;
+		delete next.member;
+		changed = true;
+	}
+	if (next.workerId === undefined && legacyWorker) {
+		next.workerId = legacyWorker;
+		changed = true;
+	}
+	if (next.files === undefined) {
+		next.files = [];
+		changed = true;
+	}
+	if (next.status === "applied") {
+		next.status = "landed";
+		changed = true;
+	}
+	if (next.status === undefined) {
+		next.status = next.kind === "discarded" ? "discarded" : "landed";
+		changed = true;
+	}
+	return { value: changed ? next : value, changed };
 }
 
 export function isSwarmSessionStateRecord(value: unknown): value is SwarmSessionStateRecord {
@@ -252,6 +325,12 @@ function assertSwarmSessionInvariants(session: SwarmSessionDocument): void {
 		if (post.authorWorkerId !== session.coordinator.id && !workerIds.has(post.authorWorkerId)) {
 			throw new Error(`Swarm board post references an unknown participant: ${post.id}`);
 		}
+	}
+
+	const landingIds = new Set<string>();
+	for (const landing of session.landings ?? []) {
+		if (landingIds.has(landing.id)) throw new Error(`Duplicate swarm landing id: ${landing.id}`);
+		landingIds.add(landing.id);
 	}
 }
 

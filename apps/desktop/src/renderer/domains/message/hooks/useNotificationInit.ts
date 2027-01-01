@@ -5,6 +5,7 @@ import {
 	fetchAnnouncements,
 	fetchNotifications,
 	fetchNotificationUnread,
+	isTransientNetworkError,
 	type NotificationVO,
 } from "@shared/lib/api";
 import {
@@ -57,15 +58,15 @@ export function useNotificationInit(): void {
 	const refresh = useCallback(async () => {
 		const [notifications, stationUnread, announcements] = await Promise.all([
 			fetchNotifications({ page: 1, page_size: 50 }).catch((error: unknown) => {
-				console.error(error);
+				if (!isTransientNetworkError(error)) console.error(error);
 				return null;
 			}),
 			fetchNotificationUnread().catch((error: unknown) => {
-				console.error(error);
+				if (!isTransientNetworkError(error)) console.error(error);
 				return null;
 			}),
 			fetchAnnouncements().catch((error: unknown) => {
-				console.error(error);
+				if (!isTransientNetworkError(error)) console.error(error);
 				return null;
 			}),
 		]);

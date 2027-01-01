@@ -1,7 +1,7 @@
 import { ButtonGroup, ButtonGroupItem } from "@astravia-org/ui/button-group";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@astravia-org/ui/dropdown-menu";
 import { cn } from "@astravia-org/ui/utils";
-import { type JSX, type ReactNode, type RefObject, useLayoutEffect, useRef } from "react";
+import { type JSX, type ReactNode, useRef } from "react";
 import { useHeaderCrowded } from "../app-shell/header-crowding";
 import { type HiddenTabEntryView, TabMenuItem } from "./PluginTabPickerView";
 import { tabShift, useTabStripReorder, useTabStripScroll } from "./use-tab-strip";
@@ -129,33 +129,6 @@ function AddTabMenu({
 	);
 }
 
-function useHeaderDemand({
-	rootRef,
-	sessionRef,
-	crumbRef,
-	stripRef,
-}: Record<"rootRef" | "sessionRef" | "crumbRef" | "stripRef", RefObject<HTMLDivElement | null>>): void {
-	const measure = (): void => {
-		const root = rootRef.current;
-		const session = sessionRef.current;
-		const crumb = crumbRef.current;
-		const strip = stripRef.current;
-		if (!root || !session || !crumb || !strip) return;
-		const hiddenCrumb = crumb.dataset.compact ? crumb.offsetWidth : 0;
-		const hiddenTabs = strip.scrollWidth - strip.clientWidth;
-		const visible = Array.from(root.children).reduce((sum, child) => sum + (child as HTMLElement).offsetWidth, 0);
-		root.dataset.headerDemand = String(visible + hiddenCrumb + hiddenTabs);
-	};
-	useLayoutEffect(measure);
-	// biome-ignore lint/correctness/useExhaustiveDependencies: 只读 ref，挂载时订阅一次
-	useLayoutEffect(() => {
-		if (typeof ResizeObserver === "undefined") return;
-		const observer = new ResizeObserver(measure);
-		for (const ref of [sessionRef, crumbRef, stripRef]) if (ref.current) observer.observe(ref.current);
-		return () => observer.disconnect();
-	}, []);
-}
-
 /** 独立模式的顶栏标签：第一个是会话（固定，不能关闭、不参与排序），后面是活动面板的标签卡，末尾是添加。 */
 export function StandaloneTabsView({
 	sessionTitle,
@@ -175,15 +148,13 @@ export function StandaloneTabsView({
 	const reorder = useTabStripReorder({ keys: tabs.map((tab) => tab.key), stripRef, onReorder });
 	const { drag } = reorder;
 	const crowded = useHeaderCrowded();
-	const rootRef = useRef<HTMLDivElement>(null);
 	const sessionRef = useRef<HTMLDivElement>(null);
 	const crumbRef = useRef<HTMLDivElement>(null);
-	useHeaderDemand({ rootRef, sessionRef, crumbRef, stripRef });
 	const statusLabel =
 		sessionStatus === "waiting" ? labels.waiting : sessionStatus === "running" ? labels.running : undefined;
 	const sessionSurface = tabSurface(active === null);
 	return (
-		<div ref={rootRef} className="group/standalone-tabs no-drag flex min-w-0 items-center gap-1">
+		<div className="group/standalone-tabs no-drag flex min-w-0 items-center gap-1">
 			<ButtonGroup variant="ghost" role="tablist" aria-label={labels.tabList} className="min-w-0 p-0">
 				<div
 					ref={sessionRef}
@@ -302,7 +273,7 @@ export function StandaloneTabsView({
 			{addable.length > 0 ? (
 				<ButtonGroup
 					variant="ghost"
-					className="shrink-0 p-0 opacity-0 transition-opacity focus-within:opacity-100 group-hover/standalone-tabs:opacity-100 has-[[data-state=open]]:opacity-100"
+					className="shrink-0 p-0"
 				>
 					<AddTabMenu label={labels.add} entries={addable} onAdd={onAdd} />
 				</ButtonGroup>
