@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 import type { SwarmSessionDocument } from "@astravia/agent-swarm";
 import { AGENT_SWARM_SCHEMA_VERSION } from "@astravia/agent-swarm";
+import { swarmWorkerColor } from "@astravia-org/theme-ui/swarm";
 import { activityPanelOpenAtom, activityPanelTabByProjectAtom } from "@shared/store/activity-atoms";
 import { swarmFocusRequestAtom } from "../../../agent-swarm/swarm-panel-state";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { getDefaultStore } from "jotai";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SwarmConversationCard } from "./SwarmConversationCard";
@@ -44,6 +45,7 @@ function makeSwarm(overrides: Partial<SwarmSessionDocument> = {}): SwarmSessionD
 const api = {
 	findByCoordinator: vi.fn(),
 	subscribe: vi.fn(),
+	subscribeCoordinator: vi.fn(),
 	pause: vi.fn(),
 	resume: vi.fn(),
 	land: vi.fn(),
@@ -56,6 +58,7 @@ beforeEach(() => {
 	captured.prepareSubagentRecord.mockReset();
 	api.findByCoordinator.mockReset().mockResolvedValue(makeSwarm());
 	api.subscribe.mockReset().mockResolvedValue(() => {});
+	api.subscribeCoordinator.mockReset().mockResolvedValue(() => {});
 	api.pause.mockReset().mockResolvedValue(makeSwarm({ status: "paused", updatedAt: 3 }));
 	api.resume.mockReset().mockResolvedValue(makeSwarm({ updatedAt: 4 }));
 	api.land.mockReset().mockResolvedValue(makeSwarm({ updatedAt: 4 }));
@@ -77,6 +80,9 @@ describe("SwarmConversationCard", () => {
 		render(<SwarmConversationCard runtimeId="session-1" />);
 		expect(await screen.findByText("Ship the feature")).toBeTruthy();
 		expect(screen.getByText("Build module")).toBeTruthy();
+		const avatar = document.querySelector<HTMLElement>('[data-task-owner="w1"] [role="img"]')!;
+		expect(avatar.getAttribute("aria-label")).toBeTruthy();
+		expect(avatar.style.getPropertyValue("--pixel-bee-color")).toBe(swarmWorkerColor(0));
 
 		const card = screen.getByText("Ship the feature").closest("[data-card-open]");
 		expect(card).not.toBeNull();
@@ -171,6 +177,21 @@ describe("SwarmConversationCard", () => {
 		expect(screen.queryByRole("button", { name: "resumeSwarm" })).toBeNull();
 		expect(screen.queryByRole("button", { name: "endSwarm" })).toBeNull();
 		expect(screen.queryByRole("button", { name: "landSwarm" })).toBeNull();
+	});
+
+	it("appears as soon as a lazily created swarm is pushed to the coordinator subscription", async () => {
+		let push: ((session: SwarmSessionDocument) => void) | undefined;
+		api.findByCoordinator.mockResolvedValue(null);
+		api.subscribeCoordinator.mockImplementation(async (_id: string, handler: (session: SwarmSessionDocument) => void) => {
+			push = handler;
+			return () => {};
+		});
+		const { container } = render(<SwarmConversationCard runtimeId="session-1" />);
+		await waitFor(() => expect(api.subscribeCoordinator).toHaveBeenCalledWith("session-1", expect.any(Function)));
+		expect(container.firstChild).toBeNull();
+
+		act(() => push?.(makeSwarm()));
+		expect(await screen.findByText("Ship the feature")).toBeTruthy();
 	});
 
 	it("renders nothing without a session or when no swarm belongs to it", async () => {

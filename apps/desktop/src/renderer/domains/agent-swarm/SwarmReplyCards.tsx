@@ -23,7 +23,8 @@ export function SwarmReplyCards({ runtimeId }: { readonly runtimeId?: string }):
 		() => (runtimeId ? loadSwarmByCoordinator(runtimeId) : Promise.resolve([])),
 		[runtimeId],
 	);
-	const { sessions } = useLiveSwarmSessions(load, runtimeId ?? "");
+	const coordinatorIds = useMemo(() => (runtimeId ? [runtimeId] : []), [runtimeId]);
+	const { sessions } = useLiveSwarmSessions(load, runtimeId ?? "", coordinatorIds);
 	const session = sessions.find((candidate) => swarmLive(candidate.status)) ?? null;
 	const exchanges = useMemo(() => (session ? swarmDirectExchanges(session) : []), [session]);
 	const replied = useMemo(() => createSwarmReplyCardLabels(t), [t]);
@@ -52,7 +53,9 @@ export function SwarmReplyCards({ runtimeId }: { readonly runtimeId?: string }):
 	return (
 		<div className="flex flex-col gap-4 py-2" data-swarm-replies>
 			{exchanges.map((exchange) => {
-				const worker = session.workers.find((candidate) => candidate.handle === exchange.worker);
+				const worker = session.workers.find(
+					(candidate) => candidate.handle === exchange.worker || candidate.id === exchange.worker,
+				);
 				if (!worker) return null;
 				const dispatchIndex = session.workers.indexOf(worker);
 				const sessionPath = worker.sessionPath;

@@ -3,7 +3,9 @@ import {
 	appendBoardMessage,
 	appendBoardSystemEvent,
 	assignTask,
+	discardRestoredLandings,
 	formatBoardPostForModel,
+	hasRestoredDiscard,
 	isTerminalStatus,
 	queryBoard,
 	type SwarmBoardPost,
@@ -17,8 +19,10 @@ import {
 	type SwarmTaskState,
 	type SwarmWorker,
 	type SwarmWorkerKind,
+	swarmLandingRev,
 	type TreeSnapshot,
 	taskTitleFromBrief,
+	workerHasUnlandedChanges,
 	workersAwaitingLanding,
 } from "@astravia/agent-swarm";
 import { changedPaths, landSwarmWorker, snapshotFingerprint, undoSwarmLanding } from "./swarm-landing.js";
@@ -331,7 +335,7 @@ export class SwarmRuntimePortImpl implements SwarmRuntimePort {
 			? [resolveLandableWorker(current, input.worker)]
 			: current.workers.filter(
 					(worker) =>
-						(worker.state !== "retired" || hasRestoredDiscard(current, worker.id)) &&
+						(worker.state !== "retired" || workerHasUnlandedChanges(current, worker)) &&
 						!!this.deps.resolveWorkerCopyDir(current, worker.id),
 				);
 		if (current.workspaceMode === "shared") {
@@ -406,16 +410,19 @@ export class SwarmRuntimePortImpl implements SwarmRuntimePort {
 					);
 				}
 			} else if (outcome.status === "landed") {
-				current = appendBoardSystemEvent(current, {
-					id: `post:${randomUUID()}`,
-					event: {
-						kind: "landed",
-						worker: worker.handle,
-						files: outcome.files.length,
-						verdict: verdict.verified ? "verified" : verdict.verdictOutdated ? "outdated" : "none",
-					},
-					timestamp: now,
-				});
+				// 无改动落地（没有产生 landingId）不写系统事件，只更新基准/副本状态。
+				if (outcome.landing) {
+					current = appendBoardSystemEvent(current, {
+						id: `post:${randomUUID()}`,
+						event: {
+							kind: "landed",
+							worker: worker.handle,
+							files: outcome.files.length,
+							verdict: verdict.verified ? "verified" : verdict.verdictOutdated ? "outdated" : "none",
+						},
+						timestamp: now,
+					});
+				}
 				if (current.status === "ending") {
 					current = this.retireWorkerRecord(current, worker.id, now);
 					if (worker.sessionId) await this.deps.disposeWorkerSession?.(worker.sessionId);
@@ -477,6 +484,9 @@ export class SwarmRuntimePortImpl implements SwarmRuntimePort {
 			const snapshot = landing.discardSnapshot;
 			await this.deps.applyTree(copyDir, snapshot);
 			const now = Date.now();
+			// 旧记录的 files 可能缺省为空：按基准快照与恢复快照重新数出实际改动，
+			// 并至少记 1 个，避免恢复后的工蜂因 unlandedFiles=0 既不能落地也不能再次丢弃。
+			const restoredFiles = worker.baseSnapshot ? changedPaths(worker.baseSnapshot, snapshot).length : 0;
 			const next: SwarmSessionDocument = {
 				...current,
 				workers: current.workers.map((candidate) =>
@@ -484,13 +494,15 @@ export class SwarmRuntimePortImpl implements SwarmRuntimePort {
 						? {
 								...withoutBlocked(candidate),
 								state: "retired" as const,
-								unlandedFiles: landing.files.length,
+								unlandedFiles: Math.max(landing.files.length, restoredFiles, 1),
 								copyFingerprint: snapshotFingerprint(snapshot),
 							}
 						: candidate,
 				),
 				landings: (current.landings ?? []).map((candidate) =>
-					candidate.id === input.landingId ? { ...candidate, status: "restored" as const } : candidate,
+					candidate.id === input.landingId
+						? { ...candidate, status: "restored" as const, rev: swarmLandingRev(candidate) + 1 }
+						: candidate,
 				),
 				updatedAt: now,
 			};
@@ -520,28 +532,16 @@ export class SwarmRuntimePortImpl implements SwarmRuntimePort {
 			);
 			if (!worker) throw new Error(`Unknown swarm worker: ${input.worker}`);
 			if (worker.state === "retired") {
-				if (!hasRestoredDiscard(current, worker.id)) {
+				if (!workerHasUnlandedChanges(current, worker)) {
 					throw new Error(`Swarm worker is retired: ${worker.handle}`);
 				}
-				// 已退役工蜂恢复出来的改动再次被丢弃：刷新快照并把记录改回 discarded。
+				// 已退役工蜂恢复出来的改动再次被丢弃：刷新快照并把原记录改回 discarded（保留 id 与 at，rev+1）。
 				const copyDir = worker.workingCopyPath ?? this.deps.resolveWorkerCopyDir(current, worker.id);
 				const snapshot = copyDir ? await this.deps.snapshotTree(copyDir) : undefined;
 				const next: SwarmSessionDocument = {
-					...current,
+					...discardRestoredLandings(current, worker.id, snapshot),
 					workers: current.workers.map((candidate) =>
 						candidate.id === worker.id ? { ...withoutBlocked(candidate), unlandedFiles: 0 } : candidate,
-					),
-					landings: (current.landings ?? []).map((landing) =>
-						(landing.kind ?? "landed") === "discarded" &&
-						landing.workerId === worker.id &&
-						landing.status === "restored"
-							? {
-									...landing,
-									status: "discarded" as const,
-									...(snapshot ? { discardSnapshot: snapshot } : {}),
-									at: now,
-								}
-							: landing,
 					),
 					updatedAt: now,
 				};
@@ -597,6 +597,7 @@ export class SwarmRuntimePortImpl implements SwarmRuntimePort {
 				const files = changedFiles;
 				const record: SwarmLandingRecord = {
 					id: `landing:${randomUUID()}`,
+					rev: 1,
 					workerId: worker.id,
 					files,
 					kind: "discarded",
@@ -771,33 +772,16 @@ export class SwarmRuntimePortImpl implements SwarmRuntimePort {
 				const copyDir = this.deps.resolveWorkerCopyDir(working, worker.id) ?? worker.workingCopyPath;
 				if ((worker.kind ?? "general") === "general" && copyDir) {
 					const snapshot = await this.deps.snapshotTree(copyDir);
-					const files = worker.baseSnapshot ? changedPaths(worker.baseSnapshot, snapshot) : [];
-					const landings = working.landings ?? [];
-					const restored = landings.filter(
-						(landing) =>
-							(landing.kind ?? "landed") === "discarded" &&
-							landing.workerId === worker.id &&
-							landing.status === "restored",
-					);
-					if (restored.length > 0) {
+					if (hasRestoredDiscard(working, worker.id)) {
 						working = {
-							...working,
-							landings: landings.map((landing) =>
-								restored.some((candidate) => candidate.id === landing.id)
-									? {
-											...landing,
-											status: "discarded" as const,
-											discardSnapshot: snapshot,
-											files,
-											at: now,
-										}
-									: landing,
-							),
+							...discardRestoredLandings(working, worker.id, snapshot),
 							updatedAt: now,
 						};
 					} else {
+						const files = worker.baseSnapshot ? changedPaths(worker.baseSnapshot, snapshot) : [];
 						const record: SwarmLandingRecord = {
 							id: `landing:${randomUUID()}`,
+							rev: 1,
 							workerId: worker.id,
 							files,
 							kind: "discarded",
@@ -807,7 +791,7 @@ export class SwarmRuntimePortImpl implements SwarmRuntimePort {
 						};
 						working = {
 							...working,
-							landings: [...landings, record],
+							landings: [...(working.landings ?? []), record],
 							updatedAt: now,
 						};
 					}
@@ -1058,17 +1042,10 @@ function resolveLandableWorker(session: SwarmSessionDocument, reference: string)
 		(candidate) => candidate.handle === reference || candidate.id === reference || candidate.sessionId === reference,
 	);
 	if (!worker) throw new Error(`Unknown swarm worker: ${reference}`);
-	if (worker.state === "retired" && !hasRestoredDiscard(session, worker.id)) {
+	if (worker.state === "retired" && !workerHasUnlandedChanges(session, worker)) {
 		throw new Error(`Swarm worker is retired: ${worker.handle}`);
 	}
 	return worker;
-}
-
-function hasRestoredDiscard(session: SwarmSessionDocument, workerId: string): boolean {
-	return (session.landings ?? []).some(
-		(landing) =>
-			(landing.kind ?? "landed") === "discarded" && landing.workerId === workerId && landing.status === "restored",
-	);
 }
 
 function withoutBlocked(worker: SwarmWorker): SwarmWorker {

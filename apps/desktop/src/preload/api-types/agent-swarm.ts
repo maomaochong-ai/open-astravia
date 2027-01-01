@@ -20,6 +20,14 @@ export interface DesktopAgentSwarmApi {
 	send(id: string, input: SendSwarmMessageInput): Promise<SwarmSessionDocument>;
 	/** 订阅蜂巢会话状态更新，返回取消订阅函数。 */
 	subscribe(id: string, handler: (session: SwarmSessionDocument) => void): Promise<() => void>;
+	/**
+	 * 按协调者所在普通会话 id 订阅其下蜂巢的状态更新（含首次惰性建巢），返回取消订阅函数。
+	 * 调用方在拿到蜂巢 id 之前就订阅，不必等轮询发现新蜂巢。
+	 */
+	subscribeCoordinator(
+		coordinatorSessionId: string,
+		handler: (session: SwarmSessionDocument) => void,
+	): Promise<() => void>;
 	delete(id: string): Promise<void>;
 	abort(id: string): Promise<void>;
 	/** 暂停蜂巢：中断工作中的工蜂并保留副本与帖子。 */

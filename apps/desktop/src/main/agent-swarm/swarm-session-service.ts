@@ -92,6 +92,8 @@ export class SwarmSessionService {
 	private readonly turnCoordinator: SwarmTurnCoordinator;
 	private readonly runtimeManager: SwarmRuntimeManager;
 	private readonly sessionListeners = new Map<string, Set<(session: SwarmSessionDocument) => void>>();
+	/** 按蜂后所在普通会话 id 订阅：在蜂巢 id 尚不存在（首次惰性建巢）前就能收到推送。 */
+	private readonly coordinatorListeners = new Map<string, Set<(session: SwarmSessionDocument) => void>>();
 	private readonly port: SwarmRuntimePortImpl;
 	private readonly swarmTools: ReturnType<typeof createSwarmToolRegistrations>;
 	/**
@@ -178,6 +180,21 @@ export class SwarmSessionService {
 		};
 	}
 
+	/**
+	 * 订阅某个协调者会话下所有蜂巢的状态变化；返回取消订阅函数。
+	 * 协调者在首次 `create` / `ensureSwarmLocked` 之前就能订阅，不必先知道蜂巢 id。
+	 */
+	subscribeCoordinator(coordinatorSessionId: string, listener: (session: SwarmSessionDocument) => void): () => void {
+		const listeners =
+			this.coordinatorListeners.get(coordinatorSessionId) ?? new Set<(session: SwarmSessionDocument) => void>();
+		listeners.add(listener);
+		this.coordinatorListeners.set(coordinatorSessionId, listeners);
+		return () => {
+			listeners.delete(listener);
+			if (listeners.size === 0) this.coordinatorListeners.delete(coordinatorSessionId);
+		};
+	}
+
 	private syncSwarmActivity(): void {
 		this.options.activity?.reportWorkingCoordinatorSessions(this.workingCoordinatorSessionIds());
 	}
@@ -185,13 +202,19 @@ export class SwarmSessionService {
 	private publishSessionUpdated(session: SwarmSessionDocument): void {
 		this.syncSwarmActivity();
 		this.options.publishSessionUpdated?.(session);
-		for (const listener of this.sessionListeners.get(session.id) ?? []) {
-			try {
-				listener(session);
-			} catch {
-				// 监听器抛错不影响已持久化的状态转换。
+		// 快照遍历：监听器可能在回调里退订，且不应影响同一轮的其他订阅者。
+		const notify = (listeners: Iterable<(session: SwarmSessionDocument) => void>): void => {
+			for (const listener of [...listeners]) {
+				try {
+					listener(session);
+				} catch {
+					// 监听器抛错不影响已持久化的状态转换。
+				}
 			}
-		}
+		};
+		notify(this.sessionListeners.get(session.id) ?? []);
+		const coordinatorSessionId = session.coordinator.sessionId;
+		if (coordinatorSessionId) notify(this.coordinatorListeners.get(coordinatorSessionId) ?? []);
 	}
 
 	/**
@@ -355,7 +378,8 @@ export class SwarmSessionService {
 			this.readSessionExecutionMode(input.sourceRuntimeSessionId) ?? "full-access",
 		);
 		await this.sessionState.persist(next);
-		this.syncSwarmActivity();
+		// 首次惰性建巢与后续写入一样广播：订阅者/远端镜像无需等到下一次轮询。
+		this.publishSessionUpdated(next);
 		this.engageCoordinatorReadOnlyGate(input.sourceRuntimeSessionId);
 		log.info("swarm lazily opened by coordinator session", {
 			swarmSessionId: sessionId,
@@ -956,7 +980,7 @@ export class SwarmSessionService {
 		};
 		this.swarmExecutionModes.set(sessionId, executionMode);
 		await this.sessionState.exclusive(sessionId, () => this.sessionState.persist(next));
-		this.syncSwarmActivity();
+		this.publishSessionUpdated(next);
 		log.info("swarm session created", {
 			swarmSessionId: sessionId,
 			workerCount,
@@ -1327,9 +1351,10 @@ export class SwarmSessionService {
 					};
 		const paused = rebound.status === "running" ? pauseSwarm(rebound, Date.now(), "app-restart") : rebound;
 		const changed = paused !== loaded;
-		if (changed) {
-			this.sessionState.set(paused);
-		}
+		// 无论这次是否发生归一（重启暂停/会话重绑定），都把归一后的文档放进缓存：
+		// 历史蜂巢（已暂停/已结束）若只靠 loadFrom 的副作用缓存，后续按协调者查询会重新读盘，
+		// listSessions 与活动面板看到的内容也可能随磁盘写入时序抖动。
+		this.sessionState.set(paused);
 		this.syncSwarmActivity();
 		if (paused.status === "paused" || paused.status === "running") {
 			// 重启后蜂后会话重新打开时补回只读角色（角色只在运行期内存里）。

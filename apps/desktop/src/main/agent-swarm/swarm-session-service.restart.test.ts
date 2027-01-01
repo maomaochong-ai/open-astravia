@@ -258,6 +258,45 @@ describe("SwarmSessionService app-restart pause", () => {
 		expect(resumed.pausedAt).toBeUndefined();
 	});
 
+	it("caches a completed historical swarm read back from disk with its landings and does not re-read it", async () => {
+		const landings: NonNullable<SwarmSessionDocument["landings"]> = [
+			{ id: "landing-1", workerId: "api", files: ["src/a.ts"], kind: "landed", status: "landed", at: 1 },
+		];
+		const { service, runtime } = restartService(
+			swarmDocument([{ id: "worker-1", handle: "api", sessionId: "w1", state: "completed" }], {
+				status: "completed",
+				updatedAt: 9,
+				landings,
+			}),
+		);
+		const found = service.findByCoordinator("coordinator-session");
+		expect(found?.status).toBe("completed");
+		expect(found?.landings).toEqual(landings);
+		expect(service.listSessions().map((session) => session.id)).toEqual(["swarm-1"]);
+		for (let index = 0; index < 3; index += 1) {
+			expect(service.findByCoordinator("coordinator-session")).toBe(found);
+		}
+		expect(runtime.readSessionDocument as unknown as ReturnType<typeof vi.fn>).toHaveBeenCalledTimes(1);
+	});
+
+	it("keeps legacy landing records that omit kind/status and stores them by worker handle", () => {
+		const { service } = restartService(
+			swarmDocument([{ id: "worker-1", handle: "api", sessionId: "w1", state: "completed" }], {
+				status: "completed",
+				updatedAt: 9,
+				landings: [
+					{ id: "legacy", workerId: "api", files: ["a.ts"], at: 3 },
+					{ id: "legacy-2", worker: "api", kind: "discarded", files: [], at: 4 },
+				] as never,
+			}),
+		);
+		const found = service.findByCoordinator("coordinator-session");
+		expect(found?.landings).toEqual([
+			{ id: "legacy", workerId: "api", files: ["a.ts"], status: "landed", at: 3 },
+			{ id: "legacy-2", workerId: "api", kind: "discarded", files: [], status: "discarded", at: 4 },
+		]);
+	});
+
 	it("returns from resume immediately instead of waiting for the coordinator merge turn", async () => {
 		const session = swarmDocument([{ id: "worker-1", handle: "api", sessionId: "w1", state: "completed" }], {
 			status: "paused",

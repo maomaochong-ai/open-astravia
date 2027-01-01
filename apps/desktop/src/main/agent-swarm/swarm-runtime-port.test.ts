@@ -613,6 +613,205 @@ describe("SwarmRuntimePortImpl", () => {
 		expect(trees.get("/work")?.files["a.txt"]).toBe("A1");
 	});
 
+	it("lands a clean copy without adding a landing record or a landed system event", async () => {
+		const trees = new Map<string, TreeSnapshot>([
+			["/work", { files: { "a.txt": "A" } }],
+			["/.copy-w1", { files: { "a.txt": "A" } }],
+		]);
+		const h = harness(
+			session({
+				workers: [
+					{
+						id: "w1",
+						handle: "builder",
+						sessionId: "w1-session",
+						state: "completed",
+						workingCopyPath: "/.copy-w1",
+						baseSnapshot: { files: { "a.txt": "A" } },
+					},
+				],
+			}),
+			trees,
+		);
+		const result = await h.port.land({ sourceRuntimeSessionId: "coordinator-session", worker: "builder" });
+		expect(result.results[0]).toMatchObject({ worker: "builder", status: "landed", files: [] });
+		expect(result.results[0]?.landingId).toBeUndefined();
+		expect(h.latest.landings).toBeUndefined();
+		expect(h.latest.board).toEqual([]);
+		expect(h.latest.workers[0]).toMatchObject({ unlandedFiles: 0 });
+	});
+
+	it("bumps rev when restoring and re-discarding the same record, then records a new landed entry on a later land", async () => {
+		const trees = new Map<string, TreeSnapshot>([
+			["/work", { files: { "a.txt": "A" } }],
+			["/.copy-w1", { files: { "a.txt": "A1" } }],
+		]);
+		const h = harness(
+			session({
+				workers: [
+					{
+						id: "w1",
+						handle: "builder",
+						sessionId: "w1-session",
+						state: "retired",
+						workingCopyPath: "/.copy-w1",
+						baseSnapshot: { files: { "a.txt": "A" } },
+					},
+					{ id: "w2", handle: "reader", sessionId: "w2-session", state: "idle", kind: "readonly" },
+				],
+				landings: [
+					{
+						id: "landing:d",
+						workerId: "w1",
+						files: ["a.txt"],
+						kind: "discarded",
+						status: "discarded",
+						discardSnapshot: { files: { "a.txt": "A1" } },
+						at: 100,
+					},
+				],
+			}),
+			trees,
+		);
+		const restored = await h.port.restoreDiscard({
+			sourceRuntimeSessionId: "coordinator-session",
+			landingId: "landing:d",
+		});
+		expect(restored.session.landings?.[0]).toMatchObject({
+			id: "landing:d",
+			status: "restored",
+			rev: 2,
+			at: 100,
+		});
+		expect(restored.session.workers[0]).toMatchObject({ state: "retired", unlandedFiles: 1 });
+
+		trees.set("/.copy-w1", { files: { "a.txt": "A2" } });
+		const rediscarded = await h.port.removeWorker({
+			sourceRuntimeSessionId: "coordinator-session",
+			worker: "builder",
+		});
+		expect(rediscarded.session.landings).toHaveLength(1);
+		expect(rediscarded.session.landings?.[0]).toMatchObject({
+			id: "landing:d",
+			files: ["a.txt"],
+			status: "discarded",
+			rev: 3,
+			at: 100,
+			discardSnapshot: { files: { "a.txt": "A2" } },
+		});
+
+		const restoredAgain = await h.port.restoreDiscard({
+			sourceRuntimeSessionId: "coordinator-session",
+			landingId: "landing:d",
+		});
+		expect(restoredAgain.session.landings?.[0]).toMatchObject({ status: "restored", rev: 4, at: 100 });
+		const landed = await h.port.land({ sourceRuntimeSessionId: "coordinator-session", worker: "builder" });
+		expect(landed.results[0]).toMatchObject({ worker: "builder", status: "landed", files: ["a.txt"] });
+		expect(landed.results[0]?.landingId).toBeDefined();
+		expect(h.latest.landings).toHaveLength(2);
+		expect(h.latest.landings?.[0]).toMatchObject({ id: "landing:d", kind: "discarded", status: "restored", rev: 4 });
+		expect(h.latest.landings?.[1]).toMatchObject({
+			id: landed.results[0]?.landingId,
+			rev: 1,
+			kind: "landed",
+			status: "landed",
+		});
+		expect(trees.get("/work")?.files["a.txt"]).toBe("A2");
+	});
+
+	it("re-discards a retired worker's restored changes on end with discard-all, reusing the same record", async () => {
+		const trees = new Map<string, TreeSnapshot>([
+			["/work", { files: { "a.txt": "A" } }],
+			["/.copy-w1", { files: { "a.txt": "A1" } }],
+		]);
+		const h = harness(
+			session({
+				status: "ending",
+				workers: [
+					{
+						id: "w1",
+						handle: "builder",
+						sessionId: "w1-session",
+						state: "retired",
+						workingCopyPath: "/.copy-w1",
+						baseSnapshot: { files: { "a.txt": "A" } },
+						unlandedFiles: 1,
+					},
+				],
+				landings: [
+					{
+						id: "landing:d",
+						workerId: "w1",
+						files: ["a.txt"],
+						kind: "discarded",
+						status: "restored",
+						discardSnapshot: { files: { "a.txt": "A1" } },
+						at: 100,
+					},
+				],
+			}),
+			trees,
+		);
+		const ended = await h.port.endSwarm({
+			sourceRuntimeSessionId: "coordinator-session",
+			summary: "done",
+			choice: { kind: "discard-all" },
+		});
+		expect(ended.session.status).toBe("completed");
+		expect(ended.session.landings).toHaveLength(1);
+		expect(ended.session.landings?.[0]).toMatchObject({
+			id: "landing:d",
+			files: ["a.txt"],
+			status: "discarded",
+			rev: 2,
+			at: 100,
+			discardSnapshot: { files: { "a.txt": "A1" } },
+		});
+	});
+
+	it("restores a legacy discard record with empty files and still lets the worker land again", async () => {
+		const trees = new Map<string, TreeSnapshot>([
+			["/work", { files: { "a.txt": "A" } }],
+			["/.copy-w1", { files: {} }],
+		]);
+		const h = harness(
+			session({
+				workers: [
+					{
+						id: "w1",
+						handle: "builder",
+						sessionId: "w1-session",
+						state: "retired",
+						workingCopyPath: "/.copy-w1",
+						baseSnapshot: { files: { "a.txt": "A" } },
+					},
+				],
+				landings: [
+					{
+						id: "landing:legacy",
+						workerId: "w1",
+						files: [],
+						kind: "discarded",
+						status: "discarded",
+						discardSnapshot: { files: { "a.txt": "A1" } },
+						at: 50,
+					},
+				],
+			}),
+			trees,
+		);
+		const restored = await h.port.restoreDiscard({
+			sourceRuntimeSessionId: "coordinator-session",
+			landingId: "landing:legacy",
+		});
+		expect(restored.session.workers[0]).toMatchObject({ state: "retired", unlandedFiles: 1 });
+		expect(restored.session.landings?.[0]).toMatchObject({ status: "restored", rev: 2, at: 50 });
+
+		const landed = await h.port.land({ sourceRuntimeSessionId: "coordinator-session", worker: "builder" });
+		expect(landed.results[0]).toMatchObject({ worker: "builder", status: "landed", files: ["a.txt"] });
+		expect(trees.get("/work")?.files["a.txt"]).toBe("A1");
+	});
+
 	it("records verified and outdated verdicts from verifier posts", async () => {
 		const make = (copyChangedAt: number) => {
 			const trees = new Map<string, TreeSnapshot>([

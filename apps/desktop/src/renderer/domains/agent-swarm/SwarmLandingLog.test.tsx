@@ -115,4 +115,23 @@ describe("SwarmLandingLog", () => {
 		);
 		expect(screen.queryByText("landingLog.undo")).toBeNull();
 	});
+
+	it("resolves a legacy landing stored with the worker handle and names its avatar", () => {
+		render(
+			<SwarmLandingLog
+				landings={[landing({ id: "legacy", workerId: "docs", kind: undefined, verified: undefined, verdictOutdated: undefined })]}
+				workers={workers}
+				onOpenFile={vi.fn()}
+				busy={false}
+				readOnly={false}
+				onUndo={vi.fn()}
+				onRestore={vi.fn()}
+			/>,
+		);
+		const row = document.querySelector('[data-landing="legacy"]')!;
+		expect(row.textContent).toContain("@docs");
+		expect(row.querySelector('[role="img"]')?.getAttribute("aria-label")).toBe("@docs");
+		// 旧记录缺省 kind 时按 landed 处理。
+		expect(row.getAttribute("data-landing-kind")).toBe("landed");
+	});
 });

@@ -26,14 +26,23 @@ export function SwarmStages(): JSX.Element | null {
 		() => (runtimeId ? loadSwarmByCoordinator(runtimeId) : Promise.resolve([])),
 		[runtimeId],
 	);
-	const active = useLiveSwarmSessions(load, runtimeId ?? "");
+	const activeCoordinatorIds = useMemo(() => (runtimeId ? [runtimeId] : []), [runtimeId]);
+	const active = useLiveSwarmSessions(load, runtimeId ?? "", activeCoordinatorIds);
 	// 活动面板里点的「结束蜂群」可能属于工作区里另一个会话的蜂巢：单独加载并订阅它。
 	const requestCoordinatorId = endRequest?.coordinatorSessionId ?? "";
 	const loadRequest = useCallback(
 		() => (requestCoordinatorId ? loadSwarmByCoordinator(requestCoordinatorId) : Promise.resolve([])),
 		[requestCoordinatorId],
 	);
-	const requested = useLiveSwarmSessions(loadRequest, requestCoordinatorId ? `end:${requestCoordinatorId}` : "");
+	const requestCoordinatorIds = useMemo(
+		() => (requestCoordinatorId ? [requestCoordinatorId] : []),
+		[requestCoordinatorId],
+	);
+	const requested = useLiveSwarmSessions(
+		loadRequest,
+		requestCoordinatorId ? `end:${requestCoordinatorId}` : "",
+		requestCoordinatorIds,
+	);
 	const session = endRequest
 		? (requested.sessions.find((candidate) => candidate.id === endRequest.swarmId) ?? null)
 		: (active.sessions[0] ?? null);

@@ -3,6 +3,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { swarmWorkerColor } from "./pixel-bee-data";
 import { SwarmPanelView } from "./SwarmPanelView";
 import { SwarmTurnCardView } from "./SwarmTurnCardView";
 import { SwarmWorkerReplyCardView } from "./SwarmWorkerReplyCardView";
@@ -75,6 +76,15 @@ describe("SwarmTurnCardView", () => {
 					onSelectWorker={(id) => picked.push(id)}
 				/>,
 			),
+		);
+		const ownerAvatar = host.querySelector<HTMLElement>('[data-task-owner="api"] [role="img"]')!;
+		const chipAvatar = host.querySelector<HTMLElement>('[data-card-worker="ui"] [role="img"]')!;
+		expect(ownerAvatar.getAttribute("aria-label")).toBe("@api, Working");
+		expect(ownerAvatar.style.getPropertyValue("--pixel-bee-color")).toBe(swarmWorkerColor(0));
+		expect(chipAvatar.getAttribute("aria-label")).toBe("@ui, Idle");
+		expect(chipAvatar.style.getPropertyValue("--pixel-bee-color")).toBe(swarmWorkerColor(1));
+		expect(ownerAvatar.style.getPropertyValue("--pixel-bee-color")).not.toBe(
+			chipAvatar.style.getPropertyValue("--pixel-bee-color"),
 		);
 		act(() => host.querySelector<HTMLElement>('[data-task-owner="api"]')!.click());
 		act(() => host.querySelector<HTMLElement>('[data-card-worker="ui"]')!.click());
@@ -161,6 +171,9 @@ describe("SwarmWorkerReplyCardView", () => {
 		expect(host.textContent).toContain("@api replied");
 		expect(host.textContent).toContain("You asked: keep the old field too");
 		expect(host.textContent).toContain("Kept both fields.");
+		const avatar = host.querySelector<HTMLElement>('[data-swarm-reply="api"] [role="img"]')!;
+		expect(avatar.getAttribute("aria-label")).toBe("@api");
+		expect(avatar.style.getPropertyValue("--pixel-bee-color")).toBe(swarmWorkerColor(1));
 		act(() => [...host.querySelectorAll("button")].find((b) => b.textContent === "Open record")!.click());
 		expect(opened).toEqual(["api"]);
 	});

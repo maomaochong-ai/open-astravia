@@ -25,6 +25,7 @@ const mocks = vi.hoisted(() => {
 		deleteSession: vi.fn(),
 		abort: vi.fn(),
 		subscribe: vi.fn(() => () => undefined),
+		subscribeCoordinator: vi.fn((_coordinatorId: string, _listener: (session: unknown) => void) => () => undefined),
 	};
 	return { handlers, service };
 });
@@ -142,6 +143,49 @@ describe("agent-swarm IPC validation", () => {
 		});
 		expect(found.landings[0]).not.toHaveProperty("undoSnapshot");
 		expect(found.landings[0]).not.toHaveProperty("discardSnapshot");
+	});
+
+	it("registers coordinator subscriptions, forwards projected updates and cleans up on unsubscribe", () => {
+		const unsubscribe = vi.fn();
+		mocks.service.subscribeCoordinator.mockReturnValueOnce(unsubscribe);
+		const handlers = new Map<string, () => void>();
+		const sender = {
+			isDestroyed: () => false,
+			send: vi.fn(),
+			once: vi.fn((event: string, listener: () => void) => {
+				handlers.set(event, listener);
+			}),
+			removeListener: vi.fn((event: string) => {
+				handlers.delete(event);
+			}),
+		};
+		const event = { sender };
+		const subscriptionId = handler("astravia:agent-swarm:subscribe-coordinator")(event, "coordinator-1");
+		expect(typeof subscriptionId).toBe("string");
+		expect(mocks.service.subscribeCoordinator).toHaveBeenCalledWith("coordinator-1", expect.any(Function));
+
+		const listener = mocks.service.subscribeCoordinator.mock.calls[0]![1];
+		const session = {
+			id: "swarm-1",
+			coordinator: { id: "coordinator:1", sessionId: "coordinator-1" },
+			workers: [{ id: "w1", handle: "builder", baseSnapshot: { files: { "a.txt": "x" } } }],
+		};
+		listener(session);
+		expect(sender.send).toHaveBeenCalledWith("astravia:agent-swarm:session-updated", subscriptionId, {
+			id: "swarm-1",
+			coordinator: { id: "coordinator:1", sessionId: "coordinator-1" },
+			workers: [{ id: "w1", handle: "builder" }],
+		});
+
+		handler("astravia:agent-swarm:unsubscribe")({}, subscriptionId);
+		expect(unsubscribe).toHaveBeenCalledOnce();
+		expect(sender.removeListener).toHaveBeenCalledWith("destroyed", expect.any(Function));
+	});
+
+	it("rejects an empty coordinator session id", () => {
+		expect(() => handler("astravia:agent-swarm:subscribe-coordinator")({}, "  ")).toThrow(
+			"coordinatorSessionId must be a non-empty string",
+		);
 	});
 
 	it("rejects malformed create fields instead of ignoring them", async () => {

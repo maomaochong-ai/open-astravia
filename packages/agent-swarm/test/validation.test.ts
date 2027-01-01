@@ -139,4 +139,86 @@ describe("parseSwarmSessionDocument", () => {
 			"Invalid swarm session document",
 		);
 	});
+
+	it("accepts legacy landing records that omit kind, verification, status or files", () => {
+		const doc = parseSwarmSessionDocument(
+			valid({
+				landings: [
+					{ id: "l1", workerId: "builder", files: ["a.ts"], at: 1 } as never,
+					{ id: "l2", worker: "researcher", kind: "landed", status: "applied", at: 2 } as never,
+					{ id: "l3", member: "builder", kind: "discarded", files: [], at: 3 } as never,
+				],
+			}),
+		);
+		expect(doc.landings).toEqual([
+			{ id: "l1", workerId: "builder", files: ["a.ts"], status: "landed", at: 1 },
+			{ id: "l2", workerId: "researcher", kind: "landed", status: "landed", files: [], at: 2 },
+			{ id: "l3", workerId: "builder", kind: "discarded", status: "discarded", files: [], at: 3 },
+		]);
+	});
+
+	it("accepts landing revisions and keeps legacy records without one untouched", () => {
+		const doc = parseSwarmSessionDocument(
+			valid({
+				landings: [
+					{ id: "l1", rev: 3, workerId: "builder", files: ["a.ts"], status: "undone", at: 1 },
+					{ id: "l2", workerId: "builder", files: [], status: "landed", at: 2 },
+				],
+			}),
+		);
+		expect(doc.landings?.[0]?.rev).toBe(3);
+		expect(doc.landings?.[1]).toEqual({ id: "l2", workerId: "builder", files: [], status: "landed", at: 2 });
+		expect(() =>
+			parseSwarmSessionDocument(
+				valid({
+					landings: [{ id: "l1", rev: 0, workerId: "builder", files: [], status: "landed", at: 1 }] as never,
+				}),
+			),
+		).toThrow("Invalid swarm session document");
+	});
+
+	it("rejects duplicate landing ids", () => {
+		expect(() =>
+			parseSwarmSessionDocument(
+				valid({
+					landings: [
+						{ id: "l1", workerId: "builder", files: [], status: "landed", at: 1 },
+						{ id: "l1", workerId: "researcher", files: [], status: "discarded", at: 2 },
+					],
+				}),
+			),
+		).toThrow("Duplicate swarm landing id: l1");
+	});
+
+	it("still rejects a landing with an unknown status", () => {
+		expect(() =>
+			parseSwarmSessionDocument(
+				valid({
+					landings: [{ id: "l1", workerId: "builder", files: [], status: "exploding", at: 1 }] as never,
+				}),
+			),
+		).toThrow("Invalid swarm session document");
+	});
+
+	it("defaults a missing worker sessionId to an empty string", () => {
+		const doc = parseSwarmSessionDocument(
+			valid({ workers: [{ id: "w1", handle: "builder", state: "idle" } as never] }),
+		);
+		expect(doc.workers[0]?.sessionId).toBe("");
+	});
+
+	it("does not relax schemaVersion or non-string landing aliases", () => {
+		const { schemaVersion: _schemaVersion, ...withoutVersion } = valid();
+		expect(() => parseSwarmSessionDocument(withoutVersion)).toThrow("Invalid swarm session document");
+		expect(() => parseSwarmSessionDocument({ ...valid(), schemaVersion: 2 })).toThrow(
+			"Invalid swarm session document",
+		);
+		expect(() =>
+			parseSwarmSessionDocument(
+				valid({
+					landings: [{ id: "l1", worker: 7, files: [], status: "landed", at: 1 }] as never,
+				}),
+			),
+		).toThrow("Invalid swarm session document");
+	});
 });

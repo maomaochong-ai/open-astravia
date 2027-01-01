@@ -797,6 +797,42 @@ describe("SwarmSessionService spawn", () => {
 		});
 	});
 
+	it("publishes the newly opened swarm as soon as the first spawn creates it lazily", async () => {
+		const spawn = service.toolRegistrations().find(({ tool }) => tool.name === "swarm_spawn")?.tool;
+		await spawn!.execute({
+			sessionId: "coordinator-session",
+			turnId: "turn-1",
+			toolCallId: "call-1",
+			input: {
+				goal: "Inspect the repo",
+				workspace: "shared",
+				workers: [{ name: "alpha", brief: "Read the API module", kind: "readonly" }],
+			},
+			signal: new AbortController().signal,
+		});
+		expect(published.length).toBeGreaterThanOrEqual(2);
+		const first = published[0]!;
+		expect(first.status).toBe("running");
+		expect(first.workers.map((worker) => worker.handle)).toEqual(["alpha"]);
+		// 首次建巢的广播发生在拆任务/派工之前，订阅者能立刻看到蜂巢存在。
+		expect(first.tasks).toEqual([]);
+	});
+
+	it("publishes create() to subscribers that already know the requested swarm id", async () => {
+		const listener = vi.fn();
+		const unsubscribe = service.subscribe("swarm-direct", listener);
+		const created = await service.create({
+			cwd: join(root, "project"),
+			workspaceMode: "shared",
+			workerCount: 1,
+			sessionId: "swarm-direct",
+			coordinatorSessionId: "coordinator-session",
+		});
+		expect(listener).toHaveBeenCalledWith(created);
+		expect(published.at(-1)?.id).toBe("swarm-direct");
+		unsubscribe();
+	});
+
 	it("rejects an unknown worker model before opening the swarm", async () => {
 		const spawn = service.toolRegistrations().find(({ tool }) => tool.name === "swarm_spawn")?.tool;
 		await expect(

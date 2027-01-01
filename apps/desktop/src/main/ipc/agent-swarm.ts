@@ -7,7 +7,7 @@ import type {
 	SwarmWorker,
 } from "@astravia/agent-swarm";
 import type { SessionExecutionMode } from "@astravia/runtime-core";
-import { ipcMain } from "electron";
+import { type IpcMainInvokeEvent, ipcMain } from "electron";
 import { swarmSessionService } from "../agent-swarm/swarm-session-service-instance.js";
 import { listSwarmSidebarConversations } from "../conversations/swarm-sidebar-conversation-projection.js";
 import { getAppLogger } from "../logger.js";
@@ -37,6 +37,7 @@ const CHANNELS = {
 	RESOLVE_WORKER_RECORD: "astravia:agent-swarm:resolve-worker-record",
 	AVAILABLE: "astravia:agent-swarm:available",
 	SUBSCRIBE: "astravia:agent-swarm:subscribe",
+	SUBSCRIBE_COORDINATOR: "astravia:agent-swarm:subscribe-coordinator",
 	UNSUBSCRIBE: "astravia:agent-swarm:unsubscribe",
 } as const;
 
@@ -310,10 +311,12 @@ export function registerAgentSwarmIpc(): () => void {
 			.map(forRenderer);
 	});
 	const subscriptions = new Map<string, () => void>();
-	ipcMain.handle(CHANNELS.SUBSCRIBE, (event, id: unknown) => {
-		const sessionId = requiredString(id, "sessionId");
-		const subscriptionId = `${sessionId}:${randomUUID()}`;
-		const unsubscribe = swarmSessionService.subscribe(sessionId, (session) => {
+	const registerSubscription = (
+		event: IpcMainInvokeEvent,
+		subscriptionId: string,
+		subscribe: (listener: (session: SwarmSessionDocument) => void) => () => void,
+	): string => {
+		const unsubscribe = subscribe((session) => {
 			if (event.sender.isDestroyed()) return;
 			event.sender.send(SESSION_UPDATED_EVENT, subscriptionId, forRenderer(session));
 		});
@@ -325,6 +328,18 @@ export function registerAgentSwarmIpc(): () => void {
 		event.sender.once("destroyed", cleanup);
 		subscriptions.set(subscriptionId, cleanup);
 		return subscriptionId;
+	};
+	ipcMain.handle(CHANNELS.SUBSCRIBE, (event, id: unknown) => {
+		const sessionId = requiredString(id, "sessionId");
+		return registerSubscription(event, `${sessionId}:${randomUUID()}`, (listener) =>
+			swarmSessionService.subscribe(sessionId, listener),
+		);
+	});
+	ipcMain.handle(CHANNELS.SUBSCRIBE_COORDINATOR, (event, id: unknown) => {
+		const coordinatorSessionId = requiredString(id, "coordinatorSessionId");
+		return registerSubscription(event, `coordinator:${coordinatorSessionId}:${randomUUID()}`, (listener) =>
+			swarmSessionService.subscribeCoordinator(coordinatorSessionId, listener),
+		);
 	});
 	ipcMain.handle(CHANNELS.UNSUBSCRIBE, (_event, subscriptionId: unknown) => {
 		subscriptions.get(requiredString(subscriptionId, "subscriptionId"))?.();

@@ -1,7 +1,7 @@
 import { cn } from "@astravia-org/ui/utils";
 import type { JSX, ReactNode } from "react";
-import { PixelBee } from "./PixelBee";
 import { swarmWorkerColor } from "./pixel-bee-data";
+import { SwarmBeeTile } from "./SwarmBeeTile";
 import { memberDisplayName } from "./swarm-labels";
 import type { SwarmMemberId, SwarmWorkerView } from "./swarm-view-model";
 
@@ -41,7 +41,12 @@ export function SwarmWorkerReplyCardView({
 	return (
 		<section data-swarm-reply={worker.id} className={cn("flex flex-col gap-1.5", className)}>
 			<header className="flex min-w-0 items-center gap-2 text-[12px]">
-				<PixelBee kind="worker" color={swarmWorkerColor(worker.dispatchIndex)} size={20} />
+				<SwarmBeeTile
+					kind="worker"
+					color={swarmWorkerColor(worker.dispatchIndex)}
+					size={24}
+					label={memberDisplayName(worker.name)}
+				/>
 				<span className="shrink-0 font-mono font-semibold text-foreground">{labels.title(name)}</span>
 				{instruction ? (
 					<span className="min-w-0 truncate text-muted-foreground" title={instruction}>
@@ -58,7 +63,7 @@ export function SwarmWorkerReplyCardView({
 					</button>
 				) : null}
 			</header>
-			<div className="min-w-0 pl-7 text-[14px] leading-relaxed text-foreground">{children}</div>
+			<div className="min-w-0 pl-8 text-[14px] leading-relaxed text-foreground">{children}</div>
 		</section>
 	);
 }
