@@ -689,7 +689,7 @@ public final class AppModel {
 			list[index].updatedAt = WallClock.nowMs()
 			updateRuntimeSessions(runtime, list)
 		case .sessionInput:
-			guard let sessionId, let payload = event.payload else { return }
+			guard let sessionId = event.sessionId, let payload = event.payload else { return }
 			switch payload["kind"]?.stringValue {
 			case "question":
 				guard let request = RemoteAPI.readQuestionRequest(payload["request"]) else { return }

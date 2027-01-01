@@ -114,12 +114,12 @@ export const pluginStorageMethods = {
 			namespace: session.pluginId,
 			blob: input,
 		});
-		if (!isAbsolute(parsedInput.blob.path)) {
-			throw new Error("Plugin blob source path must be absolute");
-		}
 		// A path-based import must still pass the plugin's fs.read boundary; otherwise it would
 		// let a storage-only plugin copy arbitrary host files into its namespace.
 		const fsClient = this.client(sessionId, { permission: PLUGIN_CAPABILITY_PERMISSIONS.FILESYSTEM_READ });
+		if (!isAbsolute(parsedInput.blob.path)) {
+			throw new Error("Plugin blob source path must be absolute");
+		}
 		const stat = await withFilesystemGrants(this.fileGrantRoots(sessionId, "read"), () =>
 			fsClient.invoke(FOUNDATION_FILESYSTEM_CAPABILITIES.STAT, { path: parsedInput.blob.path }),
 		);
