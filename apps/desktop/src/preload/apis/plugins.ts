@@ -93,6 +93,8 @@ export function createPluginsApi(ipc: IpcRenderer, webUtils: WebUtils): Pick<Des
 					act: (sessionId, input) => ipc.invoke(PLUGIN_CAPABILITY_CHANNELS.DESKTOP_CONTROL_ACT, sessionId, input),
 					launchApp: (sessionId, input) =>
 						ipc.invoke(PLUGIN_CAPABILITY_CHANNELS.DESKTOP_CONTROL_LAUNCH_APP, sessionId, input),
+					closeApp: (sessionId, input) =>
+						ipc.invoke(PLUGIN_CAPABILITY_CHANNELS.DESKTOP_CONTROL_CLOSE_APP, sessionId, input),
 					overlay: (sessionId, input) =>
 						ipc.invoke(PLUGIN_CAPABILITY_CHANNELS.DESKTOP_CONTROL_OVERLAY, sessionId, input),
 					permissionStatus: (sessionId) =>
@@ -241,6 +243,8 @@ export function createPluginsApi(ipc: IpcRenderer, webUtils: WebUtils): Pick<Des
 					readFile: (sessionId, path) => ipc.invoke(PLUGIN_CAPABILITY_CHANNELS.FS_READ_FILE, sessionId, path),
 					readBinaryFile: (sessionId, path) =>
 						ipc.invoke(PLUGIN_CAPABILITY_CHANNELS.FS_READ_BINARY_FILE, sessionId, path),
+					getPreviewUrl: (sessionId, path, options) =>
+						ipc.invoke(PLUGIN_CAPABILITY_CHANNELS.FS_GET_PREVIEW_URL, sessionId, path, options),
 					writeFile: (sessionId, path, content, encoding) =>
 						ipc.invoke(PLUGIN_CAPABILITY_CHANNELS.FS_WRITE_FILE, sessionId, path, content, encoding),
 					stat: (sessionId, path) => ipc.invoke(PLUGIN_CAPABILITY_CHANNELS.FS_STAT, sessionId, path),
@@ -583,6 +587,8 @@ export function createPluginsApi(ipc: IpcRenderer, webUtils: WebUtils): Pick<Des
 					mimeType: input.mimeType,
 				});
 			},
+			storagePutBlobFromPath: (sessionId, input) =>
+				ipc.invoke(PLUGIN_EXECUTION_CHANNELS.STORAGE_PUT_BLOB_FROM_PATH, sessionId, input),
 			storageReadBlob: (sessionId, id) => ipc.invoke(PLUGIN_EXECUTION_CHANNELS.STORAGE_READ_BLOB, sessionId, id),
 			storageGetBlobRef: (sessionId, id) =>
 				ipc.invoke(PLUGIN_EXECUTION_CHANNELS.STORAGE_GET_BLOB_REF, sessionId, id),

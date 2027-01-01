@@ -77,12 +77,26 @@ export interface PluginBrowserActionResult extends PluginBrowserPageState {
 	output?: string;
 }
 
+export interface PluginBuiltinBrowserApi {
+	/** 在内置浏览器面板打开 URL 并等待页面就绪。需要 browser.open。 */
+	open(url: string): Promise<PluginBrowserPageState>;
+	/** 读取内置浏览器当前页面交互元素快照（@eN 引用）。需要 browser.read。 */
+	snapshot(options?: { interactiveOnly?: boolean }): Promise<PluginBrowserSnapshot>;
+	/** 在内置浏览器页面执行点击、填写、按键与滚动等动作。需要 browser.interact。 */
+	act(
+		action: PluginBrowserAction,
+		options?: { snapshotRevision?: number; cursorLabel?: string },
+	): Promise<PluginBrowserActionResult>;
+}
+
 export interface PluginBrowserApi {
 	/**
 	 * Open a URL in the host's built-in browser panel. This is a display-only
 	 * operation; it does not grant page content access or automation privileges.
 	 */
 	open(url: string): void;
+	/** 直接自动化宿主内置浏览器 webview（独立于外部受管浏览器 sessions）。 */
+	builtin: PluginBuiltinBrowserApi;
 	runtime: {
 		status(): Promise<PluginBrowserRuntimeStatus>;
 		install(step: "runtime" | "browser"): Promise<PluginBrowserRuntimeStatus>;
@@ -99,6 +113,6 @@ export interface PluginBrowserApi {
 	act(
 		sessionId: string,
 		action: PluginBrowserAction,
-		options?: { snapshotRevision?: number },
+		options?: { snapshotRevision?: number; cursorLabel?: string },
 	): Promise<PluginBrowserActionResult>;
 }

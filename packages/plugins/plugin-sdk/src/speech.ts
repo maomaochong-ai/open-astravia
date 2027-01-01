@@ -41,5 +41,10 @@ export interface PluginSpeechApi {
 	pushAudio(sessionId: string, samples: Float32Array): void;
 	stop(sessionId: string): Promise<void>;
 	cancel(sessionId: string): Promise<void>;
+	/**
+	 * Speak a short assistant reply with the host's system speech synthesizer.
+	 * Host-specific; old hosts may omit it, so callers should check before use.
+	 */
+	speak?(text: string): Promise<void>;
 	onEvent(listener: (event: PluginSpeechEvent) => void): Disposable;
 }

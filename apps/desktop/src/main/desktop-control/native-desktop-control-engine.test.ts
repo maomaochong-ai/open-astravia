@@ -10,6 +10,7 @@ const appshot = vi.hoisted(() => ({
 
 const overlay = vi.hoisted(() => ({
 	showCursorOverlay: vi.fn(),
+	cursorMetaForAction: vi.fn(() => ({ label: "点击", click: true })),
 	scheduleCursorOverlayHide: vi.fn(),
 	disposeCursorOverlay: vi.fn(),
 }));

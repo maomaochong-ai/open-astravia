@@ -12,7 +12,14 @@ const DESKTOP_CONTROL_PROVIDER_OWNER = "astravia.foundation.desktop-control";
 
 export type DesktopControlCapabilityService = Pick<
 	DesktopControlService,
-	"elementSnapshot" | "screenSnapshot" | "act" | "launchApp" | "overlay" | "permissionStatus" | "permissionRequest"
+	| "elementSnapshot"
+	| "screenSnapshot"
+	| "act"
+	| "launchApp"
+	| "closeApp"
+	| "overlay"
+	| "permissionStatus"
+	| "permissionRequest"
 >;
 
 function assertNotAborted(signal: AbortSignal): void {
@@ -72,6 +79,10 @@ export function registerDesktopDesktopControlProvider(
 		bindCapability(FOUNDATION_DESKTOP_CONTROL_CAPABILITIES.LAUNCH_APP, {
 			execute: async (input, context) =>
 				executeDesktop(() => resolveService().launchApp(input, context.signal), context.signal),
+		}),
+		bindCapability(FOUNDATION_DESKTOP_CONTROL_CAPABILITIES.CLOSE_APP, {
+			execute: async (input, context) =>
+				executeDesktop(() => resolveService().closeApp(input, context.signal), context.signal),
 		}),
 		bindCapability(FOUNDATION_DESKTOP_CONTROL_CAPABILITIES.OVERLAY, {
 			execute: async (input, context) =>

@@ -115,6 +115,9 @@ describe("PluginContext browser facade", () => {
 
 	const deniedOperations: Array<[string, PluginPermission, (browser: PluginBrowserApi) => unknown]> = [
 		["open", "browser.open", (browser) => browser.open("https://example.com")],
+		["builtin.open", "browser.open", (browser) => browser.builtin.open("https://example.com")],
+		["builtin.snapshot", "browser.read", (browser) => browser.builtin.snapshot()],
+		["builtin.act", "browser.interact", (browser) => browser.builtin.act({ type: "reload" })],
 		["runtime.status", "browser.read", (browser) => browser.runtime.status()],
 		["runtime.install", "browser.runtime.manage", (browser) => browser.runtime.install("runtime")],
 		["sessions.create", "browser.read", (browser) => browser.sessions.create()],

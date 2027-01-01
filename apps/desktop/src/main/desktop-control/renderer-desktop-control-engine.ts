@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
 import type {
 	DesktopAction,
+	DesktopCloseAppInput,
+	DesktopCloseAppResult,
 	DesktopElement,
 	DesktopElementSnapshotInput,
 	DesktopLaunchAppInput,
@@ -167,6 +169,10 @@ export class RendererDesktopControlEngine implements DesktopControlEngine {
 
 	async launchApp(_input: DesktopLaunchAppInput): Promise<DesktopLaunchAppResult> {
 		throw new DesktopControlError("invalid_request", "渲染进程引擎不支持 launch-app");
+	}
+
+	async closeApp(_input: DesktopCloseAppInput): Promise<DesktopCloseAppResult> {
+		return { closed: false, message: "渲染进程引擎不支持 close-app" };
 	}
 
 	async permissionStatus(): Promise<DesktopPermissionStatus> {

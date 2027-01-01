@@ -11,7 +11,7 @@ import {
 /**
  * 桌面操控（computer use）Foundation Capability。
  *
- * 操控目标分两级：`own-window` 是 Astravia 自有窗口（免屏幕录制权限），`frontmost` 是最前应用
+ * 操控目标分两级：`own-window` 是 Astravia 自有窗口（免屏幕录制权限），`frontmost` 是其他应用
  * （跨应用：点击/打字需「辅助功能」，看屏需「屏幕录制」）。宿主拥有元素树/截屏/动作执行/权限，
  * 插件只通过 `ctx.desktopControl` facade 消费，不拥有原生权限或元素树的所有权。
  */
@@ -46,6 +46,8 @@ const desktopPermissionKindType = Type.Union([
 const desktopElementSnapshotInputType = Type.Object({
 	target: desktopTargetType,
 	interactiveOnly: Type.Optional(Type.Boolean()),
+	/** 新任务首次观察：允许重新绑定前台目标窗口。 */
+	fresh: Type.Optional(Type.Boolean()),
 });
 
 const desktopElementSnapshotType = Type.Object({
@@ -116,6 +118,15 @@ const desktopLaunchAppResultType = Type.Object({
 	message: Type.Optional(Type.String()),
 });
 
+const desktopCloseAppInputType = Type.Object({
+	name: Type.String({ minLength: 1, maxLength: 128 }),
+});
+
+const desktopCloseAppResultType = Type.Object({
+	closed: Type.Boolean(),
+	message: Type.Optional(Type.String()),
+});
+
 const desktopOverlayBoxType = Type.Object({
 	x: Type.Integer({ minimum: 0, maximum: 1000 }),
 	y: Type.Integer({ minimum: 0, maximum: 1000 }),
@@ -166,6 +177,8 @@ export type DesktopActInput = Readonly<Static<typeof desktopActInputType>>;
 export type DesktopActionResult = Readonly<Static<typeof desktopActionResultType>>;
 export type DesktopLaunchAppInput = Readonly<Static<typeof desktopLaunchAppInputType>>;
 export type DesktopLaunchAppResult = Readonly<Static<typeof desktopLaunchAppResultType>>;
+export type DesktopCloseAppInput = Readonly<Static<typeof desktopCloseAppInputType>>;
+export type DesktopCloseAppResult = Readonly<Static<typeof desktopCloseAppResultType>>;
 export type DesktopOverlayBox = Readonly<Static<typeof desktopOverlayBoxType>>;
 export type DesktopOverlayAnnotation = Readonly<Static<typeof desktopOverlayAnnotationType>>;
 export type DesktopOverlayInput = Readonly<Static<typeof desktopOverlayInputType>>;
@@ -177,6 +190,7 @@ const elementSnapshotInput = defineCapabilityInputSchema(desktopElementSnapshotI
 const screenSnapshotInput = defineCapabilityInputSchema(desktopScreenSnapshotInputType, { clean: true });
 const actInput = defineCapabilityInputSchema(desktopActInputType, { clean: true });
 const launchAppInput = defineCapabilityInputSchema(desktopLaunchAppInputType, { clean: true });
+const closeAppInput = defineCapabilityInputSchema(desktopCloseAppInputType, { clean: true });
 const overlayInput = defineCapabilityInputSchema(desktopOverlayInputType, { clean: true });
 const permissionRequestInput = defineCapabilityInputSchema(desktopPermissionRequestInputType, { clean: true });
 
@@ -184,6 +198,7 @@ const elementSnapshotOutput = defineCapabilityOutputSchema(desktopElementSnapsho
 const screenSnapshotOutput = defineCapabilityOutputSchema(desktopScreenSnapshotType, { clean: true });
 const actionResultOutput = defineCapabilityOutputSchema(desktopActionResultType, { clean: true });
 const launchAppOutput = defineCapabilityOutputSchema(desktopLaunchAppResultType, { clean: true });
+const closeAppOutput = defineCapabilityOutputSchema(desktopCloseAppResultType, { clean: true });
 const permissionStatusOutput = defineCapabilityOutputSchema(desktopPermissionStatusType, { clean: true });
 const permissionRequestOutput = defineCapabilityOutputSchema(desktopPermissionRequestResultType, { clean: true });
 const noInput = defineCapabilityNoInputSchema();
@@ -221,6 +236,14 @@ export const FOUNDATION_DESKTOP_CONTROL_CAPABILITIES = {
 		version: 1,
 		input: launchAppInput,
 		output: launchAppOutput,
+	}),
+	CLOSE_APP: defineCapability<DesktopCloseAppInput, DesktopCloseAppResult>({
+		id: "cap.foundation.astravia.desktop-control.close-app",
+		kind: "command",
+		layer: CAPABILITY_LAYERS.FOUNDATION,
+		version: 1,
+		input: closeAppInput,
+		output: closeAppOutput,
 	}),
 	PERMISSION_STATUS: defineCapability<undefined, DesktopPermissionStatus>({
 		id: "cap.foundation.astravia.desktop-control.permission-status",

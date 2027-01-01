@@ -1,5 +1,7 @@
 import type {
 	DesktopAction,
+	DesktopCloseAppInput,
+	DesktopCloseAppResult,
 	DesktopElement,
 	DesktopElementSnapshotInput,
 	DesktopLaunchAppInput,
@@ -11,6 +13,7 @@ import type {
 	DesktopTarget,
 } from "@astravia-org/capability-sdk";
 import { type DesktopControlEngine, DesktopControlError } from "./contracts.js";
+import { LinuxDesktopControlEngine } from "./linux-desktop-control-engine.js";
 import { NativeDesktopControlEngine } from "./native-desktop-control-engine.js";
 import { WindowsDesktopControlEngine } from "./windows-desktop-control-engine.js";
 
@@ -41,6 +44,10 @@ export class UnsupportedDesktopControlEngine implements DesktopControlEngine {
 		throw this.unsupported();
 	}
 
+	async closeApp(_input: DesktopCloseAppInput, _signal?: AbortSignal): Promise<DesktopCloseAppResult> {
+		return { closed: false, message: this.unsupported().message };
+	}
+
 	async permissionStatus(): Promise<DesktopPermissionStatus> {
 		return { supported: false, microphone: true, accessibility: false, screenRecording: false };
 	}
@@ -53,10 +60,12 @@ export class UnsupportedDesktopControlEngine implements DesktopControlEngine {
 
 /**
  * 按平台选择跨应用（frontmost）引擎：macOS 使用基于 appshot helper 的原生实现，
- * Windows 使用 UI Automation + SendInput 实现，其它平台返回不支持占位实现。
+ * Windows 使用 UI Automation + SendInput 实现，Linux 使用 xdotool + 屏幕截图兜底实现，
+ * 其它平台返回不支持占位实现。
  */
 export function createPlatformDesktopControlEngine(platform: NodeJS.Platform = process.platform): DesktopControlEngine {
 	if (platform === "darwin") return new NativeDesktopControlEngine();
 	if (platform === "win32") return new WindowsDesktopControlEngine();
+	if (platform === "linux") return new LinuxDesktopControlEngine();
 	return new UnsupportedDesktopControlEngine(platform);
 }

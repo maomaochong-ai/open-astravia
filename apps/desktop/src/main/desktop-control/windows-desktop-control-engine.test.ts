@@ -4,6 +4,7 @@ import { WINDOWS_DESKTOP_CONTROL_SCRIPT } from "./windows-desktop-control-script
 
 const overlay = vi.hoisted(() => ({
 	showCursorOverlay: vi.fn(),
+	cursorMetaForAction: vi.fn(() => ({ label: "点击", click: true })),
 	scheduleCursorOverlayHide: vi.fn(),
 	disposeCursorOverlay: vi.fn(),
 }));
@@ -182,8 +183,26 @@ describe("windows desktop control helpers", () => {
 		expect(WINDOWS_DESKTOP_CONTROL_SCRIPT).toContain("SendInput");
 		expect(WINDOWS_DESKTOP_CONTROL_SCRIPT).toContain("GetForegroundWindow");
 		expect(WINDOWS_DESKTOP_CONTROL_SCRIPT).toContain("Start-Process");
+		expect(WINDOWS_DESKTOP_CONTROL_SCRIPT).toContain("AppActivate");
 		expect(WINDOWS_DESKTOP_CONTROL_SCRIPT).toContain("CopyFromScreen");
+		expect(WINDOWS_DESKTOP_CONTROL_SCRIPT).toContain("'ControlType.Text' = 'text'");
+		expect(WINDOWS_DESKTOP_CONTROL_SCRIPT).toContain("ReadableRoles");
+		expect(WINDOWS_DESKTOP_CONTROL_SCRIPT).toContain("PostMouseClick");
+		expect(WINDOWS_DESKTOP_CONTROL_SCRIPT).toContain("InvokePattern");
 		expect(WINDOWS_DESKTOP_CONTROL_SCRIPT).toContain("KEYEVENTF_UNICODE");
+		expect(WINDOWS_DESKTOP_CONTROL_SCRIPT).toContain("$useForeground");
+		expect(WINDOWS_DESKTOP_CONTROL_SCRIPT).toContain("ShowWindow($handle, 4)");
+		expect(WINDOWS_DESKTOP_CONTROL_SCRIPT).not.toContain("ShowWindow($handle, 9)");
+		expect(WINDOWS_DESKTOP_CONTROL_SCRIPT).toContain("Restore-PreviousFocus -TargetPid");
+		expect(WINDOWS_DESKTOP_CONTROL_SCRIPT).toContain("Send-WindowBehind");
+		expect(WINDOWS_DESKTOP_CONTROL_SCRIPT).toContain("SetWindowPos");
+		expect(WINDOWS_DESKTOP_CONTROL_SCRIPT).toContain("request.mode -eq 'close'");
+		expect(WINDOWS_DESKTOP_CONTROL_SCRIPT).toContain("WindowPattern");
+		expect(WINDOWS_DESKTOP_CONTROL_SCRIPT).toContain("Close-TargetWindow");
+		expect(WINDOWS_DESKTOP_CONTROL_SCRIPT).toContain("GetFocusedWindow");
+		expect(WINDOWS_DESKTOP_CONTROL_SCRIPT).toContain("ClickAt");
+		expect(WINDOWS_DESKTOP_CONTROL_SCRIPT).toContain("-WindowStyle Minimized");
+		expect(WINDOWS_DESKTOP_CONTROL_SCRIPT).toContain("SwitchToThisWindow");
 	});
 });
 
@@ -234,6 +253,28 @@ describe("WindowsDesktopControlEngine", () => {
 			code: "engine_failed",
 			message: "Windows 跨应用截屏未返回图片",
 		});
+	});
+
+	it("positions only the virtual cursor overlay at the action target without moving the real pointer", async () => {
+		const { engine } = createEngine((request) => {
+			if (request.mode === "elements") {
+				return {
+					ok: true,
+					elements: [{ n: 0, role: "button", name: "登录", x: 200, y: 400, w: 200, h: 100 }],
+					window: { x: 100, y: 200, w: 1000, h: 800 },
+				};
+			}
+			return { ok: true };
+		});
+		await engine.elementSnapshot({ target: "frontmost" });
+		await engine.act({ target: "frontmost", action: { type: "click", point: { x: 500, y: 500 } } });
+		expect(overlay.showCursorOverlay).toHaveBeenLastCalledWith({ label: "点击", click: true }, { x: 600, y: 600 });
+		await engine.act({ target: "frontmost", action: { type: "click", element: 0 } });
+		expect(overlay.showCursorOverlay).toHaveBeenLastCalledWith({ label: "点击", click: true }, { x: 400, y: 560 });
+		await engine.act({ target: "frontmost", action: { type: "key", combo: "ctrl+a" } });
+		expect(overlay.showCursorOverlay).toHaveBeenLastCalledWith({ label: "点击", click: true }, { x: 400, y: 560 });
+		expect(WINDOWS_DESKTOP_CONTROL_SCRIPT).not.toContain("getCursorScreenPoint");
+		expect(WINDOWS_DESKTOP_CONTROL_SCRIPT).not.toMatch(/MoveTo\(\[int\]\$Point\.x/);
 	});
 
 	it("forwards normalized actions to the SendInput script and toggles the cursor overlay", async () => {
@@ -401,5 +442,101 @@ describe("WindowsDesktopControlEngine", () => {
 			code: "engine_failed",
 			message: expect.stringContaining("boom"),
 		});
+	});
+	it("pins the observed window identity across calls and never follows an unexpected foreground switch", async () => {
+		let foreground: { hwnd: string; pid: number } = { hwnd: "100", pid: 42 };
+		let wasForeground = true;
+		const { engine, requests } = createEngine((request) => {
+			if (request.mode === "launch") return { ok: true };
+			if (request.mode === "elements") {
+				return { ok: true, elements: [], window: { x: 0, y: 0, w: 800, h: 600, hwnd: "100", pid: 42 } };
+			}
+			if (request.mode === "screenshot") {
+				return {
+					ok: true,
+					dataUrl: "data:image/png;base64,AAAA",
+					window: { x: 0, y: 0, w: 800, h: 600, hwnd: "100", pid: 42 },
+				};
+			}
+			return { ok: true, foreground, wasForeground };
+		});
+		await engine.elementSnapshot({ target: "frontmost", fresh: true });
+		expect(requests.at(-1)?.request).not.toHaveProperty("expectedHwnd");
+		await engine.elementSnapshot({ target: "frontmost" });
+		expect(requests.at(-1)?.request).toMatchObject({ expectedHwnd: "100", expectedPid: 42 });
+		await engine.act({ target: "frontmost", action: { type: "key", combo: "ctrl+a" } });
+		expect(requests.at(-1)?.request).toMatchObject({ expectedHwnd: "100", expectedPid: 42 });
+
+		// Click opens a new window in the same app while target is foreground: follow it.
+		foreground = { hwnd: "200", pid: 42 };
+		await engine.act({ target: "frontmost", action: { type: "click", point: { x: 100, y: 100 } } });
+		foreground = { hwnd: "200", pid: 42 };
+		await engine.act({ target: "frontmost", action: { type: "scroll", dy: 120 } });
+		expect(requests.at(-1)?.request).toMatchObject({ expectedHwnd: "200", expectedPid: 42 });
+
+		// While the target runs in background, the user's foreground window must never replace the pin.
+		wasForeground = false;
+		foreground = { hwnd: "900", pid: 7 };
+		await engine.act({ target: "frontmost", action: { type: "click", point: { x: 100, y: 100 } } });
+		wasForeground = true;
+		foreground = { hwnd: "200", pid: 42 };
+		await engine.act({ target: "frontmost", action: { type: "key", combo: "escape" } });
+		expect(requests.at(-1)?.request).toMatchObject({ expectedHwnd: "200", expectedPid: 42 });
+
+		// Launch pins the newly opened window; fresh observation rebinds a new task.
+		await engine.launchApp({ name: "Calculator" });
+		foreground = { hwnd: "300", pid: 50 };
+		await engine.elementSnapshot({ target: "frontmost" });
+		expect(requests.at(-1)?.request).not.toHaveProperty("expectedHwnd");
+		await engine.elementSnapshot({ target: "frontmost", fresh: true });
+		expect(requests.at(-1)?.request).not.toHaveProperty("expectedHwnd");
+	});
+
+	it("closes apps by name through the script and drops the pinned target only after success", async () => {
+		const { engine, requests } = createEngine((request) => {
+			if (request.mode === "close") return { ok: true, closed: true, count: 1 };
+			return {
+				ok: true,
+				window: { x: 0, y: 0, w: 800, h: 600, hwnd: "4242", pid: 77 },
+				foreground: { hwnd: "4242", pid: 77 },
+				wasForeground: true,
+			};
+		});
+		await engine.elementSnapshot({ target: "frontmost" });
+		expect(engine.frontmostWindowOwnerHwnd()).toBe("4242");
+		await engine.act({ target: "frontmost", action: { type: "click", point: { x: 500, y: 500 } } });
+		expect(overlay.showCursorOverlay).toHaveBeenLastCalledWith(
+			{ label: "点击", click: true },
+			{ x: 400, y: 300 },
+			{ ownerHwnd: "4242" },
+		);
+
+		const closed = await engine.closeApp({ name: "Notepad" });
+		expect(closed).toEqual({ closed: true });
+		expect(requests.at(-1)?.request).toEqual({ mode: "close", name: "Notepad" });
+		expect(engine.frontmostWindowOwnerHwnd()).toBeNull();
+
+		const missing = createEngine(() => ({ ok: false, error: "app-not-found", message: "no open window matched" }));
+		await expect(missing.engine.closeApp({ name: "Notepad" })).resolves.toEqual({
+			closed: false,
+			message: "no open window matched",
+		});
+	});
+
+	it("script operates the pinned target in background without following the user's window", () => {
+		expect(WINDOWS_DESKTOP_CONTROL_SCRIPT).toContain("Get-TargetContext");
+		expect(WINDOWS_DESKTOP_CONTROL_SCRIPT).toContain("target-lost");
+		expect(WINDOWS_DESKTOP_CONTROL_SCRIPT).toContain("ChildWindowFromPointEx");
+		expect(WINDOWS_DESKTOP_CONTROL_SCRIPT).toContain("PrintWindow");
+		expect(WINDOWS_DESKTOP_CONTROL_SCRIPT).toContain("PostText");
+		expect(WINDOWS_DESKTOP_CONTROL_SCRIPT).toContain("PostKey");
+		expect(WINDOWS_DESKTOP_CONTROL_SCRIPT).toContain("wasForeground");
+		expect(WINDOWS_DESKTOP_CONTROL_SCRIPT).toContain(
+			"Sort-Object @{ Expression = { $_.Score }; Ascending = $true }, @{ Expression = { $_.Area }; Ascending = $false }",
+		);
+		expect(WINDOWS_DESKTOP_CONTROL_SCRIPT).toContain("title bar; refusing to move the window");
+		expect(WINDOWS_DESKTOP_CONTROL_SCRIPT).not.toContain("foreground-changed");
+		expect(WINDOWS_DESKTOP_CONTROL_SCRIPT).not.toContain("refusing to touch the current window");
+		expect(WINDOWS_DESKTOP_CONTROL_SCRIPT).not.toContain("WindowFromPoint(");
 	});
 });

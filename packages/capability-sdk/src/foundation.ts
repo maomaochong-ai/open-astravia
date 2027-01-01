@@ -47,6 +47,8 @@ export {
 	type DesktopActInput,
 	type DesktopAction,
 	type DesktopActionResult,
+	type DesktopCloseAppInput,
+	type DesktopCloseAppResult,
 	type DesktopElement,
 	type DesktopElementSnapshot,
 	type DesktopElementSnapshotInput,

@@ -12,9 +12,16 @@ vi.mock("./windows-desktop-control-engine.js", () => ({
 	},
 }));
 
+vi.mock("./linux-desktop-control-engine.js", () => ({
+	LinuxDesktopControlEngine: class LinuxDesktopControlEngineStub {
+		readonly engineKind = "linux";
+	},
+}));
+
 const { createPlatformDesktopControlEngine, UnsupportedDesktopControlEngine } = await import(
 	"./platform-desktop-control-engine.js"
 );
+const { LinuxDesktopControlEngine } = await import("./linux-desktop-control-engine.js");
 const { NativeDesktopControlEngine } = await import("./native-desktop-control-engine.js");
 const { WindowsDesktopControlEngine } = await import("./windows-desktop-control-engine.js");
 
@@ -27,11 +34,16 @@ describe("createPlatformDesktopControlEngine", () => {
 		expect(createPlatformDesktopControlEngine("win32")).toBeInstanceOf(WindowsDesktopControlEngine);
 	});
 
+	it("routes Linux to the X11 xdotool fallback engine", () => {
+		expect(createPlatformDesktopControlEngine("linux")).toBeInstanceOf(LinuxDesktopControlEngine);
+	});
+
 	it("returns an unsupported engine on other platforms", async () => {
-		const engine = createPlatformDesktopControlEngine("linux");
+		const engine = createPlatformDesktopControlEngine("freebsd");
 		expect(engine).toBeInstanceOf(UnsupportedDesktopControlEngine);
 		expect(engine).not.toBeInstanceOf(NativeDesktopControlEngine);
 		expect(engine).not.toBeInstanceOf(WindowsDesktopControlEngine);
+		expect(engine).not.toBeInstanceOf(LinuxDesktopControlEngine);
 
 		await expect(engine.permissionStatus()).resolves.toEqual({
 			supported: false,

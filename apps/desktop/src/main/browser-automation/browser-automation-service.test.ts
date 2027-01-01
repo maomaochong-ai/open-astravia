@@ -18,6 +18,11 @@ class FakeBrowserEngine implements BrowserEngine {
 	url = "about:blank";
 	nextActionUrl?: string;
 	readonly calls: string[] = [];
+	readonly pointers: {
+		point: { x: number; y: number; width: number; height: number };
+		click: boolean;
+		label?: string;
+	}[] = [];
 
 	async navigate(_session: BrowserEngineSession, url: string): Promise<BrowserEnginePageResult> {
 		this.calls.push("navigate");
@@ -44,6 +49,19 @@ class FakeBrowserEngine implements BrowserEngine {
 		this.calls.push("act");
 		this.url = this.nextActionUrl ?? this.url;
 		return { url: this.url, output: "ok" };
+	}
+
+	async elementBox(_session: BrowserEngineSession, target: string) {
+		this.calls.push(`box:${target}`);
+		return { x: 100, y: 200, width: 80, height: 32 };
+	}
+
+	async showPointer(
+		_session: BrowserEngineSession,
+		feedback: { point: { x: number; y: number; width: number; height: number }; click: boolean; label?: string },
+	) {
+		this.calls.push("pointer");
+		this.pointers.push(feedback);
 	}
 
 	async close(): Promise<void> {
@@ -126,6 +144,37 @@ describe("BrowserAutomationService", () => {
 		const logCalls = [logger.info, logger.warn, logger.error].flatMap((method) => vi.mocked(method).mock.calls);
 		expect(JSON.stringify(logCalls)).not.toContain("DO_NOT_LOG_THIS");
 		expect(JSON.stringify(logCalls)).not.toContain("token=hidden");
+	});
+
+	it("captures the element box before clicking and shows in-page pointer feedback at that point", async () => {
+		const session = await service.createSession({ namespace: "publisher", allowedHosts: ["example.com"] });
+		await service.navigate({ namespace: "publisher", sessionId: session.id, url: "https://example.com/editor" });
+		const snapshot = await service.snapshot({ namespace: "publisher", sessionId: session.id });
+		await service.act({
+			namespace: "publisher",
+			sessionId: session.id,
+			snapshotRevision: snapshot.revision,
+			cursorLabel: "点击",
+			action: { type: "click", target: "@e1" },
+		});
+		expect(engine.calls).toEqual(["navigate", "snapshot", "box:@e1", "act", "pointer"]);
+		expect(engine.pointers).toEqual([
+			{ point: { x: 100, y: 200, width: 80, height: 32 }, click: true, label: "点击" },
+		]);
+	});
+
+	it("does not show pointer feedback when no label is requested", async () => {
+		const session = await service.createSession({ namespace: "publisher", allowedHosts: ["example.com"] });
+		await service.navigate({ namespace: "publisher", sessionId: session.id, url: "https://example.com/editor" });
+		const snapshot = await service.snapshot({ namespace: "publisher", sessionId: session.id });
+		await service.act({
+			namespace: "publisher",
+			sessionId: session.id,
+			snapshotRevision: snapshot.revision,
+			action: { type: "click", target: "@e1" },
+		});
+		expect(engine.calls).toEqual(["navigate", "snapshot", "act"]);
+		expect(engine.pointers).toEqual([]);
 	});
 
 	it("reports runtime readiness instead of creating a partial session", async () => {

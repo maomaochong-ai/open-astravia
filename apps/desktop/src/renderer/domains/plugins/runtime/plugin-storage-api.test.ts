@@ -8,6 +8,11 @@ const storageReadSnapshot = vi.fn(async () => ({
 	files: { "city.json": "city", "project.json": "project" },
 }));
 const storageCommit = vi.fn(async () => ({ revision: "revision-2", changedPaths: ["city.json"] }));
+const storagePutBlobFromPath = vi.fn(async (sessionId: string, input: { path: string; mimeType: string }) => ({
+	id: "blob-1",
+	url: `astravia-media://${sessionId}/${input.path}`,
+	mimeType: input.mimeType,
+}));
 const storageDeleteBlob = vi.fn(async () => undefined);
 
 describe("plugin storage API", () => {
@@ -18,6 +23,7 @@ describe("plugin storage API", () => {
 		storageReadFile,
 		storageReadSnapshot,
 		storageCommit,
+		storagePutBlobFromPath,
 		storageDeleteBlob,
 	} as unknown as PluginStorageBridge;
 
@@ -30,6 +36,19 @@ describe("plugin storage API", () => {
 		await storage.deleteBlob("source-1");
 		expect(requireWrite).toHaveBeenCalledOnce();
 		expect(storageDeleteBlob).toHaveBeenCalledWith("session-1", "source-1");
+	});
+
+	it("forwards path-based large-file imports without base64 data", async () => {
+		const storage = createPluginStorageApi("session-1", bridge, requireRead, requireWrite);
+		await expect(
+			storage.putBlobFromPath?.({ id: "blob-1", path: "C:/media/large.mp4", mimeType: "video/mp4" }),
+		).resolves.toMatchObject({ id: "blob-1", mimeType: "video/mp4" });
+		expect(requireWrite).toHaveBeenCalledOnce();
+		expect(storagePutBlobFromPath).toHaveBeenCalledWith("session-1", {
+			id: "blob-1",
+			path: "C:/media/large.mp4",
+			mimeType: "video/mp4",
+		});
 	});
 
 	it("uses an explicit encoding for file reads and maps single writes to commit", async () => {

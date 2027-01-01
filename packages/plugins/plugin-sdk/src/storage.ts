@@ -23,6 +23,13 @@ export interface PluginPutBlobFromFileInput {
 	mimeType: string;
 }
 
+export interface PluginPutBlobFromPathInput {
+	id?: string;
+	/** Authorized filesystem path; the host copies the file without transferring its bytes. */
+	path: string;
+	mimeType: string;
+}
+
 export type PluginStorageEncoding = "utf8" | "base64";
 
 export interface PluginStorageWrite {
@@ -80,6 +87,12 @@ export interface PluginStorageApi {
 	putBlob(input: PluginPutBlobInput): Promise<PluginStoredBlobRef>;
 	/** Copy a user-selected or dropped filesystem file without carrying its bytes through the renderer. */
 	putBlobFromFile(input: PluginPutBlobFromFileInput): Promise<PluginStoredBlobRef>;
+	/**
+	 * Copy an authorized filesystem file into this plugin's blob storage without passing its
+	 * bytes through the renderer. Optional for older hosts; callers should fall back to
+	 * readBinaryFile + putBlob when absent.
+	 */
+	putBlobFromPath?(input: PluginPutBlobFromPathInput): Promise<PluginStoredBlobRef>;
 	readBlob(id: string): Promise<PluginStoredBlob | null>;
 	getBlobRef(id: string): Promise<PluginStoredBlobRef | null>;
 	/** Permanently delete one blob owned by this plugin namespace. */

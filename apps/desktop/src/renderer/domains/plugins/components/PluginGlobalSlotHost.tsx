@@ -17,7 +17,9 @@ import {
 	pluginInputActionsAtom,
 	pluginHeaderActionsAtom,
 	pluginNewSessionContextsAtom,
+	pluginRecordViewsAtom,
 	type RegisteredNewSessionContext,
+	type RegisteredRecordView,
 	pluginToolCallSlotsAtom,
 	pluginTurnCardsAtom,
 	pluginWorkspaceViewsAtom,
@@ -92,6 +94,7 @@ export function PluginGlobalSlotHost(): JSX.Element | null {
 	const setCardRenderers = useSetAtom(pluginCardRenderersAtom);
 	const setToolCallSlots = useSetAtom(pluginToolCallSlotsAtom);
 	const setTurnCards = useSetAtom(pluginTurnCardsAtom);
+	const setRecordViews = useSetAtom(pluginRecordViewsAtom);
 	const setWorkspaceViews = useSetAtom(pluginWorkspaceViewsAtom);
 	const setPluginI18n = useSetAtom(pluginI18nByIdAtom);
 	const publishRemoteViewSlots = useMemo(createRemoteViewSlotPublisher, []);
@@ -507,6 +510,19 @@ export function PluginGlobalSlotHost(): JSX.Element | null {
 		if (workspaceViews.length > 0 || !hostLoading) setWorkspaceViews(workspaceViews);
 	}, [plugins, revision, hostLoading, setWorkspaceViews]);
 
+	// Publish conversation-area record readers rendered by the /record route.
+	useEffect(() => {
+		const recordViews: RegisteredRecordView[] = plugins.flatMap((plugin) =>
+			plugin.recordViews.map((view) => ({
+				pluginId: plugin.id,
+				pluginName: plugin.name,
+				recordType: view.recordType,
+				component: view.component,
+			})),
+		);
+		if (recordViews.length > 0 || !hostLoading) setRecordViews(recordViews);
+	}, [plugins, revision, hostLoading, setRecordViews]);
+
 	// Host unmount only: clear published contributions.
 	useEffect(() => {
 		return () => {
@@ -523,6 +539,7 @@ export function PluginGlobalSlotHost(): JSX.Element | null {
 			setCardRenderers([]);
 			setToolCallSlots([]);
 			setTurnCards([]);
+			setRecordViews([]);
 			setWorkspaceViews([]);
 			setPluginI18n({});
 		};
@@ -540,6 +557,7 @@ export function PluginGlobalSlotHost(): JSX.Element | null {
 		setCardRenderers,
 		setToolCallSlots,
 		setTurnCards,
+		setRecordViews,
 		setWorkspaceViews,
 		setPluginI18n,
 	]);

@@ -323,6 +323,9 @@ export function registerPluginExecutionIpc(): () => void {
 	ipcMain.handle(PLUGIN_EXECUTION_CHANNELS.STORAGE_PUT_BLOB_FROM_FILE, (_event, sessionId: unknown, input: unknown) =>
 		capabilityAdapter.putStorageBlobFromFile(asPluginId(sessionId), input),
 	);
+	ipcMain.handle(PLUGIN_EXECUTION_CHANNELS.STORAGE_PUT_BLOB_FROM_PATH, (_event, sessionId: unknown, input: unknown) =>
+		capabilityAdapter.putStorageBlobFromPath(asPluginId(sessionId), input),
+	);
 	ipcMain.handle(PLUGIN_EXECUTION_CHANNELS.STORAGE_READ_BLOB, (_event, sessionId: unknown, blobId: unknown) =>
 		capabilityAdapter.readStorageBlob(asPluginId(sessionId), asPluginId(blobId)),
 	);

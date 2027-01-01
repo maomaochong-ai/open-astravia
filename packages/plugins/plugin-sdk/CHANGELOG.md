@@ -4,6 +4,16 @@ All notable changes to `@astravia-org/plugin-sdk` are documented in this file.
 
 ## [Unreleased]
 
+- 新增 `ctx.speech.speak(text)`，需要 Plugin API `^2.31.0` 与 `speech.input` 权限：插件调用宿主系统语音合成播报简短回复（Windows 使用 System.Speech，macOS 使用 `say`，Linux 使用 `spd-say`/`espeak`），新播报会打断旧播报；旧宿主没有该方法，使用前判空或回退到浏览器语音。
+
+- `PluginRecordViewProps` 新增 `renderMessageList(messages)`，需要 Plugin API `^2.31.0`：记录页用宿主会话的消息列表渲染用户/助手消息（气泡、Markdown、流式阶段与滚动），插件不再自己画消息卡片。
+
+- 新增 `ctx.desktopControl.closeApp({ name })`，需要 Plugin API `^2.30.0` 与 `desktop-control.frontmost` 权限：按应用名关闭已打开的外部应用窗口（Windows 通过 UI Automation / WM_CLOSE，macOS 通过 System Events，Linux 通过 xdotool），不激活目标应用、不抢用户当前焦点；找不到窗口或应用拒绝关闭时返回 `{ closed: false, message }`，旧宿主没有该方法，使用前判空或提高 `pluginApiVersion`。`DesktopControlService` 与 `ctx.desktopControl` 同步提供。
+
+- 新增 `ctx.ui.registerRecordView` / `ctx.ui.openRecordView` 与 `PluginConversationTurn.recordRef`，需要 Plugin API `^2.29.0`：插件可在宿主对话区打开独立的只读记录页（路由自带返回与右侧活动面板），回合结果卡片也能直接跳到对应记录，不必把详情塞进活动面板或新增活动标签。注册与打开需要 `ui.slot.activity-tab` 权限；旧宿主没有这两个方法，使用前判断。
+
+- 新增 `ctx.conversation.presentTurn(turn, options?)`（及 `PluginConversationTurn` 等类型），需要 Plugin API `^2.28.0` 与 `agent.session.write`：插件可在会话时间线发布只读的最终结果卡片（如 Farsight 的任务结果），不会进入模型上下文；`persist: true` 时宿主把卡片作为会话自定义元数据保存，重开会话仍可恢复。旧宿主没有该方法，使用前判断或提高 `pluginApiVersion`。插件应只在任务结束后发布最终结果，运行过程留在自己的活动面板里。
+
 - `useActivityTab()` 新增 `layout`，需要 Plugin API `^2.26.0`：活动面板标签卡可以知道自己此刻是停靠在对话右侧（`docked`）、在独立模式里占满页面（`standalone`），还是被拖成了浮窗（`floating`），切换时组件原地重渲染、状态保留。独立模式下同一个面板既可能是右侧窄栏也可能是整页，此前插件只能靠量宽度去猜。旧宿主上这个字段是 `undefined`，按 `docked` 处理即可。
 - `ctx.ui.registerActivityTab` 新增 `conversationDock`，需要 Plugin API `^2.26.0`：声明 `true` 的标签卡在独立模式里占满页面时，宿主把当前会话的输入框浮在它底部，用户边看边和 agent 对话，不用切回「对话」标签。输入框、消息流、提问与审批都是宿主那一份，插件不用自己写。缺省不显示，旧宿主忽略。传对象可以调整位置、宽高、给自己工具条留的边距、默认展开还是收起、圆角、底色和气泡颜色。
 - `useActivityTab()` 新增 `setConversationDockVisible`，需要 Plugin API `^2.27.0`：面板切到不需要对话的模式时，传 `false` 临时隐藏用 `conversationDock` 声明的悬浮对话；agent 在等用户回答或授权时仍会露出来。旧宿主上是 `undefined`。

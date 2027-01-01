@@ -1,5 +1,7 @@
 import type {
 	DesktopAction,
+	DesktopCloseAppInput,
+	DesktopCloseAppResult,
 	DesktopElement,
 	DesktopElementSnapshotInput,
 	DesktopLaunchAppInput,
@@ -35,8 +37,11 @@ export interface DesktopControlEngine {
 	screenSnapshot(input: DesktopScreenSnapshotInput, signal?: AbortSignal): Promise<string>;
 	act(input: { target: DesktopTarget; action: DesktopAction }, signal?: AbortSignal): Promise<void>;
 	launchApp(input: DesktopLaunchAppInput, signal?: AbortSignal): Promise<DesktopLaunchAppResult>;
+	closeApp(input: DesktopCloseAppInput, signal?: AbortSignal): Promise<DesktopCloseAppResult>;
 	/** 最近一次 frontmost 元素快照使用的窗口边界（平台原生坐标），用于跨应用引导浮层定位。 */
 	frontmostWindowBounds?(signal?: AbortSignal): Promise<DesktopWindowBounds | null>;
+	/** 最近一次 frontmost 目标窗口的原生句柄（Windows），用于把标注浮层插入目标窗口的层级。 */
+	frontmostWindowOwnerHwnd?(): string | null;
 	permissionStatus(signal?: AbortSignal): Promise<DesktopPermissionStatus>;
 	permissionRequest(
 		input: DesktopPermissionRequestInput,

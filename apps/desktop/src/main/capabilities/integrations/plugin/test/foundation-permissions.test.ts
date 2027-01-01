@@ -36,6 +36,26 @@ describe("PluginCapabilityAdapter foundation permissions", () => {
 		);
 	});
 
+	it("requires fs.read before previewing or copying a path into plugin storage", async () => {
+		const access = new RecordingAccessFactory();
+		const adapter = new PluginCapabilityAdapter(access, {
+			isOfficialPlugin: () => false,
+			resolvePermissions: () => [PLUGIN_CAPABILITY_PERMISSIONS.STORAGE_WRITE],
+		});
+		const sessionId = adapter.openSession("storage-only");
+
+		await expect(
+			adapter.putStorageBlobFromPath(sessionId, {
+				path: "C:/media/large.mp4",
+				mimeType: "video/mp4",
+			}),
+		).rejects.toMatchObject({ code: CAPABILITY_ERROR_CODES.ACCESS_DENIED });
+		await expect(adapter.getPreviewUrl(sessionId, "C:/media/large.mp4")).rejects.toMatchObject({
+			code: CAPABILITY_ERROR_CODES.ACCESS_DENIED,
+		});
+		expect(access.invocations).toEqual([]);
+	});
+
 	it("maps network and namespaced storage permissions to exact capability grants", async () => {
 		const access = new RecordingAccessFactory();
 		let permissions: readonly string[] = [

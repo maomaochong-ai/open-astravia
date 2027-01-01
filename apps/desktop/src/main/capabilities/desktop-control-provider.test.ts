@@ -17,6 +17,7 @@ function service(overrides: Partial<DesktopControlCapabilityService> = {}): Desk
 		})),
 		act: vi.fn(async (input) => ({ target: input.target, revision: 3 })),
 		launchApp: vi.fn(async () => ({ launched: true })),
+		closeApp: vi.fn(async () => ({ closed: true })),
 		overlay: vi.fn(async () => undefined),
 		permissionStatus: vi.fn(async () => ({
 			supported: true,
@@ -49,6 +50,14 @@ describe("desktop control capability provider", () => {
 					{ signal: new AbortController().signal, traceId: "dc-act" },
 				),
 			).resolves.toMatchObject({ revision: 3 });
+			await expect(
+				hub.invoke(
+					FOUNDATION_DESKTOP_CONTROL_CAPABILITIES.CLOSE_APP,
+					{ name: "Notepad" },
+					{ signal: new AbortController().signal, traceId: "dc-close" },
+				),
+			).resolves.toEqual({ closed: true });
+			expect(control.closeApp).toHaveBeenCalledWith({ name: "Notepad" }, expect.anything());
 			expect(control.act).toHaveBeenCalledOnce();
 		} finally {
 			registration.dispose();

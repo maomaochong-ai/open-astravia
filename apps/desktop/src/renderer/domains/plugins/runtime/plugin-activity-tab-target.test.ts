@@ -9,6 +9,11 @@ import {
 	attachedPluginTabsAtom,
 	mountedActivityWorkspacesAtom,
 } from "@shared/store/atoms";
+import {
+	standaloneActivityByScopeAtom,
+	standaloneActivityHostAtom,
+	standaloneActivityViewAtom,
+} from "@shared/store/standalone-activity-atoms";
 import { getDefaultStore } from "jotai";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PluginLocalContributions } from "./plugin-local-contributions";
@@ -53,6 +58,8 @@ describe("activity-tab command target cwd", () => {
 		store.set(activityPanelTabByProjectAtom, new Map());
 		store.set(activityPanelOpenAtom, false);
 		store.set(mountedActivityWorkspacesAtom, []);
+		store.set(standaloneActivityHostAtom, null);
+		store.set(standaloneActivityByScopeAtom, new Map());
 	});
 
 	it("writes attach and active-tab state to an explicit background session cwd", () => {
@@ -69,9 +76,36 @@ describe("activity-tab command target cwd", () => {
 		expect(store.get(activityPanelTabByProjectAtom).has(FOREGROUND_CWD)).toBe(false);
 		expect(store.get(activityPanelOpenAtom)).toBe(true);
 		expect(info).toHaveBeenCalledWith(
-			'[activity-tab] opened {"pluginId":"demo-plugin","tabId":"canvas","alreadyAttached":true,"widthRequested":true}',
+			'[activity-tab] opened {"pluginId":"demo-plugin","tabId":"canvas","alreadyAttached":true,"activating":false,"widthRequested":true}',
 		);
 		expect(info.mock.calls.flat().join(" ")).not.toContain(TOOL_SESSION_CWD);
+	});
+
+	it("adds and focuses the plugin tab in the standalone tab strip instead of opening the docked panel", () => {
+		const store = getDefaultStore();
+		store.set(standaloneActivityHostAtom, {
+			scope: "session-a",
+			workspaceId: FOREGROUND_CWD,
+			tabs: [
+				{ key: "file", label: "Files" },
+				{ key: "plugin:demo-plugin:canvas", label: "Canvas" },
+			],
+			offBar: [],
+		});
+		store.set(
+			standaloneActivityByScopeAtom,
+			new Map([["session-a", { enabled: true, keys: ["file"], active: null }]]),
+		);
+		const ui = createUi();
+
+		ui.openActivityTab("canvas");
+
+		expect(store.get(standaloneActivityViewAtom)).toMatchObject({
+			enabled: true,
+			active: "plugin:demo-plugin:canvas",
+		});
+		expect(store.get(standaloneActivityViewAtom).tabs.map((tab) => tab.key)).toContain("plugin:demo-plugin:canvas");
+		expect(store.get(activityPanelOpenAtom)).toBe(false);
 	});
 
 	it("preserves the current-conversation fallback for existing callers", () => {

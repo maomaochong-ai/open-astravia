@@ -23,13 +23,14 @@ import type {
 import { resolveCatalogKey, resolvePluginText } from "@astravia-org/plugin-sdk";
 import type { InstalledPlugin } from "@preload/api";
 import { i18n } from "@shared/i18n";
-import { activeSessionAtom, languageAtom, openUrlInBrowserAtom } from "@shared/store/atoms";
+import { activeSessionAtom, languageAtom, newSessionContextCwdAtom, openUrlInBrowserAtom } from "@shared/store/atoms";
 import { projectsAtom } from "@shared/store/project-atoms";
 import { showToast } from "@shared/store/toast-atoms";
 import { getDefaultStore } from "jotai";
 import { router } from "../../../router";
 import { prepareSubagentRecord } from "../../conversation/services/open-subagent-record";
 import { normalizeBrowserOpenUrl } from "./browser-open-policy";
+import { createBuiltinBrowserAutomation } from "./builtin-browser-bridge";
 import { trackActivationDisposable } from "./plugin-activation-disposables";
 import {
 	pluginHostBridge,
@@ -63,6 +64,10 @@ export function createConversationApi(plugin: InstalledPlugin, disposers: Array<
 			permissions.require("agent.session.write");
 			pluginHostBridge.conversation.insertText(text);
 		},
+		presentTurn: async (turn, options) => {
+			permissions.require("agent.session.write");
+			await pluginHostBridge.conversation.presentTurn?.(turn, options);
+		},
 		getWorkspaceCwd: () => {
 			permissions.require("agent.session.write");
 			const store = getDefaultStore();
@@ -73,6 +78,10 @@ export function createConversationApi(plugin: InstalledPlugin, disposers: Array<
 				const hash = window.location.hash.replace(/^#/, "");
 				const queryStart = hash.indexOf("?");
 				const pathname = queryStart >= 0 ? hash.slice(0, queryStart) : hash;
+				if (pathname.startsWith("/new-session")) {
+					const contextCwd = store.get(newSessionContextCwdAtom);
+					if (contextCwd) return contextCwd;
+				}
 				if (queryStart >= 0) {
 					const raw = new URLSearchParams(hash.slice(queryStart + 1)).get("cwd");
 					if (raw) {
@@ -186,6 +195,10 @@ export function createFsApi(
 		readBinaryFile: (filePath) => {
 			permissions.require("fs.read");
 			return filesystem.readBinaryFile(capabilitySessionId, filePath);
+		},
+		getPreviewUrl: (filePath, options) => {
+			permissions.require("fs.read");
+			return filesystem.getPreviewUrl(capabilitySessionId, filePath, options);
 		},
 		writeFile: (filePath, content, encoding) => {
 			permissions.require("fs.write");
@@ -317,6 +330,7 @@ export function createPluginSecretsApi(
 export function createBrowserApi(plugin: InstalledPlugin, capabilitySessionId: string): PluginBrowserApi {
 	const permissions = createPermissionApi(plugin);
 	const browser = window.astravia.plugins.internalCapabilities.browser;
+	const builtinAutomation = createBuiltinBrowserAutomation(plugin.allowedBrowserHosts);
 	return {
 		open: (url) => {
 			permissions.require("browser.open");
@@ -324,6 +338,20 @@ export function createBrowserApi(plugin: InstalledPlugin, capabilitySessionId: s
 			const store = getDefaultStore();
 			if (!store.get(activeSessionAtom)) throw new Error("Cannot open browser without an active session");
 			store.set(openUrlInBrowserAtom, normalizedUrl);
+		},
+		builtin: {
+			open: (url) => {
+				permissions.require("browser.open");
+				return builtinAutomation.open(url);
+			},
+			snapshot: (options) => {
+				permissions.require("browser.read");
+				return builtinAutomation.snapshot(options);
+			},
+			act: (action, options) => {
+				permissions.require("browser.interact");
+				return builtinAutomation.act(action, options);
+			},
 		},
 		runtime: {
 			status: () => {
@@ -394,6 +422,10 @@ export function createDesktopControlApi(plugin: InstalledPlugin, capabilitySessi
 			permissions.require("desktop-control.frontmost");
 			return desktopControl.launchApp(capabilitySessionId, input);
 		},
+		closeApp: (input) => {
+			permissions.require("desktop-control.frontmost");
+			return desktopControl.closeApp(capabilitySessionId, input);
+		},
 		overlay: (input) => {
 			permissions.require(input.target === "frontmost" ? "desktop-control.frontmost" : "desktop-control.observe");
 			return desktopControl.overlay(capabilitySessionId, input);
@@ -431,6 +463,13 @@ export function createSpeechApi(plugin: InstalledPlugin, disposers: Array<() => 
 		cancel: (sessionId) => {
 			permissions.require("speech.input");
 			return window.astravia.speechInput.cancel(sessionId);
+		},
+		speak: (text) => {
+			permissions.require("speech.input");
+			if (typeof window.astravia.speechInput.speak !== "function") {
+				return Promise.reject(new Error("Speech output is unavailable in this host"));
+			}
+			return window.astravia.speechInput.speak(text);
 		},
 		onEvent: (listener) => {
 			permissions.require("speech.input");
@@ -478,6 +517,10 @@ export function createDownloadsApi(plugin: InstalledPlugin, disposers: Array<() 
 		getDefaultDir: () => {
 			permissions.require("downloads.manage");
 			return window.astravia.downloads.getDefaultDir();
+		},
+		resolveModelSources: (request) => {
+			permissions.require("downloads.manage");
+			return window.astravia.downloads.resolveModelSources(request);
 		},
 		onEvent: (listener) => {
 			permissions.require("downloads.manage");

@@ -1,6 +1,7 @@
 import type { PluginOfficialApi } from "@astravia-org/plugin-sdk";
 import { i18n } from "@shared/i18n";
 import { prefillNewSessionInputDraft } from "@shared/store/session-input-draft";
+import { revealNewSessionTab } from "@shared/store/standalone-activity-atoms";
 import { isAppearanceUiThemeEnabled } from "../../../../shared/feature-flags";
 import {
 	SETTINGS_SECTIONS,
@@ -404,8 +405,9 @@ export function createOfficialNavigationApi(capabilitySessionId: string): Plugin
 				const target = resolveOfficialNavigationOpen(input);
 				// 草稿必须先于跳转写入：新会话页挂载时按 cwd 恢复草稿，跳转后再写会被它盖掉。
 				const draft = input.draft?.trim() ? input.draft : "";
-				if (draft && isNewSessionResolution(target.resolved)) {
-					prefillNewSessionInputDraft(target.resolved.cwd, draft);
+				if (isNewSessionResolution(target.resolved)) {
+					if (draft) prefillNewSessionInputDraft(target.resolved.cwd, draft);
+					revealNewSessionTab(target.resolved.cwd);
 				}
 				openOfficialHashPath(target.hashPath);
 				return { type: "open", resolved: target.resolved };
