@@ -94,12 +94,17 @@ export class WebSocketRemoteTransport implements RemoteTransport {
 		this.handlers = handlers;
 		const socket = this.socket ?? this.createSocket(this.url, buildProtocols(this.options));
 		this.socket = socket;
-		socket.onmessage = (event) => this.handleMessage(event.data);
+		socket.onmessage = (event) => {
+			if (this.socket !== socket) return;
+			this.handleMessage(event.data, socket);
+		};
+		if (socket.readyState !== WEBSOCKET_OPEN) await this.waitOpen(socket);
 		socket.onclose = (event) => {
+			if (this.socket !== socket) return;
+			this.socket = undefined;
 			this.stopWatch();
 			this.handlers?.onClose(event.reason, event.code);
 		};
-		if (socket.readyState !== WEBSOCKET_OPEN) await this.waitOpen(socket);
 		this.startWatch(socket);
 	}
 
@@ -120,29 +125,40 @@ export class WebSocketRemoteTransport implements RemoteTransport {
 	private waitOpen(socket: RemoteWebSocket): Promise<void> {
 		const timeoutMs = this.options.connectTimeoutMs;
 		return new Promise<void>((resolve, reject) => {
-			const timer =
-				timeoutMs && timeoutMs > 0
-					? setTimeout(() => {
-							this.socket = undefined;
-							discard(socket);
-							reject(new Error("remote websocket did not open in time"));
-						}, timeoutMs)
-					: undefined;
+			let settled = false;
+			let timer: ReturnType<typeof setTimeout> | undefined;
+			const cleanup = () => {
+				if (timer) clearTimeout(timer);
+				socket.onopen = null;
+				socket.onerror = null;
+				socket.onclose = null;
+			};
+			const fail = (message: string) => {
+				if (settled) return;
+				settled = true;
+				cleanup();
+				if (this.socket === socket) this.socket = undefined;
+				discard(socket);
+				reject(new Error(message));
+			};
+			if (timeoutMs && timeoutMs > 0) {
+				timer = setTimeout(() => fail("remote websocket did not open in time"), timeoutMs);
+			}
 			socket.onopen = () => {
-				clearTimeout(timer);
+				if (settled) return;
+				settled = true;
+				cleanup();
 				resolve();
 			};
-			socket.onerror = () => {
-				clearTimeout(timer);
-				reject(new Error("remote websocket connection failed"));
-			};
+			socket.onerror = () => fail("remote websocket connection failed");
+			socket.onclose = () => fail("remote websocket connection failed");
 		});
 	}
 
-	private handleMessage(data: unknown): void {
+	private handleMessage(data: unknown, socket: RemoteWebSocket): void {
 		this.lastInboundAt = Date.now();
 		if (typeof data !== "string") {
-			this.handlers?.onClose("remote websocket returned a non-text frame");
+			this.closeWithError(socket, "remote websocket returned a non-text frame");
 			return;
 		}
 		for (const line of data.split("\n").filter(Boolean)) {
@@ -154,10 +170,17 @@ export class WebSocketRemoteTransport implements RemoteTransport {
 			try {
 				this.handlers?.onFrame(parseRemoteFrame(line));
 			} catch {
-				this.handlers?.onClose("remote websocket returned an invalid frame");
+				this.closeWithError(socket, "remote websocket returned an invalid frame");
 				return;
 			}
 		}
+	}
+
+	private closeWithError(socket: RemoteWebSocket, reason: string): void {
+		this.stopWatch();
+		if (this.socket === socket) this.socket = undefined;
+		discard(socket);
+		this.handlers?.onClose(reason);
 	}
 
 	/**

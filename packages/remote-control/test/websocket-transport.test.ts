@@ -180,6 +180,87 @@ describe("WebSocketRemoteTransport liveness", () => {
 		socket.onclose?.({ code: REMOTE_CLOSE_CODE_REPLACED, reason: "Connection replaced" });
 		expect(closes).toEqual([{ reason: "Connection replaced", code: REMOTE_CLOSE_CODE_REPLACED }]);
 	});
+
+	it("reconnects with a fresh socket after the peer closes and ignores the stale socket", async () => {
+		const sockets: RemoteWebSocket[] = [];
+		const transport = new WebSocketRemoteTransport("wss://relay.example", {
+			createSocket: () => {
+				const socket = { ...fakeSocket(), readyState: 1 };
+				sockets.push(socket);
+				return socket;
+			},
+		});
+		const frames: string[] = [];
+		const closes: Array<{ reason?: string; code?: number }> = [];
+		const handlers = {
+			onFrame: (frame: { type: string }) => frames.push(frame.type),
+			onClose: (reason?: string, code?: number) => closes.push({ reason, code }),
+		};
+
+		await transport.connect(handlers);
+		sockets[0]?.onclose?.({ code: 1006, reason: "gone" });
+		expect(closes).toEqual([{ reason: "gone", code: 1006 }]);
+
+		await transport.connect(handlers);
+		expect(sockets).toHaveLength(2);
+
+		// 旧 socket 的迟到回调不能污染新连接。
+		sockets[0]?.onmessage?.({ data: '{"type":"peer_status","online":true}\n' });
+		sockets[0]?.onclose?.({ code: 1006, reason: "late" });
+		expect(frames).toEqual([]);
+		expect(closes).toHaveLength(1);
+
+		sockets[1]?.onmessage?.({ data: '{"type":"peer_status","online":true}\n' });
+		expect(frames).toEqual(["peer_status"]);
+	});
+
+	it("drops a socket that sends an invalid frame and dials a fresh one on reconnect", async () => {
+		const sockets: Array<RemoteWebSocket & { terminated?: boolean }> = [];
+		const transport = new WebSocketRemoteTransport("wss://relay.example", {
+			createSocket: () => {
+				const socket: RemoteWebSocket & { terminated?: boolean } = {
+					...fakeSocket(),
+					readyState: 1,
+					terminated: false,
+				};
+				socket.terminate = () => {
+					socket.terminated = true;
+				};
+				sockets.push(socket);
+				return socket;
+			},
+		});
+		const closes: Array<{ reason?: string; code?: number }> = [];
+		await transport.connect({ onFrame: () => undefined, onClose: (reason, code) => closes.push({ reason, code }) });
+
+		sockets[0]?.onmessage?.({ data: "not a frame\n" });
+		expect(closes).toEqual([{ reason: "remote websocket returned an invalid frame", code: undefined }]);
+		expect(sockets[0]?.terminated).toBe(true);
+		await expect(transport.send({ type: "peer_status", online: true })).rejects.toThrow("not connected");
+
+		await transport.connect({ onFrame: () => undefined, onClose: () => undefined });
+		expect(sockets).toHaveLength(2);
+	});
+
+	it("clears a failed dial so a later connect opens a new socket", async () => {
+		const sockets: RemoteWebSocket[] = [];
+		let fail = true;
+		const transport = new WebSocketRemoteTransport("wss://relay.example", {
+			createSocket: () => {
+				const socket = { ...fakeSocket(), readyState: fail ? 0 : 1 };
+				sockets.push(socket);
+				if (fail) queueMicrotask(() => socket.onerror?.());
+				return socket;
+			},
+		});
+
+		await expect(transport.connect({ onFrame: () => undefined, onClose: () => undefined })).rejects.toThrow(
+			"remote websocket connection failed",
+		);
+		fail = false;
+		await transport.connect({ onFrame: () => undefined, onClose: () => undefined });
+		expect(sockets).toHaveLength(2);
+	});
 });
 
 function fakeSocket(): RemoteWebSocket {

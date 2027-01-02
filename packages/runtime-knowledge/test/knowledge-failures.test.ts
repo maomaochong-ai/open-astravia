@@ -47,6 +47,35 @@ describe("knowledge failures（失败计数 + 隔离，按 source_path 记账）
 		expect(quarantinedPaths(rec, currentRaws).has("g/x.pdf")).toBe(true);
 	});
 
+	it("内容变化后重试失败：按新内容重新计数，不继承旧 hash 的连续失败次数", () => {
+		const stale: FailuresRecord = {
+			version: 1,
+			entries: {
+				"g/x.pdf": {
+					source_hash: "v1",
+					source_path: "g/x.pdf",
+					attempts: KB_MAX_PROCESSING_ATTEMPTS,
+					first_failed_at: "2026-06-21T00:00:00.000Z",
+					last_failed_at: "2026-06-21T00:00:00.000Z",
+					quarantined: true,
+				},
+			},
+		};
+		const rec = reconcileFailures({
+			failures: stale,
+			attempted: [{ source_hash: "v2", source_path: "g/x.pdf" }],
+			presentByPath: new Map(),
+			currentRaws: new Map([["g/x.pdf", "v2"]]),
+			now: NOW,
+		});
+		expect(rec.entries["g/x.pdf"]).toMatchObject({
+			source_hash: "v2",
+			attempts: 1,
+			first_failed_at: NOW,
+			quarantined: false,
+		});
+	});
+
 	it("成功（该路径出现匹配 hash 的页）→ 清除失败记录", () => {
 		const attempted = [{ source_hash: "h", source_path: "g/x.pdf" }];
 		const currentRaws = new Map([["g/x.pdf", "h"]]);

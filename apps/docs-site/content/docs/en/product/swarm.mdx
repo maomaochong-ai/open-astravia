@@ -1,0 +1,88 @@
+---
+title: Use swarm collaboration
+description: Let a queen split a goal across multiple workers running in parallel, each editing its own working copy, then have the queen merge them with file-level three-way merges.
+---
+
+<Takeaways>
+  <li>A swarm is disposable: one queen plus several workers serving a single goal</li>
+  <li>You only talk to the queen; it handles both breakdown and merging</li>
+  <li>Workers run in isolated working copies and never see each other's intermediate edits</li>
+</Takeaways>
+
+Expert teams are a standing roster plus a shared working directory: files written by members are visible to each other immediately, the owner assigns tasks, and members accept results. **Swarm collaboration** is a different model: a **queen** splits the goal into tasks, several **workers** handle them in parallel, workers communicate on a message board and **each edits its own isolated working copy**, and when they finish the queen performs a **file-level three-way merge**.
+
+## Not the same as expert teams
+
+| | Swarm | Expert team |
+| --- | --- | --- |
+| Lifetime | Disposable; one swarm per goal | Standing; multiple sessions over time |
+| Working style | Workers edit isolated copies; the queen merges | Members share one directory and see each other's files |
+| Roles | Queen (breakdown + merge) + workers (execution) | Owner + named expert members |
+| Communication | Message board (lightweight broadcast) | Task delegation + public conclusions |
+
+The key difference is **file concurrency visibility**: in an expert team, two members editing the same file overwrite each other; in a swarm, two workers edit the same file in separate copies and the queen arbitrates conflicts only at merge time.
+
+## When to use a swarm
+
+<Fork>
+  <ForkYes title="A swarm fits better">
+    <li>The work splits naturally into independent subtasks that can run in parallel.</li>
+    <li>You want each result to take shape on its own and be combined at the end, instead of overwriting each other along the way.</li>
+    <li>One goal and one delivery; you do not need a standing team.</li>
+  </ForkYes>
+  <ForkNo title="An expert team or an ordinary session is cheaper">
+    <li>The task needs fixed role assignments with continuous delegation and acceptance.</li>
+    <li>Members must share the same set of files in real time and continue editing each other's work.</li>
+    <li>The goal is small enough to finish in one or two turns.</li>
+  </ForkNo>
+</Fork>
+
+## Start a swarm
+
+1. On the **New session** page type `/` and choose **Swarm**.
+2. Choose the **worker count** and **working style**: the default "separate copies" has workers edit isolated copies and the queen merge them; you can also choose "shared project directory" to let workers run side by side directly in the project.
+3. Describe the goal and send it. The queen takes over, breaks the goal into tasks, assigns them to workers, and merges the results once the workers finish in parallel.
+
+## Read the timeline
+
+| UI element | Meaning |
+| --- | --- |
+| Queen | The single coordinator, responsible for breakdown and merge |
+| Worker cards and status | Queued / running / done / failed, matching each worker's current task |
+| Message board | Results and questions workers publish openly to the whole swarm |
+| Merge stage | The queen performs file-level three-way merges; when the same file has conflicting edits it lists the conflicts for the queen to resolve |
+
+## How it works: working copies and three-way merge
+
+The core invariant of a swarm is "isolate first, integrate later":
+
+- Each worker works in **its own copy**, cannot see other workers' intermediate edits, and does not touch the base directory.
+- When merging, the queen uses the initial snapshot as the **common ancestor** and decides each file with a three-way comparison:
+  - Only one side changed → take that side's result;
+  - Several sides changed to identical content → treat it as one result;
+  - Several sides changed to different content, or one side deleted while another modified → **conflict**, handed to the queen to resolve.
+
+So merging is **file-level**: the granularity of a conflict is the whole file, not a line-level diff3 merge.
+
+## Get the most out of a swarm
+
+- **Write the acceptance criteria into the first message.** The queen splits and verifies against the goal you gave it.
+- **Do not overstock workers.** Each extra worker adds model cost and merge effort.
+- **Put key results on the message board.** Workers cannot see each other's intermediate process, so conclusions that must be shared belong on the board.
+- **Do not use a swarm for simple tasks.** A task that finishes in one or two turns is faster and cheaper in an ordinary session.
+
+## FAQ
+
+- **A worker keeps sitting in "Queued"**: first check whether the queen has broken down and dispatched the tasks; workers run in parallel, and one stuck worker does not block the others.
+- **The merge reported conflicts**: that is normal. The queen lists the conflicting paths and resolves each one (keep one side's result or delete) before finishing the merge.
+- **What if changes are still unlanded when the swarm ends**: ending the swarm opens an end stage where you can land everything at once, review each worker individually, discard everything, or keep running. Discarding saves copy snapshots first, which you can restore later from the landings record in the activity panel; restored changes are still landed by the queen and the workers stay retired.
+- **The app restarted and interrupted the swarm**: after a restart the swarm does not keep spending on its own; it pauses and shows a restart stage. Choose "Keep running" to continue unfinished tasks, or "End" to go through the normal ending flow.
+- **Want to review an earlier swarm in the same conversation**: when a conversation has run several swarms, the bottom of the activity panel lets you switch to earlier swarms and inspect their workers, unlanded changes, and landings record.
+- **What do "Verified" and "Changed after verification" in the landings record mean**: when a verifier has given a verdict on a worker's current copy, landing is marked "Verified"; if the copy changed after verification, it is marked "Changed after verification"; without a verifier no mark is shown.
+- **Still mixing up expert teams and swarms**: expert teams are "shared directory + delegation"; swarms are "isolated copies + merge". Use expert teams for real-time continuing edits, and swarms for parallel results that are combined at the end.
+
+<Continue>
+  <ContinueLink href="/product/agent-teams/" title="Use expert teams" description="Standing members, owner delegation, and a shared working directory." />
+  <ContinueLink href="/product/abilities/" title="Manage capabilities" description="Prepare skills, MCP, and plugins for workers." />
+  <ContinueLink href="/product/models/" title="Configure models" description="Session models and reasoning levels come from here." />
+</Continue>
