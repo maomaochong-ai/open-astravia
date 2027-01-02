@@ -318,6 +318,15 @@ const RETIRED_CONTEXT_PRESSURE_TESTS = {
 	workspaceKey: "coding-agent",
 	tests: ["test/runtime-core/context-runtime.test.ts"],
 };
+/**
+ * 旧的插件结果卡片展示与 presentTurn 测试下线后，插件消息映射、
+ * turn-start 广播与消息列表底部宿主渲染由这些回归测试继续钉住。
+ */
+const RETIRED_PLUGIN_TURN_TESTS = desktopTests(
+	"src/renderer/domains/conversation/session-conversation/MessageListFooter.test.tsx",
+	"src/renderer/domains/plugins/runtime/plugin-host-bridge.team-conversation.test.ts",
+	"src/renderer/domains/plugins/runtime/plugin-conversation-messages.test.ts",
+);
 /** 内容创作设置页删除自绘外壳样式后，导航与布局约定由设置页测试继续钉住。 */
 const RETIRED_CONTENT_CREATION_SETTINGS_TESTS = {
 	workspaceKey: "presets/content-creation",
@@ -331,6 +340,20 @@ const RETIRED_SOURCE_TESTS = new Map([
 	["apps/desktop/src/main/plugins/plugin-package-open.ts", RETIRED_PLUGIN_PACKAGE_OPEN_TESTS],
 	["packages/coding-agent/src/compaction/context-pressure-reduction.ts", RETIRED_CONTEXT_PRESSURE_TESTS],
 	["packages/coding-agent/test/context-pressure-reduction.test.ts", RETIRED_CONTEXT_PRESSURE_TESTS],
+	[
+		"apps/desktop/src/renderer/domains/conversation/components/message-list/PluginTurnCard.test.tsx",
+		RETIRED_PLUGIN_TURN_TESTS,
+	],
+	[
+		"apps/desktop/src/renderer/domains/conversation/components/message-list/PluginTurnCard.tsx",
+		RETIRED_PLUGIN_TURN_TESTS,
+	],
+	["apps/desktop/src/renderer/domains/conversation/services/plugin-turn.test.ts", RETIRED_PLUGIN_TURN_TESTS],
+	[
+		"apps/desktop/src/renderer/domains/plugins/runtime/plugin-host-bridge.present-turn.test.ts",
+		RETIRED_PLUGIN_TURN_TESTS,
+	],
+	["apps/desktop/src/renderer/shared/conversation/plugin-turn.ts", RETIRED_PLUGIN_TURN_TESTS],
 	[
 		"packages/plugins/presets/content-creation/src/settings/settings-shell.css",
 		RETIRED_CONTENT_CREATION_SETTINGS_TESTS,
@@ -497,6 +520,30 @@ function dependencyImporterFiles(workspace, dependencies) {
 		.sort();
 }
 
+/** 构建配置（vite/vitest config）只被构建工具消费，没有源码 importer；改动由构建工具包自身的测试覆盖。 */
+function workspaceHasSourceCode(workspace) {
+	const packageRoot = join(repoRoot, workspace.dir);
+	return walkFiles(packageRoot, { extensions: [".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"] })
+		.map((absolute) => relative(packageRoot, absolute).replaceAll("\\", "/"))
+		.some((relativeFile) => /^(?:src|test|tests|scripts)\//u.test(relativeFile));
+}
+
+function dependencyConfigImporterFiles(workspace, dependencies) {
+	const packageRoot = join(repoRoot, workspace.dir);
+	return walkFiles(packageRoot, { extensions: [".ts", ".mts", ".cts", ".js", ".mjs", ".cjs"] })
+		.map((absolute) => ({
+			absolute,
+			relative: relative(packageRoot, absolute).replaceAll("\\", "/"),
+		}))
+		.filter(({ relative: relativeFile }) => /^(?:vite|vitest)\.config\.[cm]?[jt]s$/u.test(relativeFile))
+		.filter(({ absolute }) =>
+			importedSpecifiers(absolute).some((specifier) =>
+				dependencies.some((dependency) => specifier === dependency || specifier.startsWith(`${dependency}/`)),
+			),
+		)
+		.map(({ relative: relativeFile }) => relativeFile);
+}
+
 function companionTest(file, pathExists) {
 	if (TEST_FILE_PATTERN.test(file)) return file;
 	const extension = file.match(/\.[^./]+$/u)?.[0];
@@ -563,6 +610,12 @@ export function createImpactTestPlan(
 			stillDeclared.length > 0 && stillDeclared.every((dependency) => EXPLICIT_DEPENDENCY_SOURCES.has(dependency));
 		const importers = mappedByDeclaration ? [] : dependencyImporterFiles(workspace, impact.dependencies);
 		if (importers.length === 0) {
+			// 只有 vite/vitest 配置引用该依赖（例如所有插件共用 @astravia-org/plugin-vite）时同样没有源码 importer；
+			// 这类构建工具依赖的变更由工具包自己的测试覆盖，不要求每个消费插件都再选一遍无关测试。
+			if (dependencyConfigImporterFiles(workspace, impact.dependencies).length > 0) continue;
+			// 纯声明式插件包（如颜色主题）没有源码与包级测试，只在 pack/check 脚本里调用构建 CLI；
+			// 没有可选择的行为测试，由 plugin-manifests 守卫覆盖其清单契约。
+			if (!workspace.scripts.test && !workspaceHasSourceCode(workspace)) continue;
 			// 依赖被整体删掉时源码里当然没有任何 import——这正是删除该达成的结果，不需要再选测试。
 			// 只有仍然声明在 package.json 里却找不到使用点的依赖，才说明这里漏了影响面；
 			// 平台原生包按平台表动态选包、没有静态 import，由 EXPLICIT_DEPENDENCY_SOURCES 声明归属。
