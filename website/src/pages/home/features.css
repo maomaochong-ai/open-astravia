@@ -1,0 +1,148 @@
+/* ==========================================================================
+   首页 · 其余能力：参考目标站的超大字号文字墙，无卡片无边框
+   ========================================================================== */
+
+.feat-band {
+	position: relative;
+	padding: 48px 0 48px;
+}
+
+.feat-band > .wrap {
+	position: relative;
+	z-index: 1;
+}
+
+.feat-title {
+	font-family: var(--display);
+	font-size: clamp(36px, 4vw, 48px);
+	font-weight: 500;
+	line-height: 1.1;
+	letter-spacing: -0.025em;
+	color: var(--fg-strong);
+	background: none;
+	-webkit-background-clip: border-box;
+	background-clip: border-box;
+}
+
+.feat-wall {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 4px 24px;
+	margin-top: 56px;
+	padding: 0;
+	list-style: none;
+	font-family: var(--display);
+	font-size: clamp(36px, 5vw, 72px);
+	font-weight: 500;
+	letter-spacing: -0.025em;
+	line-height: 1.1;
+}
+
+.feat-item {
+	display: inline-flex;
+	align-items: baseline;
+	gap: 24px;
+}
+
+.feat-word {
+	position: relative;
+	display: inline-block;
+	white-space: nowrap;
+	color: var(--fg-muted);
+	text-decoration: none;
+	transition: color 0.3s ease;
+}
+
+.feat-word:hover,
+.feat-word:focus-visible,
+.feat-item.is-active .feat-word {
+	color: var(--fg-strong);
+}
+
+.feat-slash {
+	color: var(--fg-faint);
+	opacity: 0.45;
+	font-weight: 400;
+	user-select: none;
+}
+
+.feat-foot {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 12px 40px;
+	margin-top: 32px;
+}
+
+.feat-caption {
+	min-height: 3em;
+	max-width: 52em;
+	margin: 0;
+	font-size: clamp(16px, 1.45vw, 20px);
+	line-height: 1.6;
+	color: var(--fg-muted);
+	animation: feat-caption-in 0.34s ease-out;
+}
+
+.feat-link {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	min-height: 44px;
+	font-size: 16px;
+	font-weight: 500;
+	color: var(--fg-strong);
+	text-decoration: underline;
+	text-decoration-thickness: 1px;
+	text-underline-offset: 4px;
+}
+
+.feat-link:hover {
+	text-decoration-thickness: 2px;
+}
+
+@keyframes feat-caption-in {
+	from {
+		opacity: 0;
+		transform: translateY(6px);
+	}
+
+	to {
+		opacity: 1;
+		transform: none;
+	}
+}
+
+@media (min-width: 900px) {
+	.feat-band {
+		padding: 80px 0 80px;
+	}
+
+	.feat-wall {
+		gap: 4px 24px;
+		margin-top: 56px;
+	}
+
+	.feat-caption {
+		min-height: 1.6em;
+	}
+}
+
+@media (max-width: 560px) {
+	.feat-wall {
+		font-size: clamp(32px, 10vw, 44px);
+		gap: 2px 14px;
+	}
+
+	.feat-item {
+		gap: 14px;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.feat-caption {
+		animation: none;
+	}
+}

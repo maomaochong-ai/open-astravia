@@ -70,64 +70,6 @@ export interface CreateSessionOptions {
 	navigate?: boolean;
 }
 
-export type PluginConversationTurnSource = "voice" | "text" | "suggestion";
-
-export type PluginConversationTurnStatus = "running" | "done" | "partial" | "failed" | "cancelled";
-
-export type PluginConversationTurnPhase = "observing" | "planning" | "acting" | "summarizing";
-
-export interface PluginConversationTurnAction {
-	readonly id?: string;
-	readonly text: string;
-	readonly status: "pending" | "running" | "done" | "confirm" | "failed" | "skipped";
-	readonly kind?: string;
-	readonly note?: string;
-}
-
-export interface PluginConversationTurnArtifact {
-	readonly kind: "markdown" | "file" | "agentSession" | "other";
-	readonly name?: string;
-	readonly path?: string;
-}
-
-/**
- * A UI-only turn shown in the conversation timeline by a plugin (for example Farsight).
- * It never enters model context and does not trigger a host Agent turn.
- */
-/** 指向插件在对话区独立记录页里的记录（`ctx.ui.openRecordView`）。 */
-export interface PluginConversationTurnRecordRef {
-	readonly recordType: string;
-	readonly recordId: string;
-	readonly title?: string;
-}
-
-export interface PluginConversationTurn {
-	readonly id: string;
-	readonly pluginId: string;
-	readonly source: PluginConversationTurnSource;
-	readonly goal: string;
-	readonly phase?: PluginConversationTurnPhase;
-	readonly actions: readonly PluginConversationTurnAction[];
-	readonly reply: string;
-	readonly status: PluginConversationTurnStatus;
-	readonly startedAt: number;
-	readonly endedAt?: number;
-	readonly artifacts?: readonly PluginConversationTurnArtifact[];
-	readonly recordRef?: PluginConversationTurnRecordRef;
-	readonly error?: string;
-}
-
-export interface PresentPluginConversationTurnOptions {
-	/** Workspace used to create/reuse a conversation when none is active. */
-	readonly workspaceCwd?: string;
-	/** Persist the finished turn into the session history so it survives reopen. */
-	readonly persist?: boolean;
-	/**
-	 * Runtime id of the conversation this turn belongs to. When omitted the turn follows the
-	 * currently active conversation; when provided it keeps the conversation the task started in.
-	 */
-	readonly sessionId?: string;
-}
 
 export interface PluginConversationApi {
 	/**
@@ -169,12 +111,6 @@ export interface PluginConversationApi {
 	 * 需要 `agent.session.read`。Plugin API `^2.16.0`；旧宿主上为 `undefined`。
 	 */
 	getMessages(options?: { readonly limit?: number }): ConversationMessage[];
-	/**
-	 * Present a UI-only turn in the active conversation timeline. Hosts without this optional
-	 * method ignore plugin turns; plugins should treat failures as non-fatal presentation errors.
-	 * Plugin API `^2.28.0`.
-	 */
-	presentTurn?(turn: PluginConversationTurn, options?: PresentPluginConversationTurnOptions): Promise<void>;
 	/**
 	 * Subscribe to real-time conversation events. The listener is replayed one
 	 * `conversation-changed` with the current state right after subscribing (in a

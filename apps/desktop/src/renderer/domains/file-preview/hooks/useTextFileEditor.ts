@@ -1,3 +1,4 @@
+import { subscribeDirChanged } from "@shared/lib/dir-change-events";
 import { type FileEditorDocumentState, fileEditorDocumentsAtom, pruneEditorDocuments } from "@shared/store/atoms";
 import { useAtomValue, useSetAtom } from "jotai";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -76,7 +77,7 @@ export function useTextFileEditor(path: string, refreshNonce: number): TextFileE
 		const slash = Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\"));
 		const directory = slash > 0 ? path.slice(0, slash) : path;
 		void window.astravia.fs.watchDir(directory);
-		const unsubscribe = window.astravia.fs.onDirChanged((changedDirectory) => {
+		const unsubscribe = subscribeDirChanged((changedDirectory) => {
 			if (changedDirectory === directory && !savingRef.current) {
 				void loadFromDisk(false);
 			}

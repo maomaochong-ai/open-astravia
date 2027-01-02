@@ -8,7 +8,6 @@ import { initTheme } from "./app/theme";
 import { initLang } from "./app/lang";
 import { AboutPage } from "./pages/about";
 import { DownloadPage } from "./pages/download";
-import { FeaturesPage } from "./pages/features";
 import { HomePage } from "./pages/home";
 
 function App() {
@@ -18,7 +17,7 @@ function App() {
 	// key 跟着路由走：切页时 React 重建整棵子树，入场动画才会重新播放
 	const page = (
 		<div className="main-enter" key={path}>
-			{path === "/features" ? <FeaturesPage /> : path === "/download" ? <DownloadPage /> : path === "/about" ? <AboutPage /> : <HomePage />}
+			{path === "/download" ? <DownloadPage /> : path === "/about" ? <AboutPage /> : <HomePage />}
 		</div>
 	);
 

@@ -3,6 +3,9 @@ import { describe, expect, it } from "vitest";
 import type { SwarmBoardPost, SwarmSessionDocument } from "../src/contracts.js";
 import {
 	createBoardPostTool,
+	createBoardReadTool,
+	createSwarmSpawnTool,
+	createSwarmTasksTool,
 	SwarmBoardReadInputSchema,
 	SwarmClaimInputSchema,
 	SwarmEndInputSchema,
@@ -339,5 +342,109 @@ describe("model-facing task and board summaries", () => {
 		});
 		const part = result.content[0] as { type: string; text: string };
 		expect(JSON.parse(part.text)).toEqual({ postId: "post-3", seq: 5, echoCut: true, notWoken: ["coordinator"] });
+	});
+});
+
+describe("swarm tool result details", () => {
+	it("stores only a compact summary instead of the full hive document", async () => {
+		const snapshot = { files: { "big.txt": "x".repeat(1_000) } };
+		const current = session({
+			workers: [
+				{
+					id: "w1",
+					handle: "builder",
+					sessionId: "w1",
+					state: "running",
+					baseSnapshot: snapshot,
+					baseSnapshotRef: "ref-base",
+				},
+			],
+			landings: [
+				{
+					id: "landing-1",
+					workerId: "w1",
+					files: ["a.txt"],
+					status: "landed",
+					undoSnapshot: snapshot,
+					undoSnapshotRef: "ref-undo",
+					discardSnapshot: snapshot,
+					discardSnapshotRef: "ref-discard",
+					at: 1,
+				},
+			],
+		});
+		const port = {
+			spawn: async () => ({ workerIds: ["worker-1"], session: current }),
+			updateTasks: async () => ({ session: current }),
+		} as unknown as SwarmRuntimePort;
+		const context = {
+			sessionId: "coordinator-session",
+			turnId: "turn-1",
+			toolCallId: "call-1",
+			signal: new AbortController().signal,
+		};
+		const spawn = await createSwarmSpawnTool(port).execute({
+			...context,
+			input: { goal: "ship", workers: [{ name: "builder", brief: "build" }] },
+		});
+		const tasks = await createSwarmTasksTool(port).execute({ ...context, input: { tasks: [] } });
+		for (const result of [spawn, tasks]) {
+			const details = result.details as {
+				id: string;
+				roster: { coordinator: string; status: string; workers: unknown[] };
+				taskCount: number;
+				boardCount: number;
+			};
+			expect(details).toEqual({
+				id: "swarm-1",
+				name: "Swarm",
+				roster: {
+					coordinator: "coordinator",
+					goal: "ship it",
+					status: "running",
+					workers: [{ handle: "builder", kind: "general", state: "running", taskId: "t1" }],
+				},
+				taskCount: 2,
+				boardCount: 0,
+			});
+			const persisted = JSON.stringify(details);
+			expect(persisted).not.toContain("big.txt");
+			expect(persisted).not.toContain("baseSnapshot");
+			expect(persisted).not.toContain("undoSnapshot");
+			expect(persisted).not.toContain("discardSnapshot");
+			expect(persisted).not.toContain("landing-1");
+		}
+		// 运行期合并仍然需要原始会话上的快照，不能被就地删掉。
+		expect(current.workers[0]?.baseSnapshot).toEqual(snapshot);
+	});
+});
+
+describe("swarm board tool results", () => {
+	it("board_read keeps full post text in both model content and details", async () => {
+		const longText = "完整留言内容".repeat(2000);
+		const post: SwarmBoardPost = {
+			id: "post-1",
+			seq: 7,
+			authorWorkerId: "w1",
+			text: longText,
+			intent: "inform",
+			to: ["coordinator"],
+			source: "model",
+			timestamp: 100,
+		};
+		const tool = createBoardReadTool({
+			readBoard: async () => ({ posts: [post], session: session() }),
+		} as unknown as SwarmRuntimePort);
+		const result = await tool.execute({
+			sessionId: "coordinator-session",
+			turnId: "turn-1",
+			toolCallId: "call-1",
+			input: {},
+			signal: new AbortController().signal,
+		});
+		const part = result.content[0] as { type: string; text: string };
+		const payload = JSON.parse(part.text) as { posts: Array<{ text: string; from: string }> };
+		expect(payload.posts[0]).toMatchObject({ from: "builder", text: longText });
+		expect((result.details as { posts: SwarmBoardPost[] }).posts[0]?.text).toBe(longText);
 	});
 });

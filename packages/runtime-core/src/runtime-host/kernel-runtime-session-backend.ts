@@ -31,7 +31,7 @@ import type { SessionInputQueueEntry, SessionInputQueueSnapshot } from "../kerne
 import type { SessionContextState } from "../session-context-state.js";
 import type { SessionExtensionEndpointToken } from "../session-extensions/contracts.js";
 import { ConversationDocumentMutationCoordinator } from "./conversation-document-mutation-coordinator.js";
-import { mapKernelEventToSessionEvents } from "./kernel-session-events.js";
+import { mapKernelEventToSessionEvents, queuedEntryMessageId } from "./kernel-session-events.js";
 import { RetryableCleanup } from "./retryable-cleanup.js";
 import type { RuntimeDocumentParticipant, RuntimeDocumentParticipantContext } from "./runtime-document-participant.js";
 import type { RuntimeModelRuntime } from "./runtime-model.js";
@@ -521,12 +521,16 @@ export class RuntimeSession {
 					// 与 queue.changed 镜像同一口径：内部控制信号不进用户可见队列。
 					entries: snapshot.entries
 						.filter((entry) => !entry.internal)
-						.map((entry) => ({
-							id: entry.id,
-							behavior: entry.behavior,
-							kind: entry.input.operation?.type === "context.compact" ? "context_compaction" : "message",
-							displayText: readQueuedInputText(entry.input),
-						})),
+						.map((entry) => {
+							const messageId = queuedEntryMessageId(entry);
+							return {
+								id: entry.id,
+								behavior: entry.behavior,
+								kind: entry.input.operation?.type === "context.compact" ? "context_compaction" : "message",
+								displayText: readQueuedInputText(entry.input),
+								...(messageId ? { messageId } : {}),
+							};
+						}),
 				};
 			},
 			readQueueSnapshot: () => this.session.listQueue(),

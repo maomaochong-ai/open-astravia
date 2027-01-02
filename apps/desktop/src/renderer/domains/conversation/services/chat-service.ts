@@ -28,11 +28,6 @@ import type {
 import { APP_ASSET_PROTOCOL_SCHEME } from "../../../../shared/app-asset-protocol";
 import { BROWSER_CAPTURE_CONTEXT, parseBrowserCaptureContext } from "../../../../shared/browser-capture";
 import { parseCodemodeDetails } from "../../../shared/conversation/codemode-details";
-import {
-	asPluginConversationTurn,
-	PLUGIN_TURN_CUSTOM_TYPE,
-	pluginTurnFeedItemId,
-} from "../../../shared/conversation/plugin-turn";
 import { classifyChatError } from "./classifyChatError";
 import { toCompactionDisplaySummary } from "./compaction-display-summary";
 import { conversationAssistantMessageId } from "./conversation-message-identity";
@@ -634,11 +629,15 @@ export function historyToChat(
  * Convert full history entries (including compaction boundaries) into ChatMessages.
  * Unlike historyToChat, this preserves the complete conversation across compactions.
  */
-function* fullHistoryToChatGenerator(entries: HistoryEntry[]): Generator<void, ChatConversationItem[], void> {
+function* fullHistoryToChatGenerator(
+	entries: HistoryEntry[],
+	initialTurnSegments?: Readonly<Record<string, number>>,
+): Generator<void, ChatConversationItem[], void> {
 	const messages: ChatConversationItem[] = [];
 	const toolCallIndex = new Map<string, ToolCallBlock>();
 	const historyErrors = createDeferredHistoryErrors();
-	const turnSegments = new Map<string, number>();
+	// 分页窗口从回合中间开始时，段号要接着页前的用户消息数，才能和整份历史投影得到同一个 id。
+	const turnSegments = new Map<string, number>(initialTurnSegments ? Object.entries(initialTurnSegments) : []);
 
 	/** Automatic compaction recorded before its Turn's reply exists (Turn start), keyed by Turn. */
 	const pendingCompactions = new Map<string, CompactionBlock[]>();
@@ -767,21 +766,6 @@ function* fullHistoryToChatGenerator(entries: HistoryEntry[]): Generator<void, C
 			continue;
 		}
 		if (entry.type === "custom_marker") {
-			if (entry.customType === PLUGIN_TURN_CUSTOM_TYPE) {
-				const turn = asPluginConversationTurn(entry.details);
-				if (turn) {
-					const item: ChatConversationItem = {
-						kind: "event",
-						id: pluginTurnFeedItemId(turn),
-						timestamp: turn.startedAt,
-						event: { kind: "plugin-turn", turn },
-					};
-					const existingIndex = messages.findIndex((candidate) => candidate.id === item.id);
-					if (existingIndex >= 0) messages[existingIndex] = item;
-					else messages.push(item);
-					continue;
-				}
-			}
 			if (entry.displayText)
 				pendingWakeReasons.push(readConversationWakeReason(entry.customType, entry.displayText));
 			continue;
@@ -1008,8 +992,11 @@ function registerHistoryMapping(items: ChatConversationItem[], entries: HistoryE
 }
 
 /** 同步映射一份完整历史；调用方需自行确认它不会在渲染主线程上造成长任务。 */
-export function fullHistoryToChat(entries: HistoryEntry[]): ChatConversationItem[] {
-	const steps = fullHistoryToChatGenerator(entries);
+export function fullHistoryToChat(
+	entries: HistoryEntry[],
+	initialTurnSegments?: Readonly<Record<string, number>>,
+): ChatConversationItem[] {
+	const steps = fullHistoryToChatGenerator(entries, initialTurnSegments);
 	let next = steps.next();
 	while (!next.done) next = steps.next();
 	return registerHistoryMapping(next.value, entries);
@@ -1044,9 +1031,12 @@ function createRendererYield(): RendererYield {
  * 上万条历史同步映射是一次几百毫秒到秒级的主线程长任务，期间点击、输入与滚动都会卡住。
  * 这里每映射一段就让出一次事件循环，让界面继续响应；结果与同步版逐条一致。
  */
-export async function fullHistoryToChatAsync(entries: HistoryEntry[]): Promise<ChatConversationItem[]> {
-	if (entries.length <= FULL_HISTORY_MAP_CHUNK) return fullHistoryToChat(entries);
-	const steps = fullHistoryToChatGenerator(entries);
+export async function fullHistoryToChatAsync(
+	entries: HistoryEntry[],
+	initialTurnSegments?: Readonly<Record<string, number>>,
+): Promise<ChatConversationItem[]> {
+	if (entries.length <= FULL_HISTORY_MAP_CHUNK) return fullHistoryToChat(entries, initialTurnSegments);
+	const steps = fullHistoryToChatGenerator(entries, initialTurnSegments);
 	const scheduler = createRendererYield();
 	try {
 		let next = steps.next();

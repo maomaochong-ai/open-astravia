@@ -13,8 +13,8 @@ import { isSpeechHostEvent, type SpeechHostCommand, type SpeechHostEvent } from 
 const log = getAppLogger("speech-input");
 const HOST_SPAWN_TIMEOUT_MS = 10_000;
 const HOST_INITIALIZE_TIMEOUT_MS = 60_000;
-/** 录音结束后空闲超过该时长即关闭独立识别子进程，释放 sherpa-onnx 与模型权重原生内存。 */
-export const DEFAULT_SPEECH_IDLE_SHUTDOWN_MS = 5 * 60_000;
+/** 录音结束后空闲超过该时长才关闭独立识别子进程；启动预热一次后可长期保持热备，窗口隐藏/挂起时由主进程立即回收。 */
+export const DEFAULT_SPEECH_IDLE_SHUTDOWN_MS = 60 * 60_000;
 
 interface SpeechHostChild {
 	on(event: "message", listener: (message: unknown) => void): unknown;
@@ -54,6 +54,10 @@ export interface SpeechInputServiceOptions {
 	modelManager?: SpeechModelAccess;
 	/** 识别宿主空闲多久后自动退出；传 0 可禁用定时释放。 */
 	idleShutdownMs?: number;
+	/** stop/cancel 等待宿主确认的超时；超时后仍会清理会话状态。 */
+	sessionReplyTimeoutMs?: number;
+	/** start 等待宿主确认的超时；超时后会通知宿主取消该会话。 */
+	sessionStartTimeoutMs?: number;
 }
 
 export interface SpeechModelAccess {
@@ -72,8 +76,10 @@ export class SpeechInputService {
 	private initializeWaiter: Deferred | null = null;
 	private initializeStartedAt = 0;
 	private hostDiagnostic: SpeechHostDiagnostic | null = null;
-	private sessionWaiter: Deferred | null = null;
-	private activeSessionId: string | null = null;
+	private readonly sessions = new Set<string>();
+	private readonly waiters = new Map<string, Deferred>();
+	private readonly sessionReplyTimeoutMs: number;
+	private readonly sessionStartTimeoutMs: number;
 	private transientStatus: SpeechInputStatus | null = null;
 	private preloadPromise: Promise<void> | null = null;
 	private idleTimer: ReturnType<typeof setTimeout> | null = null;
@@ -81,6 +87,8 @@ export class SpeechInputService {
 	constructor(options: SpeechInputServiceOptions) {
 		this.sendEvent = options.sendEvent;
 		this.idleShutdownMs = options.idleShutdownMs ?? DEFAULT_SPEECH_IDLE_SHUTDOWN_MS;
+		this.sessionReplyTimeoutMs = Math.max(1, options.sessionReplyTimeoutMs ?? 5_000);
+		this.sessionStartTimeoutMs = Math.max(1, options.sessionStartTimeoutMs ?? 15_000);
 		this.forkChild =
 			options.forkChild ??
 			(() =>
@@ -123,7 +131,7 @@ export class SpeechInputService {
 				// 后台预热不广播 loading：它只是提前加载模型，不应让每次重启都看起来卡在加载语音包。
 				// 加载失败也只记日志，等用户真的点击录音时再按 start() 的错误路径反馈。
 				await this.ensureInitialized();
-				if (!this.activeSessionId) {
+				if (this.sessions.size === 0) {
 					this.publishTransient("ready");
 					this.scheduleIdleShutdown();
 				}
@@ -142,7 +150,6 @@ export class SpeechInputService {
 	}
 
 	async start(): Promise<{ sessionId: string }> {
-		if (this.activeSessionId) return { sessionId: this.activeSessionId };
 		this.clearIdleTimer();
 		const status = await this.modelManager.getStatus();
 		if (status.phase !== "ready") throw new Error("Speech recognition model is not ready");
@@ -154,72 +161,106 @@ export class SpeechInputService {
 			throw new Error("Microphone access denied");
 		}
 
-		this.publishTransient("loading");
+		// 已有其他会话在聆听时不要把聚合状态拉回 loading，避免另一个消费者的界面闪回加载态。
+		const hadActiveSessions = this.sessions.size > 0;
+		if (!hadActiveSessions) this.publishTransient("loading");
+		const sessionId = randomUUID();
+		const waiter = createDeferred();
 		try {
 			await this.ensureInitialized();
-			const sessionId = randomUUID();
-			this.activeSessionId = sessionId;
-			const waiter = createDeferred();
-			this.sessionWaiter = waiter;
+			this.sessions.add(sessionId);
+			this.waiters.set(sessionId, waiter);
 			const timer = setTimeout(() => {
-				if (this.sessionWaiter === waiter) {
+				if (this.waiters.get(sessionId) === waiter) {
+					this.waiters.delete(sessionId);
+					this.sessions.delete(sessionId);
+					// 多会话宿主不会在下次 start 时自动覆盖旧 stream，超时后要显式通知取消，避免原生内存滞留。
+					this.postToHost({ type: "cancel", sessionId });
 					waiter.reject(new Error("Speech recognition start timed out"));
-					this.sessionWaiter = null;
 				}
-			}, 15_000);
+			}, this.sessionStartTimeoutMs);
 			this.requireChild().postMessage({ type: "start", sessionId });
 			try {
 				await waiter.promise;
 			} finally {
 				clearTimeout(timer);
 			}
-			this.publishTransient("listening");
+			if (this.sessions.has(sessionId)) this.publishTransient("listening");
 			return { sessionId };
 		} catch (error) {
-			this.activeSessionId = null;
-			this.publishTransient("error", "recognizer-start-failed");
+			this.waiters.delete(sessionId);
+			this.sessions.delete(sessionId);
+			if (this.sessions.size === 0) this.publishTransient("error", "recognizer-start-failed");
+			else this.publishTransient("listening");
 			this.scheduleIdleShutdown();
 			throw error;
 		}
 	}
 
 	pushAudio(sessionId: string, samples: Float32Array): void {
-		if (sessionId !== this.activeSessionId || samples.length === 0) return;
+		if (!this.sessions.has(sessionId) || samples.length === 0) return;
 		this.child?.postMessage({ type: "audio", sessionId, samples });
 	}
 
-	private async waitForSessionReply(timeoutMs: number): Promise<void> {
+	private async waitForSessionReply(sessionId: string, timeoutMs: number): Promise<void> {
 		const waiter = createDeferred();
-		this.sessionWaiter = waiter;
+		this.waiters.set(sessionId, waiter);
 		const timer = setTimeout(() => {
-			if (this.sessionWaiter === waiter) {
+			if (this.waiters.get(sessionId) === waiter) {
+				this.waiters.delete(sessionId);
 				waiter.reject(new Error("Speech recognition stop timed out"));
-				this.sessionWaiter = null;
 			}
 		}, timeoutMs);
 		try {
 			await waiter.promise;
 		} finally {
 			clearTimeout(timer);
+			if (this.waiters.get(sessionId) === waiter) this.waiters.delete(sessionId);
 		}
 	}
 
+	private finishSession(sessionId: string): void {
+		if (!this.sessions.delete(sessionId)) return;
+		this.waiters.delete(sessionId);
+		this.clearIdleTimer();
+		if (this.sessions.size > 0) {
+			this.publishTransient("listening");
+			return;
+		}
+		this.publishTransient("ready");
+		this.scheduleIdleShutdown();
+	}
+
 	async stop(sessionId: string): Promise<void> {
-		if (sessionId !== this.activeSessionId) return;
-		this.publishTransient("stopping");
-		this.requireChild().postMessage({ type: "stop", sessionId });
-		await this.waitForSessionReply(5_000);
+		if (!this.sessions.has(sessionId)) return;
+		if (this.sessions.size <= 1) this.publishTransient("stopping");
+		try {
+			this.requireChild().postMessage({ type: "stop", sessionId });
+			await this.waitForSessionReply(sessionId, this.sessionReplyTimeoutMs);
+		} catch (error) {
+			// stop 超时后宿主可能仍持有该会话的 stream；补发 cancel 清理。
+			this.postToHost({ type: "cancel", sessionId });
+			throw error;
+		} finally {
+			// 宿主未确认时也要清理会话，避免陈旧 sessionId 卡住后续 start()。
+			this.finishSession(sessionId);
+		}
 	}
 
 	async cancel(sessionId: string): Promise<void> {
-		if (sessionId !== this.activeSessionId) return;
-		this.requireChild().postMessage({ type: "cancel", sessionId });
-		await this.waitForSessionReply(5_000);
+		if (!this.sessions.has(sessionId)) return;
+		if (this.sessions.size <= 1) this.publishTransient("stopping");
+		try {
+			this.requireChild().postMessage({ type: "cancel", sessionId });
+			await this.waitForSessionReply(sessionId, this.sessionReplyTimeoutMs);
+		} finally {
+			this.finishSession(sessionId);
+		}
 	}
 
 	/** 无活动录音时立刻关闭识别宿主，供隐藏/挂起窗口时回收原生内存。 */
 	reclaimIdle(): void {
-		if (this.activeSessionId || this.initializeWaiter || !this.child) return;
+		if (this.sessions.size > 0 || this.initializeWaiter || !this.child) return;
 		this.clearIdleTimer();
 		const child = this.child;
 		this.child = null;
@@ -231,8 +272,8 @@ export class SpeechInputService {
 
 	dispose(): void {
 		this.clearIdleTimer();
-		this.rejectWaiters(new Error("Speech input service disposed"));
-		this.activeSessionId = null;
+		this.rejectAllWaiters(new Error("Speech input service disposed"));
+		this.sessions.clear();
 		this.initialized = false;
 		this.child?.kill();
 		this.child = null;
@@ -307,18 +348,16 @@ export class SpeechInputService {
 				this.initializeWaiter = null;
 				break;
 			case "started":
-				if (message.sessionId === this.activeSessionId) this.resolveSessionWaiter();
+				if (this.sessions.has(message.sessionId)) this.resolveSessionWaiter(message.sessionId);
 				break;
 			case "partial":
 			case "final":
-				if (message.sessionId === this.activeSessionId) this.sendEvent(message);
+				if (this.sessions.has(message.sessionId)) this.sendEvent(message);
 				break;
 			case "stopped":
-				if (message.sessionId !== this.activeSessionId) return;
-				this.activeSessionId = null;
-				this.resolveSessionWaiter();
-				this.publishTransient("ready");
-				this.scheduleIdleShutdown();
+				if (!this.sessions.has(message.sessionId)) return;
+				this.resolveSessionWaiter(message.sessionId);
+				this.finishSession(message.sessionId);
 				break;
 			case "error":
 				this.handleHostError(message);
@@ -334,24 +373,30 @@ export class SpeechInputService {
 			stderr: this.hostDiagnostic?.stderr,
 		});
 		this.sendEvent(message);
-		this.activeSessionId = null;
-		this.rejectWaiters(new Error(message.code));
-		this.publishTransient("error", message.code);
+		if (message.sessionId) {
+			this.sessions.delete(message.sessionId);
+			this.rejectSessionWaiter(message.sessionId, new Error(message.code));
+		} else {
+			this.sessions.clear();
+			this.rejectAllWaiters(new Error(message.code));
+		}
+		if (this.sessions.size === 0) this.publishTransient("error", message.code);
+		else this.publishTransient("listening");
 	}
 
 	private handleHostExit(code: number): void {
 		this.clearIdleTimer();
 		this.child = null;
 		this.initialized = false;
-		if (!this.initializeWaiter && !this.activeSessionId) return;
+		if (!this.initializeWaiter && this.sessions.size === 0) return;
 		log.error("speech recognition host exited unexpectedly", {
 			code,
 			phase: this.hostDiagnostic?.phase,
 			stdout: this.hostDiagnostic?.stdout,
 			stderr: this.hostDiagnostic?.stderr,
 		});
-		this.activeSessionId = null;
-		this.rejectWaiters(new Error("Speech recognition host exited"));
+		this.sessions.clear();
+		this.rejectAllWaiters(new Error("Speech recognition host exited"));
 		this.sendEvent({ type: "error", code: "recognizer-failed" });
 		this.publishTransient("error", "recognizer-failed");
 	}
@@ -375,9 +420,19 @@ export class SpeechInputService {
 		return this.child;
 	}
 
-	private resolveSessionWaiter(): void {
-		this.sessionWaiter?.resolve();
-		this.sessionWaiter = null;
+	private postToHost(message: SpeechHostCommand): void {
+		try {
+			this.child?.postMessage(message);
+		} catch {
+			// 宿主可能已退出；清理类消息失败不影响主进程会话状态。
+		}
+	}
+
+	private resolveSessionWaiter(sessionId: string): void {
+		const waiter = this.waiters.get(sessionId);
+		if (!waiter) return;
+		this.waiters.delete(sessionId);
+		waiter.resolve();
 	}
 
 	private clearIdleTimer(): void {
@@ -389,7 +444,7 @@ export class SpeechInputService {
 
 	private scheduleIdleShutdown(): void {
 		this.clearIdleTimer();
-		if (this.idleShutdownMs <= 0 || this.activeSessionId || !this.child) return;
+		if (this.idleShutdownMs <= 0 || this.sessions.size > 0 || !this.child) return;
 		this.idleTimer = setTimeout(() => {
 			this.idleTimer = null;
 			this.reclaimIdle();
@@ -397,11 +452,17 @@ export class SpeechInputService {
 		this.idleTimer.unref?.();
 	}
 
-	private rejectWaiters(error: Error): void {
+	private rejectSessionWaiter(sessionId: string, error: Error): void {
+		const waiter = this.waiters.get(sessionId);
+		this.waiters.delete(sessionId);
+		waiter?.reject(error);
+	}
+
+	private rejectAllWaiters(error: Error): void {
 		this.initializeWaiter?.reject(error);
-		this.sessionWaiter?.reject(error);
 		this.initializeWaiter = null;
-		this.sessionWaiter = null;
+		for (const waiter of this.waiters.values()) waiter.reject(error);
+		this.waiters.clear();
 	}
 
 	private captureHostOutput(child: SpeechHostChild, stream: "stdout" | "stderr"): void {

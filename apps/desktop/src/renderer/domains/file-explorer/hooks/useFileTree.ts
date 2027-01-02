@@ -1,3 +1,4 @@
+import { subscribeDirChanged } from "@shared/lib/dir-change-events";
 import { createFileExplorerVisibility } from "@shared/lib/file-explorer-preferences";
 import { alignPathSeparators, isSubPath, pathBasename, pathDirname, pathJoin } from "@shared/lib/utils";
 import {
@@ -480,7 +481,7 @@ export function useFileTree(cwdOverride?: string | null) {
 			// 用渲染层自己那份路径重新读，否则缓存里会多出一份只在大小写/分隔符上不同的键。
 			if (watchedDir !== undefined) void loadDir(watchedDir);
 		});
-		const unsub = window.astravia.fs.onDirChanged((dirPath: string) => {
+		const unsub = subscribeDirChanged((dirPath: string) => {
 			scheduler.notify(dirPath);
 		});
 		return () => {

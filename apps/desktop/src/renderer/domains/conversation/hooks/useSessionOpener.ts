@@ -49,7 +49,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { getDefaultStore, useAtomValue, useSetAtom } from "jotai";
 import { type MutableRefObject, startTransition, useCallback, useRef } from "react";
 import type { HistoryCursor } from "@/shared/history-delta";
-import { historyCursorOf } from "@/shared/history-delta";
+import { HISTORY_PAGE_SIZE, historyCursorOf } from "@/shared/history-delta";
 import { sandboxUnavailableOf } from "@/shared/sandbox-unavailable";
 import { removedWorktreeOf } from "@/shared/worktrees-ipc";
 import { removedWorktreeSessionAtom } from "../components/RemovedWorktreeSessionStage";
@@ -72,6 +72,7 @@ import {
 	resetConversationFeed,
 } from "../services/conversation-feed-store";
 import { handOverNewSessionLayout } from "../services/new-session-layout";
+import { resetHistoryPager, startHistoryPager } from "../services/session-history-pager";
 import { applySessionHydrationStateAtom } from "../services/session-hydration-state";
 import { presentSessionPreview } from "../services/session-preview-presenter";
 import {
@@ -288,6 +289,8 @@ export function useSessionOpener(): SessionOpenerController {
 			// previous Runtime has not confirmed come back when it is shown again.
 			if (!options?.preserveMessagesBeforeCreate) resetConversationFeed();
 			getDefaultStore().set(pendingMessageEditAtom, null);
+			// 上一个会话的分页窗口随切换/重置一起失效：它的在飞页回包不能写进新会话。
+			resetHistoryPager();
 			// 切会话先把激活工具集置未知（null）→ badge 回退显示，等 getState 回填真实集合。
 			setActiveToolNames(null);
 			// 场景同样置未知（null）→ 插件插槽 fail-closed 暂不显示，等 getState 回填后按场景显隐。
@@ -687,43 +690,42 @@ export function useSessionOpener(): SessionOpenerController {
 					const shown = store.get(conversationFeedAtom).items;
 					let items: ReturnType<typeof fullHistoryToChat> | typeof shown;
 					let historyCursor: HistoryCursor | null = null;
+					let deferredPaged = false;
 					if (snapshot.historyDeferred && !snapshot.runningTurnId) {
-						// 超大旧会话按回合边界分页拉取更早历史并逐页 prepend：每次 IPC 只传一小页，
-						// 不再一次性克隆整份历史阻塞渲染线程；尾部片段与发送气泡始终可见。
-						let before: number | undefined;
-						let cursor: HistoryCursor | null = null;
-						for (;;) {
-							const page = await window.astravia.session.getHistoryPage(sessionId, {
-								...(before === undefined ? {} : { before }),
-								limit: 160,
-							});
+						// 超大旧会话只取最新一页作为规范首屏，更早历史由用户滚到顶部时按页加载。
+						// 不能在这里一次把所有页拉完：那等于把整份历史重新装进渲染堆，长会话照样崩。
+						try {
+							const page = await window.astravia.session.getHistoryPage(sessionId, { limit: HISTORY_PAGE_SIZE });
 							if (myOpenToken !== getOpenSessionToken()) {
 								releaseFeedWrites(sessionId);
 								return;
 							}
-							cursor = page.cursor;
-							if (page.items.length > 0) {
+							const pageItems = fullHistoryToChat(page.items, page.turnSegments);
+							// 用规范尾页替换预览占位：预览来自文件尾部片段，可能截在半个回合从
+							// 而带着不完整的回复 id；本地未确认发送由 feed.attached 保留。
+							startTransition(() => {
 								dispatchConversationFeed(
 									{
-										type: "history.prepended",
+										type: "feed.attached",
 										runtimeId: sessionId,
-										items: fullHistoryToChat(page.items),
+										items: pageItems,
+										revision,
 									},
 									store,
 								);
-							}
-							if (page.nextBefore === null) break;
-							if (before !== undefined && page.nextBefore >= before) break;
-							before = page.nextBefore;
-							await new Promise<void>((resolve) => window.setTimeout(resolve, 0));
+							});
+							startHistoryPager(sessionId, page);
+							seedHistoryCursor(sessionId, page.cursor);
+							markSessionSwitch("session-history-paged");
+							releaseFeedWrites(sessionId);
+							deferredPaged = true;
+						} catch (error) {
+							console.warn("[useSessionOpener] first history page failed; falling back to full history", error);
 						}
-						if (cursor) seedHistoryCursor(sessionId, cursor);
-						markSessionSwitch("session-history-paged");
-						releaseFeedWrites(sessionId);
-						return;
+						if (deferredPaged) return;
 					}
 					if (snapshot.historyDeferred) {
-						// 运行中的旧会话需要 attach 快照语义，保留一次性拉取路径。
+						// 运行中的旧会话需要 attach 快照语义；首屏分页失败也退回一次性拉取。
 						const history = await window.astravia.session.getFullHistory(sessionId);
 						if (myOpenToken !== getOpenSessionToken()) {
 							releaseFeedWrites(sessionId);
@@ -976,6 +978,7 @@ export function useSessionOpener(): SessionOpenerController {
 							displayText: entry.displayText,
 							behavior: entry.behavior,
 							kind: entry.kind ?? "message",
+							...(entry.messageId ? { messageId: entry.messageId } : {}),
 						})),
 					});
 					queueStore.set(setQueuePausedAtom, { runtimeId: sessionId, paused: state.paused });

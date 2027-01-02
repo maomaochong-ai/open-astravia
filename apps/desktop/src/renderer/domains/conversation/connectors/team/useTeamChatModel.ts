@@ -59,7 +59,7 @@ import {
 	writeTeamHistory,
 	writeTeamMemberMentions,
 } from "./team-input-workset";
-import { enqueueTeamOutbox, removeTeamOutboxEntry, shouldQueueTeamSend, takeTeamOutboxHead } from "./team-send-queue";
+import { enqueueTeamOutbox, removeTeamOutboxEntry, shouldQueueTeamSend } from "./team-send-queue";
 import {
 	claimTeamSessionHandoff,
 	clearTeamSessionHandoff,
@@ -385,21 +385,25 @@ export function useTeamChatModel(
 					if (cancelled) return;
 					const creation = createTeamChatSession(teamId);
 					sessionCreationRef.current = creation;
-					void loadTeamChatBootstrap(teamId)
-						.then((bootstrap) => {
-							if (cancelled) return;
-							applyBootstrap(bootstrap);
-						})
-						.catch((cause: unknown) => {
-							console.warn("[agent-team] deferred Team bootstrap failed", {
-								teamId,
-								error: errorMessage(cause),
+					try {
+						void loadTeamChatBootstrap(teamId)
+							.then((bootstrap) => {
+								if (cancelled) return;
+								applyBootstrap(bootstrap);
+							})
+							.catch((cause: unknown) => {
+								console.warn("[agent-team] deferred Team bootstrap failed", {
+									teamId,
+									error: errorMessage(cause),
+								});
 							});
-						});
-					const created = await creation;
-					if (cancelled) return;
-					applyLoadedSession(created);
-					notifyTeamSessionsChanged(teamId);
+						const created = await creation;
+						if (cancelled) return;
+						applyLoadedSession(created);
+						notifyTeamSessionsChanged(teamId);
+					} finally {
+						if (sessionCreationRef.current === creation) sessionCreationRef.current = undefined;
+					}
 					return;
 				}
 				if (handoff) {
@@ -468,11 +472,13 @@ export function useTeamChatModel(
 	);
 
 	const createSession = useCallback(async () => {
-		if (pendingRef.current) return undefined;
+		if (pendingRef.current || sessionCreationRef.current) return undefined;
 		setStatus("loading");
 		setError(undefined);
+		const creation = createTeamChatSession(teamId, document, sessions);
+		sessionCreationRef.current = creation;
 		try {
-			const loaded = await createTeamChatSession(teamId, document, sessions);
+			const loaded = await creation;
 			applyLoadedSession(loaded);
 			// 新建的团队会话记进当前分组：否则在分组里开完立刻从列表消失。
 			placeInCurrentWorkspace(loaded.snapshot.session.id);
@@ -482,6 +488,8 @@ export function useTeamChatModel(
 			setError({ message: errorMessage(cause) });
 			setStatus("error");
 			return undefined;
+		} finally {
+			if (sessionCreationRef.current === creation) sessionCreationRef.current = undefined;
 		}
 	}, [applyLoadedSession, document, placeInCurrentWorkspace, sessions, teamId]);
 	const updateModelSettings = useCallback(
@@ -905,6 +913,7 @@ export function useTeamChatModel(
 				setOutbox((current) =>
 					enqueueTeamOutbox(current, {
 						requestId,
+						scope: draftScope,
 						text,
 						displayText: draftText,
 						attachments: sentAttachments,
@@ -975,7 +984,21 @@ export function useTeamChatModel(
 								document: handoffDocument,
 								...(activeHandoff.workspace ? { workspace: activeHandoff.workspace } : {}),
 							})
-						: await (sessionCreationRef.current ?? createTeamChatSession(teamId, document, sessions));
+						: await (() => {
+								const existing = sessionCreationRef.current;
+								if (existing) return existing;
+								const creation = createTeamChatSession(teamId, document, sessions);
+								sessionCreationRef.current = creation;
+								void creation.then(
+									() => {
+										if (sessionCreationRef.current === creation) sessionCreationRef.current = undefined;
+									},
+									() => {
+										if (sessionCreationRef.current === creation) sessionCreationRef.current = undefined;
+									},
+								);
+								return creation;
+							})();
 				// 新会话页的模型选择只随 handoff 传过来，不写全局偏好。必须在快照提交前把它
 				// 落进会话：否则“未配置会话取全局默认”的兜底会写入可能已失效的全局模型，而
 				// 委派任务不带 modelKey、只认 session.modelSettings。
@@ -996,6 +1019,13 @@ export function useTeamChatModel(
 					});
 				}
 				activeSessionId = readySession.id;
+				if (!override && draftScope !== readySession.id) {
+					// 新会话创建前草稿作用域是 preferredSessionId/teamId：创建完成后把排队的消息
+					// 迁到真实会话 id，否则它们会留在旧作用域里永远轮不到发送。
+					setOutbox((current) =>
+						current.map((entry) => (entry.scope === draftScope ? { ...entry, scope: readySession.id } : entry)),
+					);
+				}
 				if (activeHandoff && loaded) {
 					loadedSessionRef.current = { teamId, sessionId: readySession.id };
 					if (loaded.document) setDocument(loaded.document);
@@ -1137,10 +1167,13 @@ export function useTeamChatModel(
 		void send(handoff);
 	}, [createNewSession, preferredSessionId, send]);
 
-	// 空闲下来就把队首发出去：与普通会话的队列一样，按到达顺序、一次一条。
+	// 空闲下来就把当前会话的队首发出去：与普通会话的队列一样，按到达顺序、一次一条。
+	// 队列按会话作用域隔离，切到别的会话时不会把上一个会话的待发消息发进新会话。
 	useEffect(() => {
-		const head = outbox[0];
+		const head = outbox.find((entry) => entry.scope === draftScope);
 		if (!head) return;
+		// 切回某个会话时快照还没加载完，直接发会被 send 当成「会话不可用」丢掉队首。
+		if (!session || session.id !== head.scope) return;
 		if (
 			shouldQueueTeamSend({
 				status,
@@ -1149,26 +1182,29 @@ export function useTeamChatModel(
 			})
 		)
 			return;
-		setOutbox((current) => takeTeamOutboxHead(current).rest);
+		setOutbox((current) => removeTeamOutboxEntry(current, head.requestId));
 		void send(undefined, undefined, head);
-	}, [createNewSession, outbox, preferredSessionId, send, session, status]);
+	}, [createNewSession, draftScope, outbox, preferredSessionId, send, session, status]);
 
 	const sendQueuedNow = useCallback(
 		async (requestId: string) => {
-			const entry = outboxRef.current.find((item) => item.requestId === requestId);
+			const entry = outboxRef.current.find((item) => item.requestId === requestId && item.scope === draftScope);
 			if (!entry) return;
 			setOutbox((current) => removeTeamOutboxEntry(current, requestId));
 			await send(undefined, undefined, entry);
 		},
-		[send],
+		[draftScope, send],
 	);
 
-	const recallQueuedSend = useCallback((requestId: string): TeamOutboxSend | undefined => {
-		const entry = outboxRef.current.find((item) => item.requestId === requestId);
-		if (!entry) return undefined;
-		setOutbox((current) => removeTeamOutboxEntry(current, requestId));
-		return entry;
-	}, []);
+	const recallQueuedSend = useCallback(
+		(requestId: string): TeamOutboxSend | undefined => {
+			const entry = outboxRef.current.find((item) => item.requestId === requestId && item.scope === draftScope);
+			if (!entry) return undefined;
+			setOutbox((current) => removeTeamOutboxEntry(current, requestId));
+			return entry;
+		},
+		[draftScope],
+	);
 
 	const removeQueuedSend = useCallback((requestId: string) => {
 		setOutbox((current) => removeTeamOutboxEntry(current, requestId));
@@ -1270,6 +1306,7 @@ export function useTeamChatModel(
 			})),
 		[sessions, t],
 	);
+	const scopedOutbox = useMemo(() => outbox.filter((entry) => entry.scope === draftScope), [draftScope, outbox]);
 
 	const model = useMemo<TeamChatViewModel>(
 		() => ({
@@ -1318,7 +1355,7 @@ export function useTeamChatModel(
 			...(session?.coordinationRuntime?.sessionPath
 				? { coordinationSessionPath: session.coordinationRuntime.sessionPath }
 				: {}),
-			...(outbox.length > 0 ? { queuedSends: outbox } : {}),
+			...(scopedOutbox.length > 0 ? { queuedSends: scopedOutbox } : {}),
 			labels,
 		}),
 		[
@@ -1351,8 +1388,7 @@ export function useTeamChatModel(
 			createNewSession,
 			snapshot?.display?.executionMode,
 			visiblePending,
-			outbox,
-			outbox.length,
+			scopedOutbox,
 			runtimeSessionIds,
 			workspace,
 			pendingEdit,

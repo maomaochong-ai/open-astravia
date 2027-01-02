@@ -57,6 +57,47 @@ describe("farsight session scope policy", () => {
 		expect(sendPrompt).toHaveBeenCalledTimes(2);
 	});
 
+	it("serializes concurrent calls so only one session is created and both prompts are sent", async () => {
+		let active: string | null = null;
+		let releaseCreate: (() => void) | undefined;
+		const createGate = new Promise<void>((resolve) => {
+			releaseCreate = resolve;
+		});
+		const createSession = vi.fn(async (cwd: string) => {
+			await createGate;
+			return { id: "runtime-new", cwd, sessionPath: "/s/new.jsonl" };
+		});
+		const prompts: string[] = [];
+		const sendPrompt = vi.fn(async (prompt: string) => {
+			await Promise.resolve();
+			prompts.push(prompt);
+			return { status: "sent" };
+		});
+		const send = createFarsightTaskSender({
+			getActiveConversationId: () => active,
+			getWorkspaceCwd: () => "C:/workspace",
+			createSession,
+			sendPrompt,
+			onConversationState: (state) => {
+				active = state.id;
+			},
+			t: (key) => key,
+		});
+
+		const first = send("第一项任务");
+		const second = send("第二项任务");
+		await vi.waitFor(() => expect(createSession).toHaveBeenCalledTimes(1));
+		await Promise.resolve();
+		expect(sendPrompt).not.toHaveBeenCalled();
+		releaseCreate?.();
+
+		await expect(first).resolves.toEqual({ status: "sent", sessionPath: "/s/new.jsonl" });
+		await expect(second).resolves.toEqual({ status: "sent" });
+		expect(createSession).toHaveBeenCalledTimes(1);
+		expect(sendPrompt).toHaveBeenCalledTimes(2);
+		expect(prompts).toEqual(["第一项任务", "第二项任务"]);
+	});
+
 	it("reports a failure instead of creating a session when no workspace is available", async () => {
 		const sendPrompt = vi.fn();
 		const send = createFarsightTaskSender({

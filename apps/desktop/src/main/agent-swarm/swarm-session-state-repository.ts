@@ -94,7 +94,7 @@ export class SwarmSessionStateRepository {
 
 	async persist(session: SwarmSessionDocument): Promise<void> {
 		const coordinatorSessionId = session.coordinator.sessionId;
-		const stored = this.externalizeSnapshots(session);
+		const stored = await this.externalizeSnapshots(session);
 		const record: SwarmSessionStateRecord = { customType: SWARM_SESSION_STATE_CUSTOM_TYPE, session: stored };
 		const document = this.conversation.readSessionDocument(coordinatorSessionId);
 		let latest: SwarmConversationEntry | undefined;
@@ -121,32 +121,36 @@ export class SwarmSessionStateRepository {
 	}
 
 	/** 把会话文档里的内联快照移进外部存储，只在记录里留下引用。 */
-	private externalizeSnapshots(session: SwarmSessionDocument): SwarmSessionDocument {
+	private async externalizeSnapshots(session: SwarmSessionDocument): Promise<SwarmSessionDocument> {
 		const store = this.options.snapshots;
 		if (!store) return session;
 		let changed = false;
-		const workers = session.workers.map((worker) => {
-			if (!worker.baseSnapshot) return worker;
-			changed = true;
-			const { baseSnapshot, ...rest } = worker;
-			return { ...rest, baseSnapshotRef: store.save(baseSnapshot as TreeSnapshot) };
-		});
-		const landings = session.landings?.map((landing) => {
-			let next = landing;
-			if (next.undoSnapshot) {
+		const workers = await Promise.all(
+			session.workers.map(async (worker) => {
+				if (!worker.baseSnapshot) return worker;
 				changed = true;
-				const { undoSnapshot, ...rest } = next;
-				next = { ...rest, undoSnapshotRef: store.save(undoSnapshot) };
-			}
-			if (next.discardSnapshot) {
-				changed = true;
-				const { discardSnapshot, ...rest } = next;
-				next = { ...rest, discardSnapshotRef: store.save(discardSnapshot) };
-			}
-			return next;
-		});
+				const { baseSnapshot, ...rest } = worker;
+				return { ...rest, baseSnapshotRef: await store.save(baseSnapshot as TreeSnapshot) };
+			}),
+		);
+		const landings = await Promise.all(
+			(session.landings ?? []).map(async (landing) => {
+				let next = landing;
+				if (next.undoSnapshot) {
+					changed = true;
+					const { undoSnapshot, ...rest } = next;
+					next = { ...rest, undoSnapshotRef: await store.save(undoSnapshot) };
+				}
+				if (next.discardSnapshot) {
+					changed = true;
+					const { discardSnapshot, ...rest } = next;
+					next = { ...rest, discardSnapshotRef: await store.save(discardSnapshot) };
+				}
+				return next;
+			}),
+		);
 		if (!changed) return session;
-		return { ...session, workers, ...(landings ? { landings } : {}) };
+		return { ...session, workers, ...(session.landings ? { landings } : {}) };
 	}
 
 	/** 读回时按记录里的引用把快照还原成内联形态，供运行期合并与恢复使用。 */

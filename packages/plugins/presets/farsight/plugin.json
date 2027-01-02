@@ -3,7 +3,7 @@
 	"name": "%plugin.name%",
 	"icon": "icon.svg",
 	"version": "0.1.0",
-	"pluginApiVersion": "^2.31.0",
+	"pluginApiVersion": "^2.32.0",
 	"entry": "dist/mf-manifest.json",
 	"moduleFederation": {
 		"remoteName": "farsight",
@@ -33,7 +33,9 @@
 		"ai.ocr.recognize",
 		"agent.skills.control",
 		"agent.session.write",
-		"agent.session.read"
+		"agent.session.read",
+		"agent.tools.register",
+		"agent.toolHandler.execute"
 	],
 	"agent": {
 		"skillPaths": [

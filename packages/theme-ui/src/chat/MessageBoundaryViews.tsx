@@ -60,6 +60,24 @@ export function ModelSwitchBoundaryView({
 	);
 }
 
+export interface GuideMessageBoundaryViewProps {
+	label: string;
+}
+
+/** 引导消息已在当前回合生效/等待注入时的边界提示，样式与模型切换边界一致。 */
+export function GuideMessageBoundaryView({ label }: GuideMessageBoundaryViewProps): JSX.Element {
+	return (
+		<div className="flex items-center gap-3 py-1" data-testid="guide-message-boundary">
+			<div className="h-px flex-1 bg-primary/15" />
+			<span className="flex items-center gap-1.5 text-[11px] text-primary/80">
+				<span className="icon-[solar--routing-2-linear] h-3 w-3" aria-hidden="true" />
+				{label}
+			</span>
+			<div className="h-px flex-1 bg-primary/15" />
+		</div>
+	);
+}
+
 export interface ForkOriginBannerViewProps {
 	/** Full accessible label / title. */
 	label: string;

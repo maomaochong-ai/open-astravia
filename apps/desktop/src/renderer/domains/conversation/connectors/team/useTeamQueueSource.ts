@@ -1,8 +1,10 @@
 import {
 	getCombinedQueueForSession,
+	guidedQueueItemIdsBySessionAtom,
 	isQueuePausedForSession,
 	messageQueueBySessionAtom,
 	messageQueuePausedBySessionAtom,
+	pruneGuidedQueueItemsForSessionAtom,
 	type QueuedMessage,
 	setQueueForSessionAtom,
 	setQueuePausedAtom,
@@ -16,6 +18,7 @@ interface QueueEntry {
 	readonly displayText: string;
 	readonly behavior: "steer" | "followUp";
 	readonly kind?: "message" | "context_compaction";
+	readonly messageId?: string;
 }
 
 function toQueuedMessages(entries: readonly QueueEntry[]): QueuedMessage[] {
@@ -24,6 +27,7 @@ function toQueuedMessages(entries: readonly QueueEntry[]): QueuedMessage[] {
 		displayText: entry.displayText,
 		behavior: entry.behavior,
 		kind: entry.kind ?? "message",
+		...(entry.messageId ? { messageId: entry.messageId } : {}),
 	}));
 }
 
@@ -39,8 +43,10 @@ export function useTeamQueueSource(runtimeId: string | null | undefined) {
 	const queueMap = useAtomValue(messageQueueBySessionAtom);
 	const stashedMap = useAtomValue(stashedRecalledBySessionAtom);
 	const pausedMap = useAtomValue(messageQueuePausedBySessionAtom);
+	const guidedMap = useAtomValue(guidedQueueItemIdsBySessionAtom);
 	const setQueue = useSetAtom(setQueueForSessionAtom);
 	const setPaused = useSetAtom(setQueuePausedAtom);
+	const pruneGuided = useSetAtom(pruneGuidedQueueItemsForSessionAtom);
 
 	useEffect(() => {
 		if (!runtimeId) return;
@@ -48,6 +54,7 @@ export function useTeamQueueSource(runtimeId: string | null | undefined) {
 		let unsubscribe: (() => void) | undefined;
 		const apply = (state: { readonly paused: boolean; readonly entries: readonly QueueEntry[] }): void => {
 			setQueue({ runtimeId, items: toQueuedMessages(state.entries) });
+			pruneGuided({ runtimeId, presentIds: new Set(state.entries.map((entry) => entry.id)) });
 			setPaused({ runtimeId, paused: state.paused });
 		};
 		// 首次挂载时按快照对齐一次：订阅只推后续变化，排队中的条目否则要等下一次入队才出现。
@@ -76,12 +83,12 @@ export function useTeamQueueSource(runtimeId: string | null | undefined) {
 			disposed = true;
 			unsubscribe?.();
 		};
-	}, [runtimeId, setPaused, setQueue]);
+	}, [pruneGuided, runtimeId, setPaused, setQueue]);
 
 	return {
 		items: useMemo(
-			() => getCombinedQueueForSession(queueMap, stashedMap, runtimeId ?? null),
-			[queueMap, runtimeId, stashedMap],
+			() => getCombinedQueueForSession(queueMap, stashedMap, runtimeId ?? null, guidedMap.get(runtimeId ?? "")),
+			[guidedMap, queueMap, runtimeId, stashedMap],
 		),
 		paused: isQueuePausedForSession(pausedMap, runtimeId ?? null),
 	};

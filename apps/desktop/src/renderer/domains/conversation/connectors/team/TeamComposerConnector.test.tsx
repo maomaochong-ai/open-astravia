@@ -188,6 +188,9 @@ describe("TeamComposerConnector", () => {
 		expect(inputModel.routing?.labels.selected(2)).toBeTypeOf("string");
 		expect(inputModel.leadingTools[0]?.kind).toBe("execution-mode");
 		expect(inputModel.trailingTools[0]?.kind).toBe("context-usage");
+		// 团队会话页不传装饰，输入框不带冬季积雪。
+		expect(inputModel.cardDecor).toBeUndefined();
+		expect(inputModel.labels.toolbar.queue).toBe("inputBar.toolbar.queue");
 
 		act(() => {
 			expect(inputModel.actions.handleEnter()).toBe(true);
@@ -205,6 +208,14 @@ describe("TeamComposerConnector", () => {
 			"@research",
 		);
 		expect(viewActions.removeAttachment).toHaveBeenCalledWith("C:/workspace/brief.md");
+	});
+
+	it("passes the host-supplied card decor through to the input bar", () => {
+		const Decor = () => null;
+		render(
+			<TeamComposerConnector model={model()} actions={actions()} workSurface={null} cardDecor={Decor} />,
+		);
+		expect(captured.model?.cardDecor).toBe(Decor);
 	});
 
 	it("远程项目里拖入本机文件，先复制进会话缓存再作为附件加入", async () => {

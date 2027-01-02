@@ -1,0 +1,517 @@
+/* 对话区「本轮改动」turn 卡：无边框浅卡片，颜色全部取自宿主 --host-* 变量。
+ * 默认值为宿主深色主题，[data-theme="light"] .host-frame 覆盖为浅色值，两套主题自动适配。 */
+
+.git-turn {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	padding: 10px 10px 8px;
+	border: 0;
+	border-radius: 14px;
+	background: var(--host-card, rgb(28, 28, 28));
+	color: var(--host-fg, rgb(220, 224, 234));
+	font-size: 12px;
+	line-height: 1.4;
+	box-sizing: border-box;
+}
+
+/* ---------- 头部 ---------- */
+
+.git-turn__head {
+	display: flex;
+	align-items: center;
+	gap: 7px;
+	min-width: 0;
+	padding: 0 2px;
+}
+
+.git-turn__icon {
+	flex: none;
+	color: var(--host-muted, rgb(138, 144, 160));
+}
+
+.git-turn__title {
+	min-width: 0;
+	overflow: hidden;
+	padding: 0;
+	border: 0;
+	border-radius: 5px;
+	background: transparent;
+	color: var(--host-fg, rgb(220, 224, 234));
+	font: inherit;
+	font-weight: 600;
+	text-align: left;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	cursor: pointer;
+}
+
+.git-turn__title:hover {
+	text-decoration: underline;
+	text-underline-offset: 3px;
+}
+
+.git-turn__title:focus-visible {
+	outline: 2px solid var(--host-primary, rgb(224, 88, 60));
+	outline-offset: 2px;
+}
+
+.git-turn__reverted {
+	flex: none;
+	font-size: 10.5px;
+	color: var(--host-muted, rgb(138, 144, 160));
+	white-space: nowrap;
+}
+
+.git-turn__stats {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	gap: 5px;
+	margin-left: auto;
+	font-family: var(--mono, ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace);
+	font-size: 10.5px;
+	font-weight: 600;
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+}
+
+.git-turn__stat {
+	font-variant-numeric: tabular-nums;
+}
+
+.git-turn__stat--add {
+	color: #3fb950;
+}
+
+.git-turn__stat--del {
+	color: #ff7b72;
+}
+
+[data-theme="light"] .git-turn__stat--add {
+	color: #1a7f37;
+}
+
+[data-theme="light"] .git-turn__stat--del {
+	color: #b42318;
+}
+
+/* ---------- 文件行 ---------- */
+
+.git-turn__list {
+	display: flex;
+	flex-direction: column;
+	gap: 1px;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+/* 复用 host-feature__list 后覆盖其间距，避免受 cover.css 加载顺序影响。 */
+.git-turn__list.host-feature__list {
+	gap: 1px;
+	margin: 0;
+}
+
+.git-turn__item {
+	border-radius: 8px;
+	transition: background 120ms ease;
+}
+
+.git-turn__item:hover {
+	background: var(--host-hover, rgba(255, 255, 255, 0.06));
+}
+
+.git-turn__row {
+	display: flex;
+	align-items: center;
+	gap: 2px;
+	min-width: 0;
+}
+
+/* 复用 host-feature__row 后覆盖其内边距与底色。 */
+.git-turn__row.host-feature__row {
+	gap: 2px;
+	padding: 0;
+	border-radius: 0;
+	background: transparent;
+	font-size: 12px;
+}
+
+.git-turn__open {
+	display: flex;
+	flex: 1;
+	align-items: center;
+	gap: 7px;
+	min-width: 0;
+	padding: 5px 4px 5px 5px;
+	border: 0;
+	border-radius: 8px;
+	background: transparent;
+	color: inherit;
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+}
+
+.git-turn__open:focus-visible {
+	outline: 2px solid var(--host-primary, rgb(224, 88, 60));
+	outline-offset: -2px;
+}
+
+.git-turn__badge {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	width: 15px;
+	height: 15px;
+	border-radius: 4px;
+	background: color-mix(in srgb, var(--host-fg, rgb(220, 224, 234)) 9%, transparent);
+	color: var(--host-muted, rgb(138, 144, 160));
+	font-family: var(--mono, ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace);
+	font-size: 9px;
+	font-weight: 700;
+	line-height: 1;
+}
+
+.git-turn__file {
+	display: flex;
+	flex: 1;
+	align-items: baseline;
+	gap: 6px;
+	min-width: 0;
+}
+
+.git-turn__name {
+	flex: none;
+	max-width: 100%;
+	overflow: hidden;
+	font-family: var(--mono, ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace);
+	font-size: 10.5px;
+	color: var(--host-fg, rgb(220, 224, 234));
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.git-turn__path {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	font-family: var(--mono, ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace);
+	font-size: 9.5px;
+	color: var(--host-faint, rgb(108, 114, 128));
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* 复用 host-feature__text 后覆盖其字号与颜色。 */
+.git-turn__path.host-feature__text {
+	font-size: 9.5px;
+	color: var(--host-faint, rgb(108, 114, 128));
+}
+
+.git-turn__item.is-reverted .git-turn__name {
+	color: var(--host-muted, rgb(138, 144, 160));
+	text-decoration: line-through;
+	text-decoration-color: color-mix(in srgb, var(--host-muted, rgb(138, 144, 160)) 55%, transparent);
+}
+
+.git-turn__item.is-reverted .git-turn__badge {
+	opacity: 0.45;
+}
+
+.git-turn__item.is-reverted .git-turn__delta {
+	opacity: 0.45;
+}
+
+.git-turn__comments {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	gap: 2px;
+	color: #58a6ff;
+	font-family: var(--mono, ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace);
+	font-size: 9.5px;
+	font-weight: 600;
+	line-height: 1;
+}
+
+[data-theme="light"] .git-turn__comments {
+	color: #0969da;
+}
+
+.git-turn__delta {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	gap: 4px;
+	font-family: var(--mono, ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace);
+	font-size: 10px;
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+}
+
+.git-turn__toggle {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	width: 24px;
+	height: 24px;
+	margin-right: 2px;
+	border: 0;
+	border-radius: 6px;
+	background: transparent;
+	color: var(--host-muted, rgb(138, 144, 160));
+	cursor: pointer;
+	opacity: 0;
+	transition: opacity 120ms ease, background 120ms ease, color 120ms ease;
+}
+
+.git-turn__item:hover .git-turn__toggle,
+.git-turn__toggle:focus-visible,
+.git-turn__item.is-reverted .git-turn__toggle {
+	opacity: 1;
+}
+
+.git-turn__toggle:hover {
+	background: var(--host-accent-bg, rgb(69, 69, 69));
+	color: var(--host-fg, rgb(220, 224, 234));
+}
+
+.git-turn__toggle:focus-visible {
+	outline: 2px solid var(--host-primary, rgb(224, 88, 60));
+	outline-offset: 1px;
+}
+
+/* ---------- 底部操作条 ---------- */
+
+.git-turn__foot {
+	display: flex;
+	align-items: center;
+	gap: 2px;
+	padding: 4px 2px 0;
+}
+
+.git-turn__action {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	gap: 4px;
+	padding: 4px 6px;
+	border: 0;
+	border-radius: 6px;
+	background: transparent;
+	color: var(--host-fg, rgb(220, 224, 234));
+	font: inherit;
+	font-size: 11px;
+	font-weight: 500;
+	white-space: nowrap;
+	cursor: pointer;
+	transition: background 120ms ease;
+}
+
+.git-turn__action:hover {
+	background: var(--host-hover, rgba(255, 255, 255, 0.06));
+}
+
+.git-turn__action:focus-visible {
+	outline: 2px solid var(--host-primary, rgb(224, 88, 60));
+	outline-offset: 1px;
+}
+
+.git-turn__commit {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	margin-left: auto;
+	padding: 4px 10px;
+	border: 0;
+	border-radius: 7px;
+	background: var(--host-primary, rgb(224, 88, 60));
+	color: var(--host-primary-fg, #fff);
+	font: inherit;
+	font-size: 11px;
+	font-weight: 600;
+	white-space: nowrap;
+	cursor: pointer;
+	transition: filter 120ms ease, opacity 120ms ease;
+}
+
+.git-turn__commit:hover:not(:disabled) {
+	filter: brightness(1.08);
+}
+
+.git-turn__commit:focus-visible {
+	outline: 2px solid color-mix(in srgb, var(--host-primary, rgb(224, 88, 60)) 55%, #fff);
+	outline-offset: 2px;
+}
+
+.git-turn__commit:disabled {
+	cursor: default;
+	opacity: 0.45;
+}
+
+.git-turn__commit.is-done {
+	background: color-mix(in srgb, #3fb950 22%, transparent);
+	color: color-mix(in srgb, #3fb950 68%, var(--host-fg, rgb(220, 224, 234)));
+}
+
+[data-theme="light"] .git-turn__commit.is-done {
+	background: color-mix(in srgb, #1a7f37 14%, transparent);
+	color: #1a7f37;
+}
+
+/* ---------- 折叠的审阅摘要 ---------- */
+
+.git-turn__summary {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+}
+
+.git-turn__summary-toggle {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	width: 100%;
+	padding: 4px 6px;
+	border: 0;
+	border-radius: 6px;
+	background: transparent;
+	color: var(--host-muted, rgb(138, 144, 160));
+	font: inherit;
+	font-size: 10.5px;
+	text-align: left;
+	cursor: pointer;
+	transition: background 120ms ease, color 120ms ease;
+}
+
+.git-turn__summary-toggle:hover {
+	background: var(--host-hover, rgba(255, 255, 255, 0.06));
+	color: var(--host-fg, rgb(220, 224, 234));
+}
+
+.git-turn__summary-toggle:focus-visible {
+	outline: 2px solid var(--host-primary, rgb(224, 88, 60));
+	outline-offset: 1px;
+}
+
+.git-turn__summary-label {
+	flex: none;
+	font-weight: 600;
+}
+
+.git-turn__summary-hint {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	font-family: var(--mono, ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace);
+	font-size: 9.5px;
+	color: var(--host-faint, rgb(108, 114, 128));
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.git-turn__chevron {
+	flex: none;
+	transition: transform 140ms ease;
+}
+
+.git-turn__chevron.is-open {
+	transform: rotate(180deg);
+}
+
+.git-turn__panel {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	padding: 2px 4px 2px 6px;
+	animation: git-turn-panel-in 150ms ease-out;
+}
+
+@keyframes git-turn-panel-in {
+	from {
+		opacity: 0;
+		transform: translateY(-2px);
+	}
+	to {
+		opacity: 1;
+		transform: none;
+	}
+}
+
+.git-turn__diff {
+	display: flex;
+	flex-direction: column;
+	gap: 1px;
+	padding: 6px 8px;
+	border-radius: 8px;
+	background: var(--host-input-bg, rgb(28, 28, 28));
+	font-family: var(--mono, ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace);
+	font-size: 10px;
+	line-height: 1.5;
+	overflow-x: auto;
+}
+
+.git-turn__line {
+	white-space: pre;
+}
+
+.git-turn__line--ctx {
+	color: var(--host-muted, rgb(138, 144, 160));
+}
+
+.git-turn__line--add {
+	color: #3fb950;
+}
+
+.git-turn__line--del {
+	color: #ff7b72;
+}
+
+[data-theme="light"] .git-turn__line--add {
+	color: #1a7f37;
+}
+
+[data-theme="light"] .git-turn__line--del {
+	color: #b42318;
+}
+
+.git-turn__comment {
+	display: flex;
+	align-items: flex-start;
+	gap: 5px;
+	margin: 0;
+	padding: 6px 8px;
+	border-radius: 8px;
+	background: color-mix(in srgb, #58a6ff 10%, transparent);
+	color: var(--host-fg, rgb(220, 224, 234));
+	font-size: 10.5px;
+	line-height: 1.45;
+	overflow-wrap: anywhere;
+}
+
+.git-turn__comment svg {
+	flex: none;
+	margin-top: 1px;
+	color: #58a6ff;
+}
+
+@media (hover: none) {
+	.git-turn__toggle {
+		opacity: 1;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.git-turn__panel {
+		animation: none;
+	}
+
+	.git-turn__chevron,
+	.git-turn__toggle {
+		transition: none;
+	}
+}

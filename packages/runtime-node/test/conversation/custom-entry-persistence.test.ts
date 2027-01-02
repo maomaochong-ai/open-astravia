@@ -64,6 +64,50 @@ describe("conversation custom entry persistence", () => {
 		await reopened.close();
 	});
 
+	it("strips oversized inline snapshots from legacy tool result records", async () => {
+		const rootDir = await mkdtemp(join(tmpdir(), "conversation-tool-snapshot-"));
+		directories.push(rootDir);
+		const repository = new FileConversationRepository({ rootDir });
+		await repository.create({ sessionId: "session-tool-snapshot", createdAt: 1 });
+		await repository.append("session-tool-snapshot", 0, [
+			{
+				type: "message.appended",
+				sessionId: "session-tool-snapshot",
+				turnId: "turn-1",
+				message: {
+					role: "toolResult",
+					toolCallId: "call-1",
+					toolName: "swarm_spawn",
+					content: [{ type: "text", text: "spawned" }],
+					isError: false,
+					details: {
+						workers: [
+							{
+								handle: "builder",
+								baseSnapshot: { files: { "big.txt": "x".repeat(1_100_000) } },
+								baseSnapshotRef: "ref-base",
+							},
+						],
+					},
+					timestamp: 1,
+				},
+				timestamp: 1,
+			},
+		]);
+		await repository.close();
+
+		const reopened = new FileConversationRepository({ rootDir });
+		const document = await reopened.readDocument("session-tool-snapshot");
+		const entry = document.entries.find((candidate) => candidate.type === "message") as
+			| { message: { content: unknown; details?: { workers?: Array<Record<string, unknown>> } } }
+			| undefined;
+		expect(entry?.message.content).toEqual([{ type: "text", text: "spawned" }]);
+		const worker = entry?.message.details?.workers?.[0];
+		expect(worker).toMatchObject({ handle: "builder", baseSnapshotRef: "ref-base" });
+		expect(worker?.baseSnapshot).toBeNull();
+		await reopened.close();
+	});
+
 	it("replays a persisted custom entry with its branch parent", async () => {
 		const rootDir = await mkdtemp(join(tmpdir(), "conversation-custom-entry-"));
 		directories.push(rootDir);

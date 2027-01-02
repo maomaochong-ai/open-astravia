@@ -1,9 +1,9 @@
 import { Markdown } from "@astravia-org/theme-ui/plugin-ui";
-import { ButtonGroup, ButtonGroupItem } from "@astravia-org/ui/button-group";
+import { ButtonGroup, ButtonGroupItem } from "@astravia-org/ui";
 import { useFarsightTranslation } from "./i18n";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { JSX } from "react";
-import { getFarsightActivityStore } from "./activity-store";
+import { getFarsightActivityStore, subscribeFarsightActivityStore } from "./activity-store";
 import { FarsightListeningView } from "./listening-view";
 import { ModelLibraryView } from "./model-library-view";
 import type {
@@ -99,26 +99,6 @@ const EMPTY_ACTIVITY_STATE: {
 	levels: [],
 };
 
-const noop = (): void => undefined;
-
-/** 跟随当前全局活动 store；插件热重载替换 store 后自动重新订阅。 */
-function subscribeLiveActivityStore(onChange: () => void): () => void {
-	let store = getFarsightActivityStore();
-	let unsubscribe = store?.subscribe(onChange) ?? noop;
-	const timer = window.setInterval(() => {
-		const next = getFarsightActivityStore();
-		if (next === store) return;
-		unsubscribe();
-		store = next;
-		unsubscribe = store?.subscribe(onChange) ?? noop;
-		onChange();
-	}, 500);
-	return () => {
-		window.clearInterval(timer);
-		unsubscribe();
-	};
-}
-
 function useActivitySnapshot(): {
 	active: ActiveExecution | null;
 	events: readonly FarsightActivityEvent[];
@@ -128,7 +108,7 @@ function useActivitySnapshot(): {
 	levels: readonly number[];
 } {
 	return useSyncExternalStore(
-		subscribeLiveActivityStore,
+		subscribeFarsightActivityStore,
 		() => getFarsightActivityStore()?.getState() ?? EMPTY_ACTIVITY_STATE,
 		() => EMPTY_ACTIVITY_STATE,
 	);
@@ -369,12 +349,21 @@ function OverviewView({
 				});
 		};
 		refresh();
-		const timer = window.setInterval(refresh, 3000);
+		// 权限状态变化很慢，降低轮询频率并在窗口不可见时跳过，回到前台时立即刷新。
+		const timer = window.setInterval(() => {
+			if (document.hidden) return;
+			refresh();
+		}, 15_000);
+		const onVisibilityChange = (): void => {
+			if (!document.hidden) refresh();
+		};
 		window.addEventListener("focus", refresh);
+		document.addEventListener("visibilitychange", onVisibilityChange);
 		return () => {
 			cancelled = true;
 			window.clearInterval(timer);
 			window.removeEventListener("focus", refresh);
+			document.removeEventListener("visibilitychange", onVisibilityChange);
 		};
 	}, []);
 	const permissionItems = [
@@ -398,32 +387,23 @@ function OverviewView({
 	return (
 		<div className="flex flex-col gap-6 px-[18px] py-4">
 			{goal ? (
-				<section
-					data-farsight-goal-card
-					className="relative h-[108px] shrink-0 overflow-hidden rounded-2xl px-4 py-4"
-					style={{
-						background: "linear-gradient(135deg, #3730a3 0%, #0e7490 100%)",
-						color: "#f8fafc",
-					}}
-				>
+				<section data-farsight-goal-card className="flex min-h-[84px] shrink-0 flex-col justify-center gap-1.5 py-1">
 					<span className="sr-only">{t("panel.goal", { goal })}</span>
-					<span
-						aria-hidden
-						className="pointer-events-none absolute -right-10 -top-12 h-36 w-36 rounded-full bg-white/10 blur-2xl"
-					/>
-					<div className="relative flex items-start justify-between gap-3">
+					<div className="flex items-start justify-between gap-3">
 						<div className="min-w-0">
-							<h3 className="text-[12px] leading-4 font-medium opacity-75">{t("overview.goalLabel")}</h3>
+							<h3 className="text-[12px] leading-4 font-medium text-muted-foreground">
+								{t("overview.goalLabel")}
+							</h3>
 							<p
 								data-farsight-goal
-								className="mt-1.5 line-clamp-2 overflow-hidden text-[20px] leading-[1.35] font-bold tracking-[-0.01em] break-words"
+								className="mt-1.5 line-clamp-2 overflow-hidden text-[19px] leading-[1.35] font-semibold tracking-[-0.01em] break-words text-foreground"
 								title={goal}
 							>
 								{goal}
 							</p>
 						</div>
-						<span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/10 text-white">
-							<span className="icon-[tabler--eye-spark] h-5 w-5" />
+						<span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-foreground/[0.04] text-muted-foreground">
+							<span className="icon-[tabler--eye-spark] h-4 w-4" />
 						</span>
 					</div>
 				</section>
@@ -461,7 +441,7 @@ function OverviewView({
 						<Markdown text={liveReply} className="farsight-markdown text-foreground" />
 					</div>
 				</section>
-			) : liveModelText ? (
+			) : liveModelText && (active || !latestRecord?.agentReply?.trim()) ? (
 				<section>
 					<Caption>{t("overview.agentThinking")}</Caption>
 					<div className="line-clamp-4">
@@ -469,6 +449,15 @@ function OverviewView({
 							text={liveModelText}
 							className="farsight-markdown farsight-markdown--secondary text-muted-foreground"
 						/>
+					</div>
+				</section>
+			) : null}
+
+			{!active && latestRecord?.agentReply?.trim() ? (
+				<section data-farsight-latest-reply>
+					<Caption>{t("feed.entry.reply")}</Caption>
+					<div className="line-clamp-4">
+						<Markdown text={latestRecord.agentReply} className="farsight-markdown text-foreground" />
 					</div>
 				</section>
 			) : null}
@@ -557,15 +546,35 @@ function groupRecordsByDay(
 function BoardView({
 	records,
 	active,
+	events,
 	onOpenRecord,
 }: {
 	records: FarsightExecutionRecord[];
 	active: ActiveExecution | null;
+	events: readonly FarsightActivityEvent[];
 	onOpenRecord: (id: string) => void;
 }): JSX.Element {
 	const { t } = useFarsightTranslation();
 	const [filter, setFilter] = useState<LandingFilter>("all");
-	if (!active && records.length === 0) {
+	const serviceEvents = useMemo(
+		() => events.filter((event) => event.type === "service").slice(-5),
+		[events],
+	);
+	const auditRecord = useMemo(
+		() => records.find((record) => (record.events?.length ?? 0) > 0) ?? null,
+		[records],
+	);
+	const historyEvents = useMemo(() => {
+		const seen = new Set(serviceEvents.map((event) => event.id));
+		const list: FarsightActivityEvent[] = [];
+		for (const event of auditRecord?.events ?? []) {
+			if (seen.has(event.id)) continue;
+			seen.add(event.id);
+			list.push(event);
+		}
+		return list;
+	}, [auditRecord, serviceEvents]);
+	if (!active && records.length === 0 && serviceEvents.length === 0) {
 		return <EmptyState icon="icon-[solar--chat-round-line-linear]" title={t("feed.empty")} />;
 	}
 	const filtered = filterLandingRecords(records, filter);
@@ -633,6 +642,66 @@ function BoardView({
 					)}
 				</section>
 			) : null}
+			{serviceEvents.length > 0 ? (
+				<section data-farsight-board-events className="flex flex-col gap-1">
+					<div className="flex items-center justify-between px-2">
+						<Caption>{t("feed.serviceEvent")}</Caption>
+						<span className="text-[12px] tabular-nums text-muted-foreground">{serviceEvents.length}</span>
+					</div>
+					<ul className="flex flex-col">
+						{serviceEvents.map((event) => (
+							<li
+								key={event.id}
+								data-farsight-board-event={event.id}
+								className="flex min-w-0 items-start gap-2 rounded-lg px-2 py-1.5"
+							>
+								<span className="mt-0.5 icon-[solar--bolt-circle-linear] h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+								<span className="min-w-0 flex-1 break-words text-[12px] leading-[18px] text-foreground">
+									{event.text}
+								</span>
+								<span className="shrink-0 font-mono text-[11px] leading-[18px] tabular-nums text-muted-foreground">
+									{formatClock(event.at)}
+								</span>
+							</li>
+						))}
+					</ul>
+				</section>
+			) : null}
+			{auditRecord && (auditRecord.events?.length ?? 0) > 0 ? (
+				<section
+					data-farsight-board-history-events={auditRecord.id}
+					className="flex flex-col gap-1"
+				>
+					<div className="flex items-center justify-between gap-2 px-2">
+						<Caption>{t("feed.historyEvents")}</Caption>
+						<span className="min-w-0 flex-1 truncate text-right text-[12px] text-muted-foreground">
+							{auditRecord.goal}
+						</span>
+						<span className="shrink-0 text-[12px] tabular-nums text-muted-foreground">
+							{auditRecord.events?.length ?? 0}
+						</span>
+					</div>
+					{historyEvents.length > 0 ? (
+						<ul className="flex flex-col">
+							{historyEvents.map((event) => (
+								<li
+									key={event.id}
+									data-farsight-board-event={event.id}
+									className="flex min-w-0 items-start gap-2 rounded-lg px-2 py-1.5"
+								>
+									<span className="mt-0.5 icon-[solar--clipboard-list-linear] h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+									<span className="min-w-0 flex-1 break-words text-[12px] leading-[18px] text-foreground">
+										{event.text}
+									</span>
+									<span className="shrink-0 font-mono text-[11px] leading-[18px] tabular-nums text-muted-foreground">
+										{formatClock(event.at)}
+									</span>
+								</li>
+							))}
+						</ul>
+					) : null}
+				</section>
+			) : null}
 			{records.length > 0 ? (
 				<FilterBar filter={filter} onChange={setFilter} label={t("tabs.board")} count={filtered.length} />
 			) : null}
@@ -684,6 +753,11 @@ function BoardView({
 												{failed > 0 && (
 													<span className="text-[#f87171]">
 														{t("history.failedCount", { n: failed })}
+													</span>
+												)}
+												{(record.events?.length ?? 0) > 0 && (
+													<span data-farsight-board-event-count={record.events?.length}>
+														{t("history.events", { n: record.events?.length ?? 0 })}
 													</span>
 												)}
 											</div>
@@ -854,7 +928,10 @@ export function FarsightActivityPanel(): JSX.Element {
 			? snapshot.active
 			: null;
 	const records = useMemo(
-		() => (conversationId ? allRecords.filter((record) => record.sessionId === conversationId) : []),
+		() =>
+			conversationId
+				? allRecords.filter((record) => record.sessionId === conversationId)
+				: allRecords.filter((record) => !record.sessionId),
 		[allRecords, conversationId],
 	);
 	const lastTranscript = useMemo(() => {
@@ -865,8 +942,15 @@ export function FarsightActivityPanel(): JSX.Element {
 		return "";
 	}, [events]);
 
+	const viewRef = useRef(view);
+	viewRef.current = view;
+	const wasListeningRef = useRef(listening);
 	useEffect(() => {
-		if (!listening) return;
+		const wasListening = wasListeningRef.current;
+		wasListeningRef.current = listening;
+		if (!listening || wasListening) return;
+		// 仅在首次进入聆听且用户仍停留在概览时切到顺风耳，不抢占用户正在查看的页签。
+		if (viewRef.current !== "overview") return;
 		storeView("listen");
 		setViewState("listen");
 		setModelsOpen(false);
@@ -951,7 +1035,7 @@ export function FarsightActivityPanel(): JSX.Element {
 			);
 		}
 		if (target === "board") {
-			return <BoardView records={records} active={active} onOpenRecord={openRecord} />;
+			return <BoardView records={records} active={active} events={events} onOpenRecord={openRecord} />;
 		}
 		if (target === "landings") return <LandingsView records={records} />;
 		return <OverviewView active={active} latestRecord={latest} />;

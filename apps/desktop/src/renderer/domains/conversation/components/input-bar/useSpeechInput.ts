@@ -118,6 +118,10 @@ export function useSpeechInput(enabled: boolean): SpeechInputModel {
 		resamplerRef.current = null;
 		if (tail && tail.length > 0 && sessionId) window.astravia.speechInput.pushAudio(sessionId, tail);
 		if (sessionId) await window.astravia.speechInput.stop(sessionId);
+		// 其他消费者（如千里眼）的会话可能仍在 listening，聚合状态不会回到 ready，这里复位本输入框自己的状态。
+		setStatus((current) =>
+			current.phase === "listening" || current.phase === "stopping" ? { ...current, phase: "ready" } : current,
+		);
 		clearSpeechText();
 	}, []);
 

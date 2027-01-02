@@ -74,7 +74,13 @@ describe("coding agent coding tool result policy", () => {
 		expect(projected.content[0]?.type === "text" ? projected.content[0].text : "").toContain(
 			"Full result: artifact.json",
 		);
-		expect(projected.details).toBe(result.details);
+		// 完整结果已经写进 artifact，超出内联预算的 details 不再随消息落盘。
+		expect(projected.details).toBeUndefined();
+		const request = vi.mocked(store.write).mock.calls[0]?.[0];
+		expect(request ? JSON.parse(request.data) : undefined).toEqual({
+			content: result.content,
+			details: result.details,
+		});
 	});
 
 	it("keeps the only result copy when artifact storage fails", async () => {

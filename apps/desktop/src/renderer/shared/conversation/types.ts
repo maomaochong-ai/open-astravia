@@ -20,6 +20,8 @@ export interface ConversationUserMessageViewModel extends ConversationMessageVie
 	kind: "user";
 	role: "user";
 	deliveryPhase: "pending" | "completed" | "failed";
+	/** 已从队列引导到当前回合，等待下一个工具间隙真正注入；真实消息落盘后清除。 */
+	guidePending?: boolean;
 	text: string;
 	/** Renderer snapshot of the input editor; absent on legacy/restored messages. */
 	inputSegments?: readonly InputSegment[];

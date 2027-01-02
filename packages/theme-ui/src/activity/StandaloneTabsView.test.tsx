@@ -64,6 +64,17 @@ describe("StandaloneTabsView", () => {
 		expect(handlers.onSelect).toHaveBeenCalledWith("browser");
 	});
 
+	it("selects the session when clicking anywhere on the session capsule", () => {
+		const handlers = props({
+			active: "file",
+			sessionCrumb: <span data-testid="crumb">Project</span>,
+		});
+		const host = render(createElement(StandaloneTabsView, handlers));
+		const crumb = host.querySelector('[data-testid="crumb"]') as HTMLElement;
+		act(() => crumb.click());
+		expect(handlers.onSelect).toHaveBeenCalledWith(null);
+	});
+
 	it("draws the active tab with the GlassButton surface contract", () => {
 		const handlers = props({ active: "file" });
 		const host = render(createElement(StandaloneTabsView, handlers));

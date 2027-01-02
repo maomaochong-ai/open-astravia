@@ -59,6 +59,8 @@ export function mergeHistorySnapshot(
 		items: sameItems(items, state.items) ? state.items : items,
 		durableIds: incomingIds,
 		historyRevision: revision,
+		// 快照整份替换了列表窗口：旧窗口累计的 prepend 偏移不再对应新数据，回到基准。
+		prependedCount: 0,
 		queuedUsers: state.queuedUsers.filter((user) => !incomingIds.has(user.id)),
 	};
 }

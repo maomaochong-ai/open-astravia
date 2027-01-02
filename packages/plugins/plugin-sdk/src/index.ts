@@ -70,14 +70,6 @@ export type {
 	ConversationQueueState,
 	CreateSessionOptions,
 	PluginConversationApi,
-	PluginConversationTurn,
-	PluginConversationTurnAction,
-	PluginConversationTurnArtifact,
-	PluginConversationTurnPhase,
-	PluginConversationTurnRecordRef,
-	PluginConversationTurnSource,
-	PluginConversationTurnStatus,
-	PresentPluginConversationTurnOptions,
 	SendPromptResult,
 } from "./conversation.js";
 export type {

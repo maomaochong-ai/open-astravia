@@ -341,6 +341,7 @@ describe("CommandPanelView 与压缩队列的既有契约", () => {
 					delete: "删除",
 					edit: "撤回修改",
 					guide: "引导",
+					guideActive: "已引导",
 					blocked: "压缩中不可发送",
 				}}
 				onReorder={vi.fn()}

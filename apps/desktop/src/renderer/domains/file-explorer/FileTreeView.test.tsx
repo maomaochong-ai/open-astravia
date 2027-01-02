@@ -3,7 +3,8 @@
 import type { FileExplorerEntry, FileTreeViewProps } from "@astravia-org/theme-ui/file-explorer";
 import { FileTreeView, findFileTreeElement } from "@astravia-org/theme-ui/file-explorer";
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import { createElement, type ReactNode } from "react";
+import userEvent from "@testing-library/user-event";
+import { createElement, type ReactNode, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 type MockVirtuosoProps = {
@@ -333,6 +334,44 @@ describe("FileTreeView keyboard focus", () => {
 		rerender(createElement(FileTreeView, { ...props, revealNonce: 1 }));
 
 		expect(virtuoso.scrollIntoView).toHaveBeenCalledWith({ index: 100 });
+	});
+
+	it("点击可见目录展开时只选中/展开，不把该行强行滚到视口顶部", async () => {
+		const user = userEvent.setup();
+		const onToggleDir = vi.fn();
+		function Host() {
+			const [focusedPath, setFocusedPath] = useState<string | null>(null);
+			const [expandedDirs, setExpandedDirs] = useState<Set<string>>(new Set());
+			return (
+				<FileTreeView
+					{...makeProps({
+						cache: new Map([
+							["/proj", [dir("/proj/src"), file("/proj/f-1.ts")]],
+							["/proj/src", [file("/proj/src/a.ts")]],
+						]),
+						focusedPath,
+						expandedDirs,
+						onSelectEntry: (entry) => setFocusedPath(entry.path),
+						onToggleDir: (togglePath) => {
+							onToggleDir(togglePath);
+							setExpandedDirs((prev) => new Set(prev).add(togglePath));
+						},
+					})}
+				/>
+			);
+		}
+		render(<Host />);
+		mountWindow([0, 3]);
+		act(() => {
+			virtuoso.props?.rangeChanged?.({ startIndex: 0, endIndex: 3 });
+		});
+		virtuoso.scrollIntoView.mockClear();
+
+		await user.click(screen.getByText("src"));
+
+		expect(onToggleDir).toHaveBeenCalledWith("/proj/src");
+		expect(screen.getByText("a.ts")).toBeTruthy();
+		expect(virtuoso.scrollIntoView).not.toHaveBeenCalled();
 	});
 
 	it("宿主没有接管 Enter 时，树自己激活焦点行；宿主已处理则不重复触发", () => {

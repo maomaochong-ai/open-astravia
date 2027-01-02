@@ -1,5 +1,4 @@
 import type { ContextCompactionEligibility, ContextCompositionReport } from "@astravia/runtime-core";
-import type { PluginConversationTurn } from "@astravia-org/plugin-sdk";
 import type { DesktopMcpElicitationRequest } from "@preload/api";
 import type {
 	AppshotAttachment,
@@ -44,7 +43,6 @@ export type ChatTimelineEventViewModel =
 			readonly tokensBefore?: number;
 	  }
 	| { readonly kind: "delegation"; readonly label: string; readonly requestId: string; readonly timestamp: number }
-	| { readonly kind: "plugin-turn"; readonly turn: PluginConversationTurn }
 	| TeamMemberSummaryEventViewModel;
 
 /** Display-only content kept beside a specific tool row and rendered independently while the process is expanded. */
@@ -233,6 +231,13 @@ export interface ConversationFeedState {
 	readonly awaitingRetry: Extract<ChatConversationItem, { readonly kind: "agent" }> | null;
 	/** Counter for renderer-local item ids (drafts before a Turn exists, local errors). */
 	readonly localSequence: number;
+	/**
+	 * 已通过分页 prepend 插到列表前面的条目数。
+	 *
+	 * 虚拟列表据此递减 `firstItemIndex`，让插到顶部的页保持原可见行的位置；
+	 * 否则每加载一页旧历史，视口会被拽回列表顶部。
+	 */
+	readonly prependedCount: number;
 }
 
 export function createConversationFeedState(runtimeId: string | null = null): ConversationFeedState {
@@ -246,6 +251,7 @@ export function createConversationFeedState(runtimeId: string | null = null): Co
 		activeTurnId: null,
 		awaitingRetry: null,
 		localSequence: 0,
+		prependedCount: 0,
 	};
 }
 

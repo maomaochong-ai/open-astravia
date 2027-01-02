@@ -4,8 +4,20 @@ import { runtimeError } from "../errors.js";
 import type { RuntimeFailure } from "../failure-contract.js";
 import { runtimeFailureFromAIErrorDetails } from "../failure-projection.js";
 import type { KernelEvent } from "../kernel/contracts.js";
+import type { SessionInputQueueEntry } from "../kernel/session-input-queue.js";
 import type { RuntimeSessionObservationEvent } from "../session-observation.js";
 import { baseSessionEvent, mapRuntimeSessionObservationEvent } from "./session-events.js";
+
+/** 队列条目携带的用户消息身份：引导后对话区按同一 id 合并乐观气泡与真实消息。 */
+export function queuedEntryMessageId(entry: SessionInputQueueEntry): string | undefined {
+	const payload = entry.input.request?.payload;
+	if (typeof payload === "object" && payload !== null && "messageId" in payload) {
+		const value = (payload as { readonly messageId?: unknown }).messageId;
+		if (typeof value === "string" && value.length > 0) return value;
+	}
+	const direct = entry.input.request?.messageId ?? entry.input.messageId;
+	return typeof direct === "string" && direct.length > 0 ? direct : undefined;
+}
 
 /** 将 Kernel EventSink 事件适配为宿主 SessionEvent。 */
 export function mapKernelEventToSessionEvents(event: KernelEvent): SessionEvent[] {
@@ -107,14 +119,18 @@ export function mapKernelEventToSessionEvents(event: KernelEvent): SessionEvent[
 				// 在条目被 turn 消费时补出一个真人气泡。snapshot 仍保留完整队列状态。
 				entries: event.snapshot.entries
 					.filter((entry) => !entry.internal)
-					.map((entry) => ({
-						id: entry.id,
-						behavior: entry.behavior,
-						kind: entry.input.operation?.type === "context.compact" ? "context_compaction" : "message",
-						displayText: entry.input.message
-							? messageText(entry.input.message)
-							: (entry.input.request?.displayText ?? ""),
-					})),
+					.map((entry) => {
+						const messageId = queuedEntryMessageId(entry);
+						return {
+							id: entry.id,
+							behavior: entry.behavior,
+							kind: entry.input.operation?.type === "context.compact" ? "context_compaction" : "message",
+							displayText: entry.input.message
+								? messageText(entry.input.message)
+								: (entry.input.request?.displayText ?? ""),
+							...(messageId ? { messageId } : {}),
+						};
+					}),
 				snapshot: event.snapshot,
 			},
 		];

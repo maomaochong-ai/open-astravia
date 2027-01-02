@@ -86,7 +86,7 @@ ctx.permissions.require("fs.read");  // 缺则抛 Plugin permission denied: fs.r
 | `desktop-control.observe` | `ctx.desktopControl.elementSnapshot/screenSnapshot/permissionStatus`；own-window 元素树与窗口截屏 | — |
 | `desktop-control.interact` | `ctx.desktopControl.act`；own-window 点击/输入/按键/滚动/拖拽 | — |
 | `desktop-control.frontmost` | `target: "frontmost"` 的快照与动作、`launchApp`、`closeApp`、`permissionRequest` | — |
-| `speech.input` | `ctx.speech.getStatus/start/stop/cancel/onEvent/speak`；复用宿主流式语音输入与系统语音播报 | [conversation-and-agent](./conversation-and-agent.md#语音输入-ctxspeech) |
+| `speech.input` | `ctx.speech.getStatus/start/stop/cancel/onEvent/speak/cancelSpeak`；复用宿主流式语音输入与系统语音播报 | [conversation-and-agent](./conversation-and-agent.md#语音输入-ctxspeech) |
 | `downloads.manage` | `ctx.downloads.start/pause/resume/cancel/remove/list/openFile/showInFolder/getDefaultDir/onEvent` | [conversation-and-agent](./conversation-and-agent.md#下载管理-ctxdownloads) |
 | `projects.read` | `ctx.projects.*` / `ctx.spaces.*`（只知道项目在哪，不含读文件、跑命令） | [projects-and-spaces](./projects-and-spaces.md) |
 | `abilities.read` | `ctx.abilities.list` | [abilities-catalog](./abilities-catalog.md) |

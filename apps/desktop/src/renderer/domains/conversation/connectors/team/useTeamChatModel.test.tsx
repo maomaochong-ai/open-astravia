@@ -1661,6 +1661,50 @@ describe("useTeamChatModel streaming flow", () => {
 			expect.objectContaining({ text: "Start immediately" }),
 		);
 	});
+
+	it("keeps queued sends scoped to the conversation they were composed in", async () => {
+		const { result, rerender } = renderHook(
+			({ sessionId }: { sessionId: string }) => useTeamChatModel(team.id, sessionId, undefined, false, 0),
+			{ initialProps: { sessionId: baseSession.id } },
+		);
+		await waitFor(() => expect(result.current.model.status).toBe("ready"));
+		await waitFor(() => expect(streamListener).toBeTypeOf("function"));
+
+		act(() => streamListener?.(streamEvent(1, "still working")));
+		await waitFor(() => expect(result.current.model.status).toBe("streaming"));
+		act(() => result.current.actions.setDraft("queued for the first conversation"));
+		await act(async () => result.current.actions.send());
+		expect(result.current.model.queuedSends?.map((item) => item.displayText)).toEqual([
+			"queued for the first conversation",
+		]);
+		expect(window.astravia.agentTeams.sendMessage).not.toHaveBeenCalled();
+
+		const secondSession = { ...baseSession, id: "team-session-2" };
+		vi.mocked(loadTeamChatSession).mockResolvedValueOnce({
+			document,
+			snapshot: { ...baseSnapshot, session: secondSession },
+			sessions: [],
+		});
+		rerender({ sessionId: secondSession.id });
+		await waitFor(() => expect(result.current.model.activeSessionId).toBe(secondSession.id));
+		await waitFor(() => expect(result.current.model.status).toBe("ready"));
+		expect(result.current.model.queuedSends).toBeUndefined();
+		expect(window.astravia.agentTeams.sendMessage).not.toHaveBeenCalled();
+
+		vi.mocked(loadTeamChatSession).mockResolvedValueOnce({
+			document,
+			snapshot: baseSnapshot,
+			sessions: [],
+		});
+		rerender({ sessionId: baseSession.id });
+		await waitFor(() => expect(result.current.model.activeSessionId).toBe(baseSession.id));
+		await waitFor(() =>
+			expect(window.astravia.agentTeams.sendMessage).toHaveBeenCalledWith(
+				baseSession.id,
+				expect.objectContaining({ text: "queued for the first conversation" }),
+			),
+		);
+	});
 });
 
 function contextCompositionReport(callId: string): ContextCompositionReport {

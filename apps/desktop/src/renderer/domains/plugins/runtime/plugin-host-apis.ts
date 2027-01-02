@@ -23,6 +23,7 @@ import type {
 import { resolveCatalogKey, resolvePluginText } from "@astravia-org/plugin-sdk";
 import type { InstalledPlugin } from "@preload/api";
 import { i18n } from "@shared/i18n";
+import { subscribeDirChanged } from "@shared/lib/dir-change-events";
 import { activeSessionAtom, languageAtom, newSessionContextCwdAtom, openUrlInBrowserAtom } from "@shared/store/atoms";
 import { projectsAtom } from "@shared/store/project-atoms";
 import { showToast } from "@shared/store/toast-atoms";
@@ -63,10 +64,6 @@ export function createConversationApi(plugin: InstalledPlugin, disposers: Array<
 		insertText: (text) => {
 			permissions.require("agent.session.write");
 			pluginHostBridge.conversation.insertText(text);
-		},
-		presentTurn: async (turn, options) => {
-			permissions.require("agent.session.write");
-			await pluginHostBridge.conversation.presentTurn?.(turn, options);
 		},
 		getWorkspaceCwd: () => {
 			permissions.require("agent.session.write");
@@ -260,7 +257,7 @@ export function createFsApi(
 		},
 		watchDirectory: (dirPath, listener) => {
 			permissions.require("fs.read");
-			const unsubscribe = window.astravia.fs.onDirChanged(listener);
+			const unsubscribe = subscribeDirChanged(listener);
 			void window.astravia.fs.watchDir(dirPath).catch((error: unknown) => {
 				unsubscribe();
 				logPluginRuntimeError(
@@ -470,6 +467,11 @@ export function createSpeechApi(plugin: InstalledPlugin, disposers: Array<() => 
 				return Promise.reject(new Error("Speech output is unavailable in this host"));
 			}
 			return window.astravia.speechInput.speak(text);
+		},
+		cancelSpeak: () => {
+			permissions.require("speech.input");
+			if (typeof window.astravia.speechInput.cancelSpeak !== "function") return Promise.resolve();
+			return window.astravia.speechInput.cancelSpeak();
 		},
 		onEvent: (listener) => {
 			permissions.require("speech.input");

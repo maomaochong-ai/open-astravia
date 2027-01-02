@@ -2,7 +2,7 @@ import type { FileExplorerSelectOptions } from "@astravia-org/theme-ui/file-expl
 import { isSubPath, pathJoin } from "@shared/lib/utils";
 import { type FsEntry, fileTreeCacheAtom } from "@shared/store/atoms";
 import { getDefaultStore } from "jotai";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { emitPluginFileExplorerSelectionChanged } from "../../plugins/runtime/plugin-file-explorer-host";
 import { findCachedEntries } from "../services/file-tree-cache-lookup";
 import {
@@ -179,11 +179,15 @@ export function useFileExplorerSelection(input: {
 		[input.cache],
 	);
 
-	// Workspace switch resets selection completely.
+	// Workspace switch resets selection completely. 首次挂载时选区本来就是空的，
+	// 不能再清一次：带 focusPath 的预览标签会在 layout 阶段先选中文件，
+	// 挂载后的 passive effect 若无条件清空，就把刚定位到的选区抹掉，树不再聚焦该文件。
 	const workspaceRoot = input.rootDir;
+	const previousRootRef = useRef<string | null>(null);
 	useEffect(() => {
-		// Touch workspaceRoot so the dependency is intentional (reset on project switch).
-		void workspaceRoot;
+		const previous = previousRootRef.current;
+		previousRootRef.current = workspaceRoot;
+		if (previous === null || previous === workspaceRoot) return;
 		commit(EMPTY_FILE_EXPLORER_SELECTION);
 	}, [workspaceRoot, commit]);
 

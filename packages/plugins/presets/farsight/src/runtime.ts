@@ -26,6 +26,8 @@ export interface FarsightRuntime {
 	};
 	/** 语音反馈播报（执行/全双工回复），受偏好 ttsOn 控制。 */
 	speak?: (text: string) => void;
+	/** 打断当前语音播报（全双工 barge-in）。 */
+	stopSpeaking?: () => void;
 	/** 从胶囊打开宿主设置页（权限入口等）。 */
 	openSettings?: () => void;
 	/** 从胶囊打开并激活千里眼活动面板。 */

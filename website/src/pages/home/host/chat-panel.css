@@ -1,0 +1,763 @@
+/* 对话区与输入栏：对齐宿主 MessageLayout / MessageInputSurface / TeamMemberReplyCard 视觉。
+ * 全部规则以 .host-chat 作用域覆盖 cover.css，颜色取自 --host-* 变量，深浅主题自动适配。 */
+
+/* ---------- 消息流布局 ---------- */
+
+.host-chat .host-chat__feed {
+	display: flex;
+	flex-direction: column;
+	gap: 18px;
+	padding: 20px 24px 12px;
+	overflow-x: hidden;
+	overflow-y: auto;
+	scrollbar-width: thin;
+	scrollbar-color: color-mix(in srgb, var(--host-fg) 16%, transparent) transparent;
+}
+
+.host-chat .host-chat__message {
+	display: flex;
+	flex-direction: column;
+	position: relative;
+	min-width: 0;
+	max-width: 100%;
+}
+
+.host-chat .host-chat__message--user {
+	align-items: flex-end;
+	gap: 2px;
+}
+
+.host-chat .host-chat__message--assistant {
+	gap: 6px;
+}
+
+.host-chat .host-chat__sent {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+	margin-top: 0;
+}
+
+.host-chat .host-chat__bubble-row {
+	justify-content: flex-end;
+	max-width: 78%;
+	margin-bottom: 0;
+}
+
+.host-chat .host-chat__bubble {
+	max-width: 100%;
+	margin: 0;
+	padding: 9px 14px;
+	border-radius: 18px 18px 6px 18px;
+	background: var(--host-primary);
+	color: var(--host-primary-fg);
+	font-size: 13px;
+	font-weight: 500;
+	line-height: 1.6;
+	letter-spacing: 0.004em;
+	overflow-wrap: anywhere;
+	box-shadow: 0 4px 14px -10px color-mix(in srgb, var(--host-primary) 70%, transparent);
+}
+
+/* ---------- 助手头部与上下文 ---------- */
+
+.host-chat .host-chat__author {
+	gap: 8px;
+	margin-bottom: 0;
+	min-width: 0;
+}
+
+.host-chat .host-chat__avatar {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	width: 24px;
+	height: 24px;
+	padding: 2px;
+	border-radius: 8px;
+	background: color-mix(in srgb, var(--host-fg) 6%, transparent);
+	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--host-border) 55%, transparent);
+}
+
+.host-chat .host-chat__avatar img {
+	display: block;
+	width: 100%;
+	height: 100%;
+	border-radius: 6px;
+}
+
+.host-chat .host-chat__head-main {
+	display: flex;
+	flex: 1;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 6px;
+	min-width: 0;
+}
+
+.host-chat .host-chat__name {
+	font-size: 12.5px;
+	font-weight: 650;
+	letter-spacing: -0.005em;
+}
+
+.host-chat .host-chat__meta {
+	font-size: 10.5px;
+	line-height: 1.5;
+}
+
+.host-chat .host-chat__done {
+	flex: none;
+	gap: 2px;
+	margin-left: auto;
+	padding: 2px 8px 2px 7px;
+	border: 1px solid color-mix(in srgb, var(--host-border) 60%, transparent);
+	border-radius: 999px;
+	background: color-mix(in srgb, var(--host-fg) 4%, transparent);
+	color: var(--host-muted);
+	font-size: 10.5px;
+	font-weight: 600;
+	line-height: 1.5;
+	transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+}
+
+.host-chat .host-chat__done:hover {
+	border-color: color-mix(in srgb, var(--host-primary) 30%, transparent);
+	background: color-mix(in srgb, var(--host-primary) 10%, transparent);
+	color: var(--host-fg);
+}
+
+.host-chat .host-chat__done svg {
+	color: var(--host-muted);
+}
+
+.host-chat .host-chat__context {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+	padding-left: 32px;
+}
+
+.host-chat .host-chat__context-chip {
+	display: inline-flex;
+	align-items: center;
+	max-width: 100%;
+	overflow: hidden;
+	padding: 1px 8px;
+	border: 1px solid color-mix(in srgb, var(--host-border) 55%, transparent);
+	border-radius: 999px;
+	background: color-mix(in srgb, var(--host-fg) 4%, transparent);
+	color: var(--host-muted);
+	font-family: var(--mono);
+	font-size: 9.5px;
+	line-height: 1.6;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* ---------- 回复正文与统计 ---------- */
+
+.host-chat .host-chat__reply {
+	gap: 8px;
+	margin: 0;
+	padding-left: 32px;
+}
+
+.host-chat .host-chat__reply p {
+	font-size: 13px;
+	line-height: 1.7;
+	letter-spacing: 0.004em;
+	color: color-mix(in srgb, var(--host-fg) 88%, transparent);
+	overflow-wrap: anywhere;
+}
+
+.host-chat .host-chat__stats {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	padding-left: 32px;
+	font-family: var(--mono);
+	font-size: 10px;
+	color: var(--host-faint);
+	font-variant-numeric: tabular-nums;
+}
+
+.host-chat .host-chat__stat {
+	line-height: 1.5;
+}
+
+.host-chat .host-chat__actions {
+	display: inline-flex;
+	align-items: center;
+	gap: 2px;
+	opacity: 0;
+	transition: opacity 0.16s ease;
+}
+
+.host-chat .host-chat__message:hover .host-chat__actions,
+.host-chat .host-chat__actions:focus-within {
+	opacity: 1;
+}
+
+.host-chat .host-chat__message--user .host-chat__actions {
+	justify-content: flex-end;
+}
+
+.host-chat .host-chat__action {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 22px;
+	height: 22px;
+	border-radius: 6px;
+	color: var(--host-muted);
+	transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.host-chat .host-chat__action:hover {
+	background: color-mix(in srgb, var(--host-fg) 8%, transparent);
+	color: var(--host-fg);
+}
+
+.host-chat .host-chat__ago {
+	display: block;
+	margin: 0;
+	padding-left: 32px;
+	font-size: 10px;
+	color: var(--host-faint);
+}
+
+/* ---------- 思考态、流式态与状态徽标 ---------- */
+
+.host-chat .host-chat__thinking-label {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	font-size: 10.5px;
+	color: var(--host-muted);
+}
+
+.host-chat .host-chat__thinking-row {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-height: 24px;
+	padding-left: 32px;
+}
+
+.host-chat .host-chat__thinking-spin {
+	color: color-mix(in srgb, var(--host-primary) 78%, var(--host-muted));
+}
+
+.host-chat .host-chat__typing {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	padding: 2px 0;
+}
+
+.host-chat .host-chat__typing span {
+	width: 5px;
+	height: 5px;
+	border-radius: 50%;
+	background: color-mix(in srgb, var(--host-primary) 55%, var(--host-muted));
+	animation: host-typing-bounce 1.1s ease-in-out infinite;
+}
+
+.host-chat .host-chat__caret {
+	display: inline-block;
+	width: 2px;
+	height: 1em;
+	margin-left: 2px;
+	border-radius: 1px;
+	background: var(--host-primary);
+	vertical-align: -0.14em;
+	animation: host-caret-blink 0.8s steps(2, start) infinite;
+}
+
+.host-chat .host-chat__status {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	gap: 4px;
+	margin-left: auto;
+	padding: 2px 8px;
+	border: 1px solid color-mix(in srgb, var(--host-border) 60%, transparent);
+	border-radius: 999px;
+	font-size: 10px;
+	font-weight: 600;
+	line-height: 1.5;
+	white-space: nowrap;
+}
+
+.host-chat .host-chat__status.is-streaming {
+	border-color: color-mix(in srgb, var(--host-primary) 28%, transparent);
+	background: color-mix(in srgb, var(--host-primary) 8%, transparent);
+	color: color-mix(in srgb, var(--host-primary) 82%, var(--host-fg));
+}
+
+.host-chat .host-chat__status.is-done {
+	border-color: color-mix(in srgb, #3fb950 26%, transparent);
+	background: color-mix(in srgb, #3fb950 9%, transparent);
+	color: color-mix(in srgb, #3fb950 72%, var(--host-fg));
+}
+
+[data-theme="light"] .host-chat .host-chat__status.is-done {
+	color: #1a7f37;
+}
+
+/* ---------- 继续追问胶囊 ---------- */
+
+.host-chat .host-chat__suggestions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: flex-start;
+	gap: 8px;
+	padding: 2px 0 4px;
+}
+
+.host-chat .host-chat__suggestion {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	max-width: 100%;
+	padding: 7px 13px;
+	border: 1px solid color-mix(in srgb, var(--host-border) 65%, transparent);
+	border-radius: 999px;
+	background: color-mix(in srgb, var(--host-card) 90%, transparent);
+	color: var(--host-muted);
+	font: inherit;
+	font-size: 12px;
+	font-weight: 500;
+	cursor: pointer;
+	box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+	animation: host-chat-suggestion-in 180ms ease-out both;
+	transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+}
+
+.host-chat .host-chat__suggestion svg {
+	flex: none;
+	color: color-mix(in srgb, var(--host-primary) 72%, var(--host-muted));
+}
+
+.host-chat .host-chat__suggestion:hover {
+	border-color: color-mix(in srgb, var(--host-primary) 32%, transparent);
+	background: color-mix(in srgb, var(--host-primary) 9%, var(--host-card));
+	color: var(--host-fg);
+}
+
+@keyframes host-chat-suggestion-in {
+	from {
+		opacity: 0;
+		transform: translateY(4px);
+	}
+	to {
+		opacity: 1;
+		transform: none;
+	}
+}
+
+/* ---------- 任务卡与功能卡 ---------- */
+
+.host-chat .host-chat__card {
+	padding: 12px 14px 10px 12px;
+	border: 1px solid color-mix(in srgb, var(--host-border) 55%, transparent);
+	border-radius: 16px;
+	background: color-mix(in srgb, var(--host-card) 94%, var(--host-panel));
+	box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+}
+
+.host-chat .host-chat__card-head {
+	gap: 8px;
+	margin-bottom: 8px;
+}
+
+.host-chat .host-chat__card-goal {
+	font-size: 12.5px;
+	font-weight: 600;
+	letter-spacing: -0.005em;
+}
+
+.host-chat .host-chat__card-count {
+	padding: 1px 7px;
+	border-radius: 999px;
+	background: color-mix(in srgb, var(--host-fg) 7%, transparent);
+	color: var(--host-muted);
+	font-family: var(--mono);
+	font-size: 10px;
+	font-weight: 600;
+	line-height: 1.5;
+}
+
+.host-chat .host-chat__card-progress {
+	height: 4px;
+	margin: 0 0 8px;
+	border-radius: 999px;
+	background: color-mix(in srgb, var(--host-fg) 8%, transparent);
+	overflow: hidden;
+}
+
+.host-chat .host-chat__card-progress-bar {
+	display: block;
+	height: 100%;
+	border-radius: inherit;
+	background: linear-gradient(
+		90deg,
+		var(--host-primary),
+		color-mix(in srgb, var(--host-primary) 55%, #22c7e8)
+	);
+	transition: width 0.3s ease;
+}
+
+.host-chat .host-chat__card-open {
+	width: 24px;
+	height: 24px;
+	border-radius: 7px;
+	color: var(--host-muted);
+	transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.host-chat .host-chat__card-open:hover {
+	background: color-mix(in srgb, var(--host-primary) 12%, transparent);
+	color: var(--host-primary);
+}
+
+.host-chat .host-chat__card .host-tasks {
+	gap: 2px;
+}
+
+.host-chat .host-chat__card .host-task {
+	min-height: 26px;
+	padding: 0 4px;
+	border-radius: 7px;
+	transition: background-color 0.12s ease;
+}
+
+.host-chat .host-chat__card .host-task:hover {
+	background: color-mix(in srgb, var(--host-fg) 5%, transparent);
+}
+
+.host-chat .host-chat__card .host-task__row {
+	gap: 7px;
+	padding: 3px 2px;
+	border-radius: 7px;
+}
+
+.host-chat .host-chat__card .host-task__row:hover {
+	background: transparent;
+}
+
+.host-chat .host-chat__card-foot {
+	padding-top: 9px;
+	padding-right: 0;
+	padding-left: 0;
+	margin-top: 8px;
+	border-top: 1px solid color-mix(in srgb, var(--host-border) 50%, transparent);
+	font-size: 10.5px;
+	color: var(--host-muted);
+}
+
+.host-chat .host-chat__card-cta {
+	padding: 4px 10px;
+	border-radius: 999px;
+	background: color-mix(in srgb, var(--host-primary) 13%, transparent);
+	color: color-mix(in srgb, var(--host-primary) 86%, var(--host-fg));
+	font-size: 10.5px;
+	font-weight: 600;
+	transition: background-color 0.14s ease;
+}
+
+.host-chat .host-chat__card-cta:hover {
+	background: color-mix(in srgb, var(--host-primary) 22%, transparent);
+}
+
+.host-chat .host-feature:not(.host-gh-card) {
+	padding: 12px 14px 11px;
+	border: 1px solid color-mix(in srgb, var(--host-border) 55%, transparent);
+	border-radius: 16px;
+	background: color-mix(in srgb, var(--host-card) 94%, var(--host-panel));
+	box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+}
+
+.host-chat .host-feature:not(.host-gh-card) .host-feature__open {
+	gap: 4px;
+	padding: 5px 10px;
+	border-radius: 999px;
+	background: color-mix(in srgb, var(--host-primary) 12%, transparent);
+	color: color-mix(in srgb, var(--host-primary) 86%, var(--host-fg));
+	font-size: 11px;
+	font-weight: 600;
+	transition: background-color 0.14s ease;
+}
+
+.host-chat .host-feature:not(.host-gh-card) .host-feature__open:hover {
+	background: color-mix(in srgb, var(--host-primary) 20%, transparent);
+	text-decoration: none;
+}
+
+/* ---------- 输入栏 ---------- */
+
+.host-chat .host-composer {
+	padding: 6px 24px 16px;
+}
+
+.host-chat .host-composer__box {
+	border: 1px solid color-mix(in srgb, var(--host-border) 60%, transparent);
+	border-radius: 20px;
+	background: color-mix(in srgb, var(--host-input-bg) 94%, var(--host-panel));
+	box-shadow: 0 10px 30px -18px rgba(0, 0, 0, 0.35);
+	transition: border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.host-chat .host-composer__box:focus-within {
+	border-color: color-mix(in srgb, var(--host-primary) 32%, var(--host-border));
+	box-shadow:
+		0 0 0 3px color-mix(in srgb, var(--host-primary) 12%, transparent),
+		0 10px 30px -18px rgba(0, 0, 0, 0.35);
+}
+
+[data-theme="dark"] .host-chat .host-composer__box {
+	border-color: color-mix(in srgb, var(--host-border) 70%, transparent);
+	box-shadow: 0 10px 30px -18px rgba(0, 0, 0, 0.55);
+}
+
+.host-chat .host-composer__main {
+	gap: 6px;
+	padding: 11px 16px 2px;
+}
+
+.host-chat .host-composer__input {
+	font-size: 13.5px;
+	line-height: 1.6;
+}
+
+.host-chat .host-composer__toolbar {
+	padding: 2px 8px 8px;
+}
+
+.host-chat .host-composer__leading {
+	gap: 3px;
+}
+
+.host-chat .host-composer__icon-btn {
+	position: relative;
+	width: 30px;
+	height: 30px;
+	border-radius: 9px;
+	color: var(--host-muted);
+	transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.host-chat .host-composer__icon-btn:hover {
+	background: color-mix(in srgb, var(--host-fg) 8%, transparent);
+	color: var(--host-fg);
+}
+
+.host-chat .host-composer__badge {
+	position: absolute;
+	top: 2px;
+	right: 2px;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-width: 14px;
+	height: 14px;
+	padding: 0 3px;
+	border-radius: 999px;
+	background: var(--host-primary);
+	color: var(--host-primary-fg);
+	font-family: var(--mono);
+	font-size: 8.5px;
+	font-weight: 700;
+	line-height: 1;
+	box-shadow: 0 0 0 2px var(--host-input-bg);
+}
+
+.host-chat .host-composer__divider {
+	height: 18px;
+	margin: 0 4px;
+}
+
+.host-chat .host-composer__plugins {
+	height: 30px;
+	padding: 0 8px;
+	border-radius: 10px;
+	background: color-mix(in srgb, var(--host-accent-bg) 55%, transparent);
+	font-size: 11.5px;
+}
+
+.host-chat .host-composer__plugin-stack i {
+	width: 20px;
+	height: 20px;
+	border: 1px solid color-mix(in srgb, var(--host-border) 70%, transparent);
+	border-radius: 6px;
+	background: var(--host-card);
+	box-shadow: 0 1px 1px rgba(0, 0, 0, 0.06);
+}
+
+.host-chat .host-composer__model-btn {
+	gap: 5px;
+	padding: 4px 8px;
+	border: 1px solid color-mix(in srgb, var(--host-border) 50%, transparent);
+	border-radius: 999px;
+	background: color-mix(in srgb, var(--host-card) 70%, transparent);
+	color: var(--host-fg);
+	transition: background-color 0.14s ease, border-color 0.14s ease;
+}
+
+.host-chat .host-composer__model-btn:hover {
+	border-color: color-mix(in srgb, var(--host-primary) 28%, var(--host-border));
+	background: color-mix(in srgb, var(--host-primary) 8%, var(--host-card));
+}
+
+.host-chat .host-composer__model-tag {
+	padding: 0 4px;
+	border-radius: 5px;
+	background: color-mix(in srgb, var(--host-primary) 14%, transparent);
+	color: color-mix(in srgb, var(--host-primary) 82%, var(--host-fg));
+	font-size: 9px;
+	font-weight: 600;
+	line-height: 1.5;
+}
+
+.host-chat .host-composer__menu {
+	padding: 5px;
+	border: 1px solid color-mix(in srgb, var(--host-border) 60%, transparent);
+	border-radius: 12px;
+	background: var(--host-popover);
+	box-shadow: 0 16px 36px -18px rgba(0, 0, 0, 0.55);
+}
+
+.host-chat .host-composer__menu button {
+	padding: 6px 8px;
+	border-radius: 7px;
+	font-size: 11.5px;
+}
+
+.host-chat .host-composer__send {
+	width: 32px;
+	height: 32px;
+	border-radius: 50%;
+	background: var(--host-primary);
+	color: var(--host-primary-fg);
+	box-shadow: 0 4px 12px -4px color-mix(in srgb, var(--host-primary) 60%, transparent);
+	transition: transform 0.14s ease, filter 0.14s ease, background-color 0.16s ease;
+}
+
+.host-chat .host-composer__send:hover:not(:disabled) {
+	filter: brightness(1.06);
+	transform: translateY(-1px);
+}
+
+.host-chat .host-composer__send:active:not(:disabled) {
+	transform: translateY(0);
+}
+
+.host-chat .host-composer__send:disabled {
+	background: color-mix(in srgb, var(--host-muted) 32%, transparent);
+	color: color-mix(in srgb, var(--host-muted) 70%, transparent);
+	box-shadow: none;
+	cursor: default;
+}
+
+.host-chat .host-chip--file {
+	padding: 3px 6px 3px 9px;
+	border-color: color-mix(in srgb, var(--host-primary) 26%, var(--host-border));
+	background: color-mix(in srgb, var(--host-primary) 8%, transparent);
+	color: var(--host-fg);
+	font-size: 10.5px;
+}
+
+/* ---------- 响应式与减弱动效 ---------- */
+
+@media (max-width: 760px) {
+	.host-chat .host-chat__feed {
+		gap: 14px;
+		padding: 14px 14px 6px;
+	}
+
+	.host-chat .host-chat__bubble-row {
+		max-width: 90%;
+	}
+
+	.host-chat .host-chat__context,
+	.host-chat .host-chat__reply,
+	.host-chat .host-chat__stats,
+	.host-chat .host-chat__ago,
+	.host-chat .host-chat__thinking-row {
+		padding-left: 0;
+	}
+
+	.host-chat .host-composer {
+		padding: 4px 10px 10px;
+	}
+
+	.host-chat .host-composer__plugins-label {
+		display: none;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.host-chat .host-chat__suggestion {
+		animation: none;
+	}
+
+	.host-chat .host-chat__typing span,
+	.host-chat .host-chat__caret {
+		animation: none;
+	}
+
+	.host-chat .host-composer__send,
+	.host-chat .host-chat__card-progress-bar,
+	.host-chat .host-chat__actions {
+		transition: none;
+	}
+}
+
+
+/* ---------- 发版海报会话：宿主发布笔记插图 ---------- */
+
+.host-chat .host-chat__release-art {
+	margin: 10px 0 2px 32px;
+	max-width: 430px;
+}
+
+.host-chat .host-chat__release-btn {
+	display: block;
+	width: 100%;
+	padding: 0;
+	border: 1px solid color-mix(in srgb, var(--host-border) 80%, transparent);
+	border-radius: 10px;
+	overflow: hidden;
+	background: var(--host-card);
+	cursor: zoom-in;
+}
+
+.host-chat .host-chat__release-art.is-expanded .host-chat__release-btn {
+	cursor: zoom-out;
+}
+
+.host-chat .host-chat__release-btn img {
+	display: block;
+	width: 100%;
+	height: auto;
+	max-height: 156px;
+	object-fit: cover;
+	object-position: top center;
+	transition: max-height 0.24s ease;
+}
+
+.host-chat .host-chat__release-art.is-expanded .host-chat__release-btn img {
+	max-height: 560px;
+	object-fit: contain;
+	object-position: center;
+	background: #0b0b0b;
+}
+
+.host-chat .host-chat__release-art figcaption {
+	margin-top: 5px;
+	font-size: 10px;
+	line-height: 1.5;
+	color: var(--host-faint);
+}

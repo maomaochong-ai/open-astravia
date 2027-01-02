@@ -6,6 +6,12 @@ import { git, locate } from "../worktrees/worktree-git.js";
 
 /** 不参与快照/落地比较与删除的目录：git 元数据与依赖目录。 */
 const EXCLUDED_DIRECTORIES = new Set([".git", "node_modules"]);
+/**
+ * 超过该大小的文本文件不进快照：它仍留在原目录/工作副本里原地参与后续操作，
+ * 只是不参与三方合并。否则一个仓库里的巨型生成文件就能把快照撑到上百 MB，
+ * 让每次 snapshotTree / 外部快照落盘 / 工蜂副本初始化都长时间卡住主进程。
+ */
+const MAX_SNAPSHOT_FILE_BYTES = 1024 * 1024;
 
 export interface WorkingCopyResult {
 	readonly path: string;
@@ -53,8 +59,9 @@ async function cheapClone(baseDir: string, copyDir: string): Promise<boolean> {
 /**
  * 蜂巢工作副本的文件系统适配层：把纯领域的合并逻辑接到真实目录。
  *
- * - `snapshotTree` 把目录读成完整树（相对路径 → 文本内容）；二进制文件不参与三方合并，
- *   直接从树里跳过（它们留在 base 原地，不因合并被改写或误删）。
+ * - `snapshotTree` 把目录读成完整树（相对路径 → 文本内容）；二进制文件与超过
+ *   {@link MAX_SNAPSHOT_FILE_BYTES} 的巨型文本文件不参与三方合并，直接从树里跳过
+ *   （它们留在 base 原地，不因合并被改写或误删）。
  * - `createWorkerCopy` 为一只工蜂复制出一份隔离的工作副本。
  * - `applyTree` 让目标目录收敛到给定完整树：写入/覆盖文件，并删除不在树里的文件。
  */
@@ -62,15 +69,23 @@ async function cheapClone(baseDir: string, copyDir: string): Promise<boolean> {
 export async function snapshotTree(dir: string): Promise<TreeSnapshot> {
 	const files: Record<string, string> = {};
 	for (const relativePath of await listCandidatePaths(dir)) {
-		try {
-			const buffer = await readFile(join(dir, ...relativePath.split("/")));
-			if (looksBinary(buffer)) continue;
-			files[relativePath] = buffer.toString("utf8");
-		} catch {
-			// 读取期间文件被删除或不可读：不属于可见快照。
-		}
+		const content = await readSnapshotFile(join(dir, ...relativePath.split("/")));
+		if (content !== undefined) files[relativePath] = content;
 	}
 	return { files };
+}
+
+async function readSnapshotFile(fullPath: string): Promise<string | undefined> {
+	try {
+		const info = await lstat(fullPath);
+		if (!info.isFile() || info.size > MAX_SNAPSHOT_FILE_BYTES) return undefined;
+		const buffer = await readFile(fullPath);
+		if (looksBinary(buffer)) return undefined;
+		return buffer.toString("utf8");
+	} catch {
+		// 读取期间文件被删除或不可读：不属于可见快照。
+		return undefined;
+	}
 }
 
 export async function createWorkerCopy(baseDir: string, workerCopyDir: string): Promise<string> {
@@ -170,7 +185,10 @@ async function listSnapshotPaths(dir: string): Promise<string[]> {
 	const result: string[] = [];
 	for (const relativePath of await listCandidatePaths(dir)) {
 		try {
-			if (await isBinaryFile(join(dir, ...relativePath.split("/")))) continue;
+			const fullPath = join(dir, ...relativePath.split("/"));
+			const info = await lstat(fullPath);
+			if (!info.isFile() || info.size > MAX_SNAPSHOT_FILE_BYTES) continue;
+			if (await isBinaryFile(fullPath)) continue;
 			result.push(relativePath);
 		} catch {
 			// 读取期间文件消失或不可读：不属于可见文件。

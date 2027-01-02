@@ -153,7 +153,7 @@ await ctx.conversation.sendPrompt("处理画布上新贴的备注");
 
 `createSession(cwd, { navigate })` 建完即设为活动会话，默认跳转到对话页（与用户手动发送的观感一致）；后台任务可传 `navigate: false` 留在当前路由。执行模式跟随宿主当前选择。它**不做复用判断**——已有活动会话时照样新建，要不要新开由插件按自己的语义决定。与 `official.sessions.create`（按 sessionId 显式寻址、与当前路由无关的后台编排）的分工是：`createSession` 仍然是「用户当前正在看的那个会话」这条线。
 
-`ctx.conversation.presentTurn(turn, options?)` 在会话时间线里发布一张只读的插件任务卡片（例如 Farsight 的最终结果），不会写入模型上下文，也不会触发宿主 Agent 回合。需要 `agent.session.write` 与 Plugin API `^2.28.0`，旧宿主没有该方法。`turn` 包含 `id`、`pluginId`、`source`（`voice` / `text` / `suggestion`）、`goal`、`reply`、`status` 等字段；调用方应在任务结束后只发布最终结果，运行中的过程留在自己的活动面板里。`options.sessionId` 指定卡片归属的活动会话，`options.workspaceCwd` 在没有活动会话时用于自动开会话，`options.persist: true` 会把最终卡片写进会话历史以便重开恢复。
+> **已移除（Plugin API `^2.33.0` / SDK `^0.4.0`）**：`ctx.conversation.presentTurn` 及 `PluginConversationTurn*` 结果卡片 API 已删除，宿主也不再渲染或读取旧会话里的插件结果卡片。语音转写应作为宿主用户消息发送，由 Agent 在同一会话里回复并调用插件工具，回复就是普通的助手消息；操作审计与过程留在插件自己的活动面板/记录页（可用 `registerRecordView` / `openRecordView`）。
 
 插件需要把一次任务记录在对话区独立展示时，用 `ctx.ui.registerRecordView({ recordType, component })` 注册记录内容，并在活动面板索引里调用 `ctx.ui.openRecordView(recordType, recordId, { title? })`。宿主打开 `/record/<pluginId>/<recordType>/<recordId>`：自带返回当前对话的按钮、标题和右侧活动面板，插件组件收到 `{ pluginId, recordType, recordId, params?, renderMessageList? }` 只负责渲染记录内容。需要 `ui.slot.activity-tab` 与 Plugin API `^2.29.0`；旧宿主没有这两个方法，调用前判空。Plugin API `^2.31.0` 起宿主还会传入 `renderMessageList(messages)`，传入 `{ id, role: "user" | "assistant", text, streaming? }` 即可复用宿主会话消息列表的流式渲染；插件不应自己绘制消息卡片。
 
@@ -732,7 +732,7 @@ page.url;                // 跟随重定向之后的最终地址
 
 ## 语音输入 ctx.speech
 
-`ctx.speech` 复用宿主的流式语音输入（与输入栏麦克风使用同一套识别器与模型），需要 `speech.input` 权限；缺权限时每个方法都抛 `Plugin permission denied: speech.input`。插件只驱动识别会话并订阅结果，不直接持有麦克风。旧宿主没有这个接口，兼容旧宿主时使用前判空。`pushAudio()` 需要 Plugin API `^2.26.0`，旧宿主没有这个方法，使用它的插件必须声明对应下限，或调用前判空。`speak(text)` 使用宿主系统语音合成播报助手回复（而非识别原文），需要 Plugin API `^2.31.0` 与 `speech.input` 权限，新播报会打断旧播报；旧宿主没有该方法，调用前判空或回退到浏览器语音。
+`ctx.speech` 复用宿主的流式语音输入（与输入栏麦克风使用同一套识别器与模型），需要 `speech.input` 权限；缺权限时每个方法都抛 `Plugin permission denied: speech.input`。插件只驱动识别会话并订阅结果，不直接持有麦克风。旧宿主没有这个接口，兼容旧宿主时使用前判空。`pushAudio()` 需要 Plugin API `^2.26.0`，旧宿主没有这个方法，使用它的插件必须声明对应下限，或调用前判空。`speak(text)` 使用宿主系统语音合成播报助手回复（而非识别原文），需要 Plugin API `^2.31.0` 与 `speech.input` 权限，新播报会打断旧播报；旧宿主没有该方法，调用前判空或回退到浏览器语音。`cancelSpeak()` 打断当前正在进行的系统语音播报（全双工 barge-in），需要 Plugin API `^2.32.0` 与 `speech.input` 权限；旧宿主没有该方法，调用前判空。
 
 ```ts
 interface PluginSpeechApi {
@@ -741,6 +741,8 @@ interface PluginSpeechApi {
   pushAudio(sessionId: string, samples: Float32Array): void;
   stop(sessionId: string): Promise<void>;
   cancel(sessionId: string): Promise<void>;
+  speak?(text: string): Promise<void>;
+  cancelSpeak?(): Promise<void>;
   onEvent(listener: (event: PluginSpeechEvent) => void): Disposable;
 }
 
@@ -787,10 +789,10 @@ if (status.phase === "ready") {
 ```
 
 - `getStatus()`：返回宿主识别器的当前状态。`supported` 为 `false` 或 `phase` 是 `unsupported` / `unavailable` 时先按 `errorCode` 提示原因，不要继续开始；只有 `ready` 时才可 `start()`。`loading` / `listening` / `stopping` 是运行中的过渡状态。
-- `start()`：开始一次识别会话并返回 `sessionId`。同一时间只保留一个活动会话，已有会话时返回同一个 `sessionId`。模型未就绪或麦克风授权被拒时 reject；麦克风被拒等运行期失败还会通过状态与错误事件同步原因。
-- `pushAudio(sessionId, samples)`：把插件自行采集的音频块推给当前识别会话，样本为 16 kHz 单声道 PCM `Float32Array`。只在插件需要自己采集麦克风（例如悬浮胶囊或自定义录音入口）并复用宿主识别器时使用；不需要时不要调用，由宿主输入栏自己采集。传入的不是当前会话时忽略；`stop()` / `cancel()` 之后不要再推送。
-- `stop(sessionId)`：结束会话并冲刷尾段转写（有尾段时发出 `final`）；`cancel(sessionId)`：结束并丢弃未完成转写。传入的不是当前会话时为空操作。
-- `onEvent(listener)`：订阅 `status`、`partial`、`final`、`error` 事件；`partial` / `final` 带 `sessionId`，按它忽略不属于当前会话的结果。订阅返回 `Disposable`，组件卸载或 `activate()` 清理时调用 `dispose()`，宿主不会在插件停用时自动释放这个订阅。
+- `start()`：开始一次识别会话并返回 `sessionId`。每次调用都会创建**独立**的识别会话（独立识别流），插件与宿主输入栏、多个插件可以同时听写而互不干扰；模型未就绪或麦克风授权被拒时 reject；麦克风被拒等运行期失败还会通过状态与错误事件同步原因。
+- `pushAudio(sessionId, samples)`：把插件自行采集的音频块推给**该**识别会话，样本为 16 kHz 单声道 PCM `Float32Array`。只在插件需要自己采集麦克风（例如悬浮胶囊或自定义录音入口）并复用宿主识别器时使用；不需要时不要调用，由宿主输入栏自己采集。传入已停止或不存在的会话时忽略；`stop()` / `cancel()` 之后不要再推送。
+- `stop(sessionId)`：结束该会话并冲刷尾段转写（有尾段时发出 `final`）；`cancel(sessionId)`：结束并丢弃该会话未完成转写。两者只影响传入的会话，其他会话继续运行；宿主未确认时会在超时后清理会话，避免卡死后续 `start()`。
+- `onEvent(listener)`：订阅 `status`、`partial`、`final`、`error` 事件；`partial` / `final` 带 `sessionId`，按它忽略不属于自己会话的结果。`status` 是聚合状态：只要还有任意会话在识别，`phase` 就会保持 `listening`，所以停止自己的会话后不要依赖 `ready` 判断结束，以 `stop()` 的 resolve 为准。订阅返回 `Disposable`，组件卸载或 `activate()` 清理时调用 `dispose()`，宿主不会在插件停用时自动释放这个订阅。
 - 常见 `errorCode`：`unsupported-platform`（当前平台/架构不支持）、`bundled-model-missing` / `bundled-model-invalid`（随包模型缺失或校验失败）、`microphone-denied`（系统麦克风权限被拒）、`microphone-silent`（长时间收不到声音）、`recognizer-start-failed` / `recognizer-failed`（识别器启动或运行失败）。
 
 ## 下载管理 ctx.downloads

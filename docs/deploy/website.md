@@ -13,8 +13,10 @@
 
 ## R2 镜像
 
-镜像默认跟着下载桶走。桶名按 `r2_bucket` 输入 → 仓库变量 `ASTRAVIA_WEBSITE_R2_BUCKET` → secret
-`ASTRAVIA_R2_BUCKET` 依次取值，三者都空时整体跳过（只会在没配任何 R2 的 fork 里发生）。
+R2 镜像是可选步骤，需要把仓库 **Variables** 的 `ASTRAVIA_R2_MIRROR_ENABLED` 设为 `true` 才会执行；
+未开启时无论桶名是否配置都会跳过（只部署 Pages，摘要会给出提示）。开启后镜像默认跟着下载桶走，桶名按
+`r2_bucket` 输入 → 仓库变量 `ASTRAVIA_WEBSITE_R2_BUCKET` → secret `ASTRAVIA_R2_BUCKET` 依次取值，
+三者都空时整体跳过（只会在没配任何 R2 的 fork 里发生）。
 
 凭据优先用官网镜像专用的 `ASTRAVIA_WEBSITE_R2_ACCESS_KEY_ID` / `ASTRAVIA_WEBSITE_R2_SECRET_ACCESS_KEY`，
 没配就回落到下载桶那套 `ASTRAVIA_R2_*`（账号 ID 两种情形都复用 `ASTRAVIA_R2_ACCOUNT_ID`）。
@@ -34,13 +36,13 @@
 ### 与安装包共用一个桶
 
 下载桶根目录下挂着 `app/`（历史版本安装包）、`client-mobile/`（IPA / APK）、`plugins/`（插件包），
-站点住在同一个根目录。站点自己也有同名目录：`app/app-dark.webp`、`plugins/*.png` 是页面要用的
-插图，它们的键与安装包不在同一层，直接传上去不会覆盖任何东西。所以划分界线在**清理**这一侧：
+站点住在同一个根目录。当前站点产物不再包含 `app/` 或 `plugins/` 下的页面插图，这些前缀只放安装包
+与插件包。所以划分界线在**清理**这一侧：
 
-- 上传不过滤前缀，镜像才能自己渲染完整。
+- 上传不过滤前缀，镜像才能自己渲染完整；当前产物写入的键不会覆盖安装包或插件包。
 - 陈旧对象清理只算站点独占的目录：根目录文件、`assets/`、`community/`、`download/`、`fonts/`、
-  `mascot/`、`scene/`。`app/`、`client-mobile/`、`plugins/` 不进候选，代价是站点在那里的旧图
-  不会被自动清掉（几张图，不影响安装包）。
+  `icons/`、`images/`、`mascot/`、`scene/`。`app/`、`client-mobile/`、`plugins/` 不进候选，
+  因此这些前缀下站点留下的旧图不会被自动清掉，需要手动清理或保留，不影响安装包与插件包。
 - 差值里万一命中这三个前缀，工作流中止并打印命中的键，而不是删除。
 
 新增顶层目录时要同步 `MANAGED_RE`，否则该目录下的旧文件会滞留。
@@ -54,7 +56,7 @@
 
 | 现象 | 含义 |
 | --- | --- |
-| 步骤显示 `Skip R2 mirror (not configured)`，摘要里有提示 | 三个桶名来源都空，镜像被跳过，Pages 正常 |
+| 步骤显示 `Skip R2 mirror (not configured)`，摘要里有提示 | `ASTRAVIA_R2_MIRROR_ENABLED` 未设为 `true`，或三个桶名来源都空；镜像被跳过，Pages 正常 |
 | `::error::缺少 R2 凭据` | 桶名有，但官网专用令牌与下载桶令牌都没配齐 |
 | `::error::R2 桶 <name> 不可达` | 桶名写错，或所用令牌没被授权到这个桶（单桶级令牌去写别的桶就是这一条） |
 | `::error::待删清单里出现了安装包或插件前缀` | 保护名单被突破，清理已中止，需人工核对后重跑 |
@@ -82,7 +84,7 @@ R2 桶绑定自定义域名后可以直接访问静态文件，但纯 R2 域名�
 
 - **不解析目录索引**。`https://dl.astravia.dev/` 请求的是键为空的对象，实测回 404；`index.html`
   只能写全访问。
-- **不做 SPA 回落**。`/features`、`/download`、`/about` 这些路径在 R2 上并不存在对应对象，
+- **不做 SPA 回落**。`/download`、`/about` 这些路径在 R2 上并不存在对应对象，
   请求同样 404。
 
 要让 R2 承担对外域名，需要额外加一层 Worker（或等价的重写规则）把 `/` 改写成 `/index.html`、

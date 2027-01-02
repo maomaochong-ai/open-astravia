@@ -1,7 +1,6 @@
 import { lazy } from "react";
 import { useTranslation } from "react-i18next";
-import { swarmBusyWorkerCount } from "../../agent-swarm/swarm-view-model-mapping";
-import { useSwarmActivity } from "../hooks/useSwarmActivity";
+import { useSwarmActivitySummary } from "../hooks/useSwarmActivity";
 import { useActivityRuntimeIds } from "../registry/context";
 import type { ActivityTabDefinition } from "../registry/types";
 
@@ -18,13 +17,12 @@ export const swarmTabDefinition: ActivityTabDefinition = {
 	useMeta: () => {
 		const { t } = useTranslation("agent-swarm");
 		const runtimeIds = useActivityRuntimeIds();
-		const { session } = useSwarmActivity(runtimeIds);
-		if (!session) return null;
-		const busy = swarmBusyWorkerCount(session);
+		const summary = useSwarmActivitySummary(runtimeIds);
+		if (!summary.hasSwarm) return null;
 		return {
 			label: (t as unknown as (key: string) => string)("tab"),
 			icon: "icon-[mdi--beehive-outline]",
-			badge: busy || undefined,
+			badge: summary.busy || undefined,
 		};
 	},
 	component: SwarmActivityTabPanel,

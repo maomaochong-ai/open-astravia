@@ -12,17 +12,21 @@ import { pathBasename, toAstraviaFileUrl } from "@shared/lib/utils";
 import { filePreviewAtom } from "@shared/store/file-preview-atoms";
 import { pluginConversationOverrideAtom, promptAttachmentAtom } from "@shared/store/atoms";
 import { useAtom, useSetAtom } from "jotai";
-import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type DragEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { publishPluginTurnStart } from "@domains/plugins/runtime/plugin-host-bridge";
 import { useBottomPanelPills } from "@domains/bottom-panel/hooks/useBottomPanelPills";
 import { ModelMenuFooterContext } from "../../components/input-bar/model-menu-footer-context";
 import type { WorkSurfaceScope } from "@shared/workspace/work-surface";
 import { InputBar } from "../../components/InputBar";
-import { WinterComposerDecor } from "../../components/new-session/ornament/WinterComposerDecor";
 import { ContextRing } from "../../components/ContextRing";
 import type { AtPanelItem } from "../../components/AtPanel";
-import type { InputBarContentWidth, InputBarDrawerItem, InputBarModel } from "../../components/input-bar/types";
+import type {
+	InputBarCardDecorProps,
+	InputBarContentWidth,
+	InputBarDrawerItem,
+	InputBarModel,
+} from "../../components/input-bar/types";
 import { useInputBarContextMenuModel } from "../../components/input-bar/useInputBarContextMenuModel";
 import { useInputBarTriggerModel } from "../../components/input-bar/useInputBarTriggerModel";
 import { useSpeechInput } from "../../components/input-bar/useSpeechInput";
@@ -134,6 +138,7 @@ export function TeamComposerConnector({
 	onExpandedChange,
 	contentWidth = "compact",
 	focusRequest = 0,
+	cardDecor,
 }: {
 	readonly model: TeamComposerViewModel;
 	readonly actions: TeamChatActions;
@@ -143,6 +148,8 @@ export function TeamComposerConnector({
 	readonly onExpandedChange?: (expanded: boolean) => void;
 	/** 外部请求把焦点移回输入框（文本选择菜单插入后）。 */
 	readonly focusRequest?: number;
+	/** 画在输入框卡片内部的宿主装饰；新会话页传完整冬季装饰，已有团队会话传仅冰霜装饰。 */
+	readonly cardDecor?: ComponentType<InputBarCardDecorProps>;
 }): JSX.Element {
 	const { t } = useTranslation("chat");
 	const setFilePreview = useSetAtom(filePreviewAtom);
@@ -505,7 +512,7 @@ export function TeamComposerConnector({
 		showPlaceholder: model.draft.length === 0,
 		hasCapsules: model.attachments.length > 0,
 		effectiveCwd: model.workspace?.cwd ?? "",
-		placeholderTexts: [model.labels.placeholder],
+		placeholderTexts: [isStreaming ? t("inputBar.placeholder.thinking") : model.labels.placeholder],
 		placeholderRotating: false,
 		isFocused: trigger.isFocused,
 		drawerItems,
@@ -551,7 +558,7 @@ export function TeamComposerConnector({
 			onOpen: trigger.handlePlusClick,
 		},
 		routing,
-		cardDecor: WinterComposerDecor,
+		cardDecor,
 		leadingTools: [{ kind: "execution-mode", model: executionModeModel }],
 		trailingTools: contextRingModel ? [{ kind: "context-usage", model: contextRingModel, render: renderContextRing }] : [],
 		sendBehavior: "queueable",
@@ -574,7 +581,7 @@ export function TeamComposerConnector({
 				addTooltip: t("inputBar.toolbar.addTooltip"),
 				addImage: model.labels.attachImage,
 				attachFile: model.labels.attachFile,
-				queue: t("inputBar.drawer.queueLabel"),
+				queue: t("inputBar.toolbar.queue"),
 			},
 		},
 		actions: {

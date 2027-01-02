@@ -65,6 +65,10 @@ export interface MessageFeedVirtualListProps<T> extends Omit<ComponentPropsWitho
 	readonly heightEstimates?: number[];
 	readonly itemSize?: SizeFunction;
 	readonly atBottomThreshold?: number;
+	/** Virtuoso's index base; decrease by the number of prepended items. */
+	readonly firstItemIndex?: number;
+	/** Called when the user scrolls to the start of the list (load older history). */
+	readonly startReached?: (index: number) => void;
 }
 
 /** Generic virtualized feed mechanics; item semantics and layout stay in caller composition. */
@@ -88,6 +92,8 @@ export function MessageFeedVirtualList<T>({
 	heightEstimates,
 	itemSize,
 	atBottomThreshold,
+	firstItemIndex,
+	startReached,
 	className,
 	style,
 	...hostProps
@@ -123,6 +129,8 @@ export function MessageFeedVirtualList<T>({
 			{...initialSizeProps}
 			{...(itemSize !== undefined ? { itemSize } : {})}
 			{...(atBottomThreshold !== undefined ? { atBottomThreshold } : {})}
+			{...(firstItemIndex !== undefined ? { firstItemIndex } : {})}
+			{...(startReached !== undefined ? { startReached } : {})}
 			components={VIRTUAL_COMPONENTS}
 			className={cn(className)}
 			style={style}

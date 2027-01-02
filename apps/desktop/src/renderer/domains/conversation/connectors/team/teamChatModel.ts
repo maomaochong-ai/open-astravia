@@ -40,6 +40,8 @@ export interface TeamChatLabels {
 /** 团队发送队列里的一条：与 handoff 同形，但不再是「新会话交接」。 */
 export interface TeamOutboxSend {
 	readonly requestId: string;
+	/** 入队时的会话/草稿作用域：切换会话后这条仍留在原会话队列里，不会被发进当前会话。 */
+	readonly scope: string;
 	readonly text: string;
 	readonly displayText: string;
 	readonly attachments: readonly TeamAttachmentViewModel[];

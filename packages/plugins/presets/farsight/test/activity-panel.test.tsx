@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FARSIGHT_ACTIVITY_VIEW_STORAGE_KEY, FarsightActivityPanel } from "../src/activity-panel";
 import { FarsightActivityStore, setFarsightActivityStore } from "../src/activity-store";
@@ -24,7 +24,7 @@ vi.mock("@astravia-org/plugin-sdk", async () => {
 	};
 });
 
-vi.mock("@astravia-org/ui/button-group", () => ({
+vi.mock("@astravia-org/ui", () => ({
 	ButtonGroup: ({
 		children,
 		...props
@@ -510,5 +510,164 @@ describe("FarsightActivityPanel", () => {
 		expect(screen.queryByRole("button", { name: "活动流" })).toBeNull();
 		fireEvent.click(screen.getByRole("button", { name: "模型库" }));
 		expect(screen.getByRole("button", { name: "返回" })).toBeTruthy();
+	});
+
+	it("uses host tokens for the flat goal section and shows the latest reply summary while idle", async () => {
+		const repository = makeRepository([
+			{ ...record("exec-reply", "整理本周计划"), agentReply: "## 本周计划\n- 周一评审" },
+		]);
+		setFarsightRepository(repository);
+		installRuntime();
+		render(<FarsightActivityPanel />);
+
+		const replySection = await waitFor(() => {
+			const section = document.querySelector("[data-farsight-latest-reply]");
+			expect(section).not.toBeNull();
+			return section;
+		});
+		expect(replySection?.textContent).toContain("周一评审");
+		const card = document.querySelector("[data-farsight-goal-card]");
+		expect(card).not.toBeNull();
+		expect(card?.getAttribute("style")).toBeNull();
+		expect(card?.className).not.toContain("h-[108px]");
+		expect(card?.className).toContain("min-h");
+		expect(card?.className).not.toContain("border");
+		expect(card?.className).not.toContain("bg-foreground");
+		expect(card?.querySelector(".border")).toBeNull();
+		expect(screen.getByText("回复产物")).toBeTruthy();
+	});
+
+	it("polls permissions slowly, skips hidden documents and refreshes on visibility change", async () => {
+		const getPermissionStatus = vi.fn(async () => ({
+			supported: true,
+			microphone: true,
+			accessibility: true,
+			screenRecording: true,
+		}));
+		setFarsightRepository(makeRepository([]));
+		installRuntime(getPermissionStatus);
+		const intervalSpy = vi.spyOn(window, "setInterval");
+		render(<FarsightActivityPanel />);
+
+		await waitFor(() => expect(getPermissionStatus).toHaveBeenCalled());
+		const pollCall = intervalSpy.mock.calls.find(([, delay]) => delay === 15_000);
+		expect(pollCall).toBeTruthy();
+		const poll = pollCall?.[0] as () => void;
+		const callsAfterMount = getPermissionStatus.mock.calls.length;
+		const setHidden = (value: boolean): void => {
+			Object.defineProperty(document, "hidden", { configurable: true, value });
+		};
+		try {
+			setHidden(true);
+			act(() => poll());
+			expect(getPermissionStatus).toHaveBeenCalledTimes(callsAfterMount);
+
+			setHidden(false);
+			await act(async () => {
+				poll();
+				await Promise.resolve();
+			});
+			expect(getPermissionStatus).toHaveBeenCalledTimes(callsAfterMount + 1);
+
+			await act(async () => {
+				document.dispatchEvent(new Event("visibilitychange"));
+				await Promise.resolve();
+			});
+			expect(getPermissionStatus).toHaveBeenCalledTimes(callsAfterMount + 2);
+		} finally {
+			Reflect.deleteProperty(document, "hidden");
+			intervalSpy.mockRestore();
+		}
+	});
+
+	it("shows unbound records when no conversation is active", async () => {
+		const repository = makeRepository([
+			{ ...record("exec-unbound", "新会话未绑定任务"), sessionId: null },
+			{ ...record("exec-unbound-2", "未记录会话的任务"), sessionId: undefined },
+			record("exec-bound", "旧会话任务"),
+		]);
+		setFarsightRepository(repository);
+		const store = installRuntime();
+		render(<FarsightActivityPanel />);
+		act(() => store.setConversationId(null));
+		fireEvent.click(screen.getByRole("button", { name: "执行对话" }));
+
+		expect(await screen.findByText("新会话未绑定任务")).toBeTruthy();
+		expect(screen.getByText("未记录会话的任务")).toBeTruthy();
+		expect(screen.queryByText("旧会话任务")).toBeNull();
+	});
+
+	it("shows the latest five service events on the board even after the live execution ends", async () => {
+		setFarsightRepository(makeRepository([]));
+		const store = installRuntime();
+		render(<FarsightActivityPanel />);
+		act(() => {
+			store.beginExecution({ goal: "调用工具", mode: "drive", target: "own-window", steps: [] });
+			for (let index = 0; index < 7; index += 1) {
+				store.pushEvent({ type: "service", text: `工具审计 ${index}` });
+			}
+		});
+		fireEvent.click(screen.getByRole("button", { name: "执行对话" }));
+
+		expect(document.querySelector("[data-farsight-live-execution]")).not.toBeNull();
+		expect(document.querySelectorAll("[data-farsight-board-event]").length).toBe(5);
+		expect(screen.getByText("工具审计 6")).toBeTruthy();
+		expect(screen.queryByText("工具审计 1")).toBeNull();
+
+		act(() => store.clearActive());
+		expect(document.querySelector("[data-farsight-live-execution]")).toBeNull();
+		expect(document.querySelectorAll("[data-farsight-board-event]").length).toBe(5);
+		expect(screen.getByText("工具审计 6")).toBeTruthy();
+	});
+
+	it("shows persisted historical audit events and event counts after store events are gone", async () => {
+		const historyRecord: FarsightExecutionRecord = {
+			...record("exec-history-events", "查看历史审计"),
+			events: [
+				{
+					id: "hist-evt-1",
+					at: "2026-01-01T00:00:01.000Z",
+					type: "service",
+					text: "历史服务事件",
+				},
+				{
+					id: "hist-evt-2",
+					at: "2026-01-01T00:00:02.000Z",
+					type: "command",
+					via: "planner",
+					text: "历史规划指令",
+				},
+			],
+		};
+		setFarsightRepository(makeRepository([historyRecord]));
+		installRuntime();
+		render(<FarsightActivityPanel />);
+		fireEvent.click(screen.getByRole("button", { name: "执行对话" }));
+		expect(await screen.findByText("历史服务事件")).toBeTruthy();
+		expect(
+			document.querySelector('[data-farsight-board-history-events="exec-history-events"]'),
+		).not.toBeNull();
+		expect(document.querySelectorAll("[data-farsight-board-event]").length).toBe(2);
+		expect(screen.getByText("历史服务事件")).toBeTruthy();
+		expect(screen.getByText("历史规划指令")).toBeTruthy();
+		expect(document.querySelector('[data-farsight-board-event-count="2"]')).not.toBeNull();
+		expect(screen.getByText("2 事件")).toBeTruthy();
+	});
+
+	it("does not steal the current tab when listening starts on a non-overview tab", () => {
+		setFarsightRepository(makeRepository([]));
+		const store = installRuntime();
+		render(<FarsightActivityPanel />);
+		fireEvent.click(screen.getByRole("button", { name: "执行对话" }));
+		expect(screen.getByRole("button", { name: "执行对话" }).getAttribute("aria-pressed")).toBe("true");
+
+		act(() => store.setListening(true));
+		expect(screen.getByRole("button", { name: "执行对话" }).getAttribute("aria-pressed")).toBe("true");
+		expect(screen.getByRole("button", { name: "顺风耳" }).getAttribute("aria-pressed")).toBe("false");
+		expect(document.querySelector("[data-farsight-listening]")).toBeNull();
+
+		act(() => store.setListening(false));
+		act(() => store.setListening(true));
+		expect(document.querySelector("[data-farsight-listening]")).toBeNull();
 	});
 });

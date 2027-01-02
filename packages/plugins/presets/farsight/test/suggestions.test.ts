@@ -7,10 +7,14 @@ import {
 	FARSIGHT_SUGGESTIONS,
 	filterSuggestionsForMode,
 	generateSuggestionsWithAi,
+	groupSuggestionsByCategory,
 	parseGeneratedSuggestions,
 	pickSuggestionDeck,
+	readCachedSuggestionDeck,
+	suggestionContextKey,
 	suggestionGridLayout,
 	suggestionLabel,
+	writeCachedSuggestionDeck,
 } from "../src/suggestions";
 
 describe("farsight suggestion cards", () => {
@@ -36,6 +40,26 @@ describe("farsight suggestion cards", () => {
 		expect(FARSIGHT_SUGGESTIONS).toHaveLength(6);
 		expect(zh["capsule.suggestion.agentCodeFix"]).toContain("测试");
 		expect(en["capsule.suggestion.builtinBrowserNews"]).toContain("summarize");
+	});
+
+	it("groups cards by category and caches a deck per mode/target/locale", () => {
+		const groups = groupSuggestionsByCategory(FARSIGHT_SUGGESTIONS);
+		expect(groups.map((group) => group.category)).toEqual(["agent", "apps", "browser"]);
+		expect(groups.flatMap((group) => group.items)).toHaveLength(FARSIGHT_SUGGESTIONS.length);
+
+		const storage = new Map<string, string>();
+		vi.stubGlobal("localStorage", {
+			getItem: (key: string) => storage.get(key) ?? null,
+			setItem: (key: string, value: string) => void storage.set(key, value),
+			removeItem: (key: string) => void storage.delete(key),
+		});
+		const key = suggestionContextKey("drive", "own-window", "zh-CN");
+		writeCachedSuggestionDeck(key, FARSIGHT_SUGGESTIONS);
+		expect(readCachedSuggestionDeck(key)?.map((item) => item.id)).toEqual(
+			FARSIGHT_SUGGESTIONS.map((item) => item.id),
+		);
+		expect(readCachedSuggestionDeck(suggestionContextKey("guide", "own-window", "zh-CN"))).toBeNull();
+		vi.unstubAllGlobals();
 	});
 
 	it("distributes suggestion cards evenly and lets the last odd card fill the row", () => {

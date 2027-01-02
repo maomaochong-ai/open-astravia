@@ -1,21 +1,5 @@
 {
 	"pluginTurn": {
-		"farsight": "千里眼",
-		"source": {
-			"voice": "语音",
-			"text": "文字",
-			"suggestion": "建议卡"
-		},
-		"status": {
-			"running": "执行中",
-			"done": "完成",
-			"partial": "部分完成",
-			"failed": "失败",
-			"cancelled": "已停止"
-		},
-		"instruction": "你的指令：",
-		"openPanel": "打开千里眼面板",
-		"openRecord": "查看记录",
 		"backToConversation": "返回当前对话",
 		"recordFallbackTitle": "执行记录",
 		"recordMissing": "该记录不存在或已被清理"
@@ -745,8 +729,9 @@
 		"drawer": {
 			"permissionDesc": "等待确认",
 			"permissionLabel": "权限请求",
-			"queueGuide": "引导这条消息（立即注入，不中断当前回答）",
-			"queueBlocked": "暂不可立即发送（压缩上下文或已撤回）",
+			"queueGuide": "引导：立即把这条消息发送到当前对话，不打断当前回答，在下一个工具间隙注入",
+			"queueGuideActive": "已引导：等待当前回合的下一个工具间隙注入",
+			"queueBlocked": "暂不可立即发送或引导（正在压缩上下文或条目已撤回）",
 			"queueDelete": "删除",
 			"contextCompaction": "压缩上下文",
 			"queueDesc": "{{count}} 条待发",
@@ -757,7 +742,7 @@
 			"queueEdit": "撤回修改",
 			"queueEditOverwriteBody": "输入框中已有内容。撤回这条排队消息进行修改将覆盖当前草稿。",
 			"queueResume": "继续发送",
-			"queueSendNow": "立即发送"
+			"queueSendNow": "立即发送：中断当前回答，立刻用这条消息开始新回合"
 		},
 		"permission": {
 			"allow": "允许本次",
@@ -788,7 +773,8 @@
 			"attachFile": "附加文件引用",
 			"add": "添加文件或调用指令",
 			"skills": "技能",
-			"moreActions": "收纳"
+			"moreActions": "收纳",
+			"queue": "加入队列（当前回答结束后发送）"
 		},
 		"speech": {
 			"actions": {
@@ -974,6 +960,7 @@
 			"ledgerTokens": "约 {{tokens}} tokens"
 		},
 		"modelSwitched": "模型已从 {{from}} 切换为 {{to}}",
+		"guidedPending": "已引导 · 这条消息已进入当前对话，将在下一个工具间隙注入",
 		"compactionIndicator": "正在压缩上下文...",
 		"compactionStep": {
 			"running": "正在压缩上下文…",
@@ -1764,6 +1751,12 @@
 	},
 	"sessionCrumb": {
 		"openProject": "打开项目「{{name}}」"
+	},
+	"sessionSwitcher": {
+		"trigger": "切换「{{name}}」项目中的会话",
+		"title": "{{name}} 的会话",
+		"current": "当前",
+		"empty": "还没有其他会话"
 	},
 	"removedWorktree": {
 		"eyebrow": "会话打不开",

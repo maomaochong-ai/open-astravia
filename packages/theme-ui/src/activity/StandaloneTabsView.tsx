@@ -159,7 +159,8 @@ export function StandaloneTabsView({
 				<div
 					ref={sessionRef}
 					{...sessionSurface}
-					className={cn(TAB_SHELL_CLASS, sessionSurface.className)}
+					onClick={() => onSelect(null)}
+					className={cn(TAB_SHELL_CLASS, "cursor-pointer", sessionSurface.className)}
 				>
 					<div
 						ref={crumbRef}
@@ -173,7 +174,10 @@ export function StandaloneTabsView({
 						role="tab"
 						aria-selected={active === null}
 						title={sessionTitle}
-						onClick={() => onSelect(null)}
+						onClick={(event) => {
+							event.stopPropagation();
+							onSelect(null);
+						}}
 						className={cn(
 							TAB_BUTTON_CLASS,
 							"flex-none pr-3 after:absolute after:inset-0 after:rounded-full",

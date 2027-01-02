@@ -305,3 +305,17 @@ node apps/desktop/scripts/startup-report.mjs --dir "$env:USERPROFILE\.astravia\d
 - `bun run check:quick -- <本轮改动文件>` 通过；桌面端 TypeScript 检查通过。
 - `docs/performance/*.md` 按约束做大小写不敏感禁用词检索，0 命中。
 - 未运行真实 Electron UI/正式版实机复测或新 profile 采集；首次市场目录校验、技能指纹遍历、外部插件错误日志行为仍在剩余风险中说明。
+
+## 13. 2027-01-02 本轮性能核对与优化
+
+详细分析、改动与验证见 [performance-audit-and-optimization-2027-01-02.md](./performance-audit-and-optimization-2027-01-02.md)。
+
+| # | 优化点 | 状态 | 当前实现证据 / 测试 |
+|---|---|---|---|
+| 64 | 渲染进程目录变更监听改共享单订阅（1 个 IPC 监听分发，释放时自动移除） | ✅ | `apps/desktop/src/renderer/shared/lib/dir-change-events.ts`，接入文件树、编辑器、预览主体、插件预览与 `plugin-host-apis.watchDirectory`；`dir-change-events.test.ts`（3 项） |
+| 65 | 文件树 git 状态按工作区共享（同工作区多棵树只拉一次、单监听、500ms 合并、结果去重） | ✅ | `apps/desktop/src/renderer/domains/file-explorer/hooks/useGitStatus.ts`；`useGitStatus.test.tsx`（4 项） |
+| 66 | 文件树点击/展开不再强行滚到顶部；键盘移动仅在目标行超出可见范围时滚动 | ✅ | `packages/theme-ui/src/file-explorer/FileTreeView.tsx`；`FileTreeView.test.tsx` 新增用例，18 项通过 |
+| 67 | 框选后的尾随点击拦截不再跨交互残留（下次按压即清理） | ✅ | `packages/theme-ui/src/file-explorer/useFileTreeMarqueeSelection.ts` |
+| 68 | 自动压缩成功结束只保留一条 `compaction.end`；渲染端对重放/双生产者重复结束按 eventId 与同 tokensBefore 去重 | ✅ | `packages/runtime-core/src/kernel/turn-pipeline.ts`（不再重复播报成功 observation）、`apps/desktop/src/renderer/domains/conversation/services/conversation-feed.ts`；`conversation-feed.compaction-idempotency.test.ts`（5 项）、`turn-pipeline.test.ts`（26 项） |
+| 69 | 压缩摘要质量判定延迟序列化源消息；仅摘要短于 80 字符时才 `JSON.stringify` 源输入 | ✅ | `packages/coding-agent/src/compaction/summary-generation-recovery.ts`、`summary-quality.ts`；`summary-generation-recovery.test.ts`（5 项） |
+| 70 | 自动压缩策略不再在每次模型调用全量估算消息 token 计算保留预算，改为仅压缩/预热时按需计算；流式摘要清洗与标题本地化增加廉价探子短路 | ✅ | `packages/coding-agent/src/compaction/runtime/automatic-compaction-strategy.ts`、`apps/desktop/src/renderer/domains/conversation/services/compaction-display-summary.ts` |

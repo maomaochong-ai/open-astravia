@@ -12,6 +12,12 @@ import {
 	setActivityTabTransientWidthAtom,
 } from "./activity-atoms";
 import { requestFileExplorerRevealAtom } from "./file-atoms";
+import {
+	addStandaloneTab,
+	standaloneActivityHostAtom,
+	standaloneModeAtom,
+	updateStandaloneActivityAtom,
+} from "./standalone-activity-atoms";
 
 export type FilePreviewKind = "image" | "file";
 
@@ -361,6 +367,10 @@ export const openFilePreviewTabAtom = atom(
 			set(activityPanelTabByProjectAtom, new Map(active).set(input.workspaceId, targetId));
 		}
 		if (!get(activityPanelOpenAtom)) set(activityPanelOpenAtom, true);
+		// 独立模式没有右侧面板：新标签必须加入顶栏并切到前台，否则只出现在「+」菜单里。
+		if (get(standaloneModeAtom) && get(standaloneActivityHostAtom)?.workspaceId === input.workspaceId) {
+			set(updateStandaloneActivityAtom, (state) => addStandaloneTab(state, targetId, true));
+		}
 		set(filePreviewTabRevealNonceAtom, (prev) => {
 			const key = filePreviewTabRevealKey(input.workspaceId, input.path);
 			return new Map(prev).set(key, (prev.get(key) ?? 0) + 1);

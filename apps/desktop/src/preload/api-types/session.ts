@@ -83,6 +83,8 @@ export interface DesktopHistoryPage {
 	/** 下一页的 before 游标；null 表示已经读到最早一条。 */
 	readonly nextBefore: number | null;
 	readonly cursor: HistoryCursor;
+	/** 页起点之前每个回合已有的用户消息数（turnId → 数量），供单页投影续接助手段号。 */
+	readonly turnSegments?: Readonly<Record<string, number>>;
 }
 
 export interface DesktopSessionAttachmentSnapshot {

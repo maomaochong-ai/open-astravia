@@ -11,6 +11,7 @@ import {
 import { useNavigate } from "@tanstack/react-router";
 import { useAtomValue, useSetAtom } from "jotai";
 import { useTranslation } from "react-i18next";
+import { ProjectSessionSwitcher } from "./ProjectSessionSwitcher";
 import { useSessionWorktree, WorktreeBadge } from "./WorktreeBadge";
 
 /**
@@ -43,7 +44,9 @@ export function SessionHeaderCrumb({
 	const projectName = project ? projectDisplayName(project) : pathBasename(projectCwd);
 	// 「对话」项目没有详情页。
 	const linked = !inTab && project !== undefined && !project.isDefault;
+	// 项目会话（非默认「对话」项目）在项目名旁提供会话下拉，列出同项目的其他会话。
 	const showProject = !narrow && !(inTab && project?.isDefault);
+	const showSwitcher = showProject && project !== undefined && !project.isDefault;
 	if (!showProject && (!worktree || (inTab && narrow))) return null;
 
 	const openProject = (): void => {
@@ -76,19 +79,28 @@ export function SessionHeaderCrumb({
 							{projectName}
 						</span>
 					)}
+					{showSwitcher ? (
+						<ProjectSessionSwitcher
+							projectCwd={projectCwd}
+							projectName={projectName}
+							currentSessionPath={activeSession?.sessionPath}
+						/>
+					) : null}
 					<Slash />
 				</>
 			) : null}
 			{worktree ? (
 				<>
-					<WorktreeBadge
-						worktree={worktree}
-						session={activeSession ? { path: activeSession.sessionPath, cwd: activeSession.cwd } : undefined}
-						onOpen={refresh}
-						compact={narrow}
-						// 标签的点击范围盖住整格（见 StandaloneTabsView），徽标要浮在它上面才点得到。
-						className={inTab ? "pointer-events-auto relative z-10" : undefined}
-					/>
+					<span className="inline-flex min-w-0" onClick={(event) => event.stopPropagation()}>
+						<WorktreeBadge
+							worktree={worktree}
+							session={activeSession ? { path: activeSession.sessionPath, cwd: activeSession.cwd } : undefined}
+							onOpen={refresh}
+							compact={narrow}
+							// 标签的点击范围盖住整格（见 StandaloneTabsView），徽标要浮在它上面才点得到。
+							className={inTab ? "pointer-events-auto relative z-10" : undefined}
+						/>
+					</span>
 					<Slash />
 				</>
 			) : null}

@@ -4,10 +4,10 @@ import { type Lang, useLang } from "./lang";
 
 /**
  * 极简客户端路由：只支持站内固定路径。
- * 不用第三方路由库——页面就四个，History API 加一个订阅足够。
+ * 不用第三方路由库——页面就三个，History API 加一个订阅足够。
  */
 
-export const ROUTES = ["/", "/features", "/download", "/about"] as const;
+export const ROUTES = ["/", "/download", "/about"] as const;
 export type RoutePath = (typeof ROUTES)[number];
 
 type Meta = { title: string; description: string };
@@ -24,17 +24,6 @@ export const ROUTE_META: Record<RoutePath, Record<Lang, Meta>> = {
 			title: "Astravia: an open-source AI agent for code, design and documents",
 			description:
 				"Astravia is an open-source desktop AI agent for macOS, Windows and Linux. It reads code, runs commands, reviews diffs, commits with Git, designs real React pages, and works through documents, spreadsheets and decks — on your own machine, with your own models.",
-		},
-	},
-	"/features": {
-		zh: {
-			title: "功能 · 星轨 Astravia",
-			description: "日常事务、编程协作、多形态回答、批量任务、能力广场、并行工作流与主动澄清。",
-		},
-		en: {
-			title: "Features · Astravia",
-			description:
-				"Daily work, coding collaboration, rich answers, batch tasks, a capability marketplace, parallel workflows and proactive clarification.",
 		},
 	},
 	"/download": {

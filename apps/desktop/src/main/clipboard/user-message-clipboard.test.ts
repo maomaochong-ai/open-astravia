@@ -2,6 +2,7 @@ import type { NativeImage } from "electron";
 import { describe, expect, it, vi } from "vitest";
 import {
 	createUserMessageClipboardHtml,
+	createUserMessageClipboardRtf,
 	pasteUserMessageClipboard,
 	readUserMessageClipboard,
 	type UserMessageClipboardDependencies,
@@ -29,6 +30,10 @@ function dependencies(
 	};
 }
 
+function writtenPayload(write: ReturnType<typeof vi.fn>): Record<string, unknown> {
+	return write.mock.calls[0]?.[0] as Record<string, unknown>;
+}
+
 describe("user message clipboard", () => {
 	it("marks every image and escapes message text in the HTML format", () => {
 		const html = createUserMessageClipboardHtml("<script>alert('x')</script>", [
@@ -40,16 +45,17 @@ describe("user message clipboard", () => {
 		expect(html.match(/data-astravia-clipboard-image/g)).toHaveLength(2);
 		expect(html).toContain("&lt;script&gt;alert(&#39;x&#39;)&lt;/script&gt;");
 		expect(html).not.toContain("<script>");
+		expect(html).toContain("white-space: pre-wrap");
 	});
 
-	it("writes text, rich HTML, and the first native image atomically without re-encoding safe raster data", async () => {
-		const first = fakeImage("data:image/png;base64,normalized-first");
-		const second = fakeImage("data:image/png;base64,normalized-second");
+	it("keeps text and images together with HTML/RTF and omits the native image format when text is present", async () => {
+		const first = fakeImage("data:image/png;base64,AQID");
+		const second = fakeImage("data:image/png;base64,BAUG");
 		const write = vi.fn();
 		const testDependencies = dependencies(
 			{
-				"data:image/png;base64,first": first,
-				"data:image/png;base64,second": second,
+				"data:image/png;base64,AQID": first,
+				"data:image/png;base64,BAUG": second,
 			},
 			{ clipboard: { write } },
 		);
@@ -58,19 +64,24 @@ describe("user message clipboard", () => {
 			{
 				text: "hello",
 				images: [
-					{ kind: "data-url", dataUrl: "data:image/png;base64,first" },
-					{ kind: "data-url", dataUrl: "data:image/png;base64,second" },
+					{ kind: "data-url", dataUrl: "data:image/png;base64,AQID" },
+					{ kind: "data-url", dataUrl: "data:image/png;base64,BAUG" },
 				],
 			},
 			testDependencies,
 		);
 
 		expect(write).toHaveBeenCalledOnce();
-		expect(write).toHaveBeenCalledWith({
-			text: "hello",
-			html: expect.stringContaining("data:image/png;base64,second"),
-			image: first,
-		});
+		const payload = writtenPayload(write);
+		expect(payload.text).toBe("hello");
+		expect(payload.html).toEqual(expect.stringContaining("data:image/png;base64,BAUG"));
+		expect(payload.rtf).toEqual(expect.stringContaining("hello"));
+		expect(payload.rtf).toEqual(expect.stringContaining("\\pict\\pngblip"));
+		// \pict 后必须是图片字节的十六进制，而不是原始 base64 文本。
+		expect(payload.rtf).toEqual(expect.stringContaining("010203"));
+		expect(payload.rtf).toEqual(expect.stringContaining("040506"));
+		expect(payload.rtf).not.toEqual(expect.stringContaining("AQID"));
+		expect(payload.image).toBeUndefined();
 		expect(first.toDataURL).not.toHaveBeenCalled();
 		expect(second.toDataURL).not.toHaveBeenCalled();
 	});
@@ -91,11 +102,12 @@ describe("user message clipboard", () => {
 
 		expect(assertPathReadable).toHaveBeenCalledWith("C:/images/copied.png");
 		expect(readFile).toHaveBeenCalledWith("C:/images/copied.png");
-		expect(write).toHaveBeenCalledWith({
-			text: "image",
-			html: expect.stringContaining("data:image/png;base64,AQID"),
-			image: expect.any(Object),
-		});
+		const payload = writtenPayload(write);
+		expect(payload.text).toBe("image");
+		expect(payload.html).toEqual(expect.stringContaining("data:image/png;base64,AQID"));
+		expect(payload.rtf).toEqual(expect.stringContaining("\\pict\\pngblip"));
+		expect(payload.rtf).toEqual(expect.stringContaining("010203"));
+		expect(payload.image).toBeUndefined();
 	});
 
 	it("normalizes markup-capable image formats before embedding them in clipboard HTML", async () => {
@@ -110,11 +122,35 @@ describe("user message clipboard", () => {
 		);
 
 		expect(image.toDataURL).toHaveBeenCalledOnce();
-		expect(write).toHaveBeenCalledWith({
-			text: "svg",
-			html: expect.stringContaining("data:image/png;base64,normalized"),
-			image,
-		});
+		const payload = writtenPayload(write);
+		expect(payload.text).toBe("svg");
+		expect(payload.html).toEqual(expect.stringContaining("data:image/png;base64,normalized"));
+		expect(payload.rtf).toEqual(expect.stringContaining("\\pict\\pngblip"));
+		expect(payload.image).toBeUndefined();
+	});
+
+	it("writes the native image for image-only messages so image inputs can paste it directly", async () => {
+		const image = fakeImage("data:image/png;base64,AQID");
+		const write = vi.fn();
+		const testDependencies = dependencies({ "data:image/png;base64,AQID": image }, { clipboard: { write } });
+
+		await writeUserMessageClipboard(
+			{ text: "", images: [{ kind: "data-url", dataUrl: "data:image/png;base64,AQID" }] },
+			testDependencies,
+		);
+
+		const payload = writtenPayload(write);
+		expect(payload.image).toBe(image);
+		expect(payload.rtf).toBeUndefined();
+	});
+
+	it("creates an RTF payload with escaped text, line breaks and PNG image data", () => {
+		const rtf = createUserMessageClipboardRtf("line1\nline2 {x}\\y", [
+			{ dataUrl: "data:image/png;base64,AQID", image: fakeImage("data:image/png;base64,AQID") },
+		]);
+
+		expect(rtf).toContain("line1\\par\nline2 \\{x\\}\\\\y");
+		expect(rtf).toContain("{\\pict\\pngblip 010203}");
 	});
 
 	it("reads only marked Astravia rich messages", () => {

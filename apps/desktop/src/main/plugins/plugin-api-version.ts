@@ -46,8 +46,10 @@
  * - 2.30.0：`ctx.desktopControl.closeApp`：按应用名关闭外部应用窗口（不激活、不抢焦点）。
  * - 2.31.0：`ctx.speech.speak`：插件调用宿主系统语音合成播报回复；
  *   `PluginRecordViewProps.renderMessageList`：记录页复用宿主消息列表的流式消息渲染。
+ * - 2.32.0：`ctx.speech.cancelSpeak`：打断当前系统语音播报；宿主语音识别支持多会话并行隔离。
+ * - 2.33.0：移除 `ctx.conversation.presentTurn` 与 `PluginConversationTurn*` 结果卡片 API（宿主同步删除卡片渲染与历史卡片读取；记录页 API 保留）。
  *
  * 清单校验对未知字段 fail-closed。
  * 旧宿主才能给出明确的版本错误。
  */
-export const PLUGIN_API_VERSION = "2.31.0";
+export const PLUGIN_API_VERSION = "2.33.0";

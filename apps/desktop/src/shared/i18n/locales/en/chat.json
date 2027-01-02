@@ -1,21 +1,5 @@
 {
 	"pluginTurn": {
-		"farsight": "Farsight",
-		"source": {
-			"voice": "Voice",
-			"text": "Text",
-			"suggestion": "Suggestion"
-		},
-		"status": {
-			"running": "Running",
-			"done": "Done",
-			"partial": "Partial",
-			"failed": "Failed",
-			"cancelled": "Stopped"
-		},
-		"instruction": "Your instruction: ",
-		"openPanel": "Open Farsight panel",
-		"openRecord": "View record",
 		"backToConversation": "Back to conversation",
 		"recordFallbackTitle": "Execution record",
 		"recordMissing": "This record is missing or was cleaned up"
@@ -746,8 +730,9 @@
 		"drawer": {
 			"permissionDesc": "Awaiting confirmation",
 			"permissionLabel": "Permission request",
-			"queueGuide": "Guide this message (injects now without interrupting the current answer)",
-			"queueBlocked": "Can't send right now (compacting or recalled)",
+			"queueGuide": "Guide: send this message into the current conversation now without interrupting the answer, injected at the next tool gap",
+			"queueGuideActive": "Guided: waiting for the next tool gap in the current turn",
+			"queueBlocked": "Can't send or guide right now (compacting or recalled)",
 			"queueDelete": "Remove",
 			"contextCompaction": "Compact context",
 			"queueDesc": "{{count}} queued",
@@ -758,7 +743,7 @@
 			"queueEdit": "Recall & edit",
 			"queueEditOverwriteBody": "The input already has content. Recalling this queued message will replace your draft.",
 			"queueResume": "Resume sending",
-			"queueSendNow": "Send now"
+			"queueSendNow": "Send now: interrupt the current answer and start a new turn with this message"
 		},
 		"permission": {
 			"allow": "Allow once",
@@ -789,7 +774,8 @@
 			"attachFile": "Attach file reference",
 			"add": "Add file or command",
 			"skills": "Skills",
-			"moreActions": "More"
+			"moreActions": "More",
+			"queue": "Add to queue (sent after the current answer)"
 		},
 		"speech": {
 			"actions": {
@@ -977,6 +963,7 @@
 			"ledgerTokens": "~{{tokens}} tokens"
 		},
 		"modelSwitched": "Switched model from {{from}} to {{to}}",
+		"guidedPending": "Guided · this message is now in the conversation and will be injected at the next tool gap",
 		"compactionIndicator": "Compacting context...",
 		"compactionStep": {
 			"running": "Compacting context…",
@@ -1774,6 +1761,12 @@
 	},
 	"sessionCrumb": {
 		"openProject": "Open project \"{{name}}\""
+	},
+	"sessionSwitcher": {
+		"trigger": "Switch session in {{name}}",
+		"title": "Sessions in {{name}}",
+		"current": "Current",
+		"empty": "No other sessions yet"
 	},
 	"removedWorktree": {
 		"eyebrow": "Can't open",

@@ -29,7 +29,8 @@ export async function generateCompactionSummaryWithRecovery(
 			signal?.throwIfAborted();
 			try {
 				const summary = await generate(candidate);
-				const sourceCharacterCount = JSON.stringify(candidate.messages).length;
+				// 降级判定只在摘要短得可疑时才需要源消息字符数；正常摘要不序列化整份输入。
+				const sourceCharacterCount = () => JSON.stringify(candidate.messages).length;
 				if (!isDegradedCompactionSummary({ summary, sourceCharacterCount })) return summary;
 				if (degradedRetries >= maxDegradedRetries) {
 					throw new Error(`Compaction produced a degraded summary at input level ${candidate.level}`);

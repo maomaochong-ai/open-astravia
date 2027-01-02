@@ -9,9 +9,15 @@ import {
 	releaseFarsightActivityStore,
 	setFarsightActivityStore,
 } from "./activity-store";
+import { registerFarsightAgentTools } from "./agent-tools";
 import { FarsightCapsule } from "./capsule";
 import { createFarsightTaskSender } from "./session-delegate";
-import { FarsightCompanion, type FarsightTranscriptRefineContext } from "./companion";
+import {
+	FarsightCompanion,
+	type FarsightHostReply,
+	type FarsightHostReplyWatch,
+	type FarsightTranscriptRefineContext,
+} from "./companion";
 import { FarsightGuideOverlay } from "./guide-overlay";
 import {
 	EOU_SERVICE_ID,
@@ -30,7 +36,7 @@ import {
 } from "./repository";
 import { releaseFarsightRuntime, setFarsightRuntime } from "./runtime";
 import { releaseHostSpeechInput, setHostSpeechInput } from "./speech";
-import { speakWithSystemVoice } from "./speech-output";
+import { cancelWithSystemVoice, speakWithSystemVoice } from "./speech-output";
 import "./style.css";
 
 /** 插件界面异常隔离：单次渲染错误不应把宿主窗口一起带崩。 */
@@ -76,15 +82,99 @@ export default definePlugin({
 			}
 			speakWithSystemVoice(text);
 		};
+		const stopSpeaking = (): void => {
+			const hostCancel = ctx.speech.cancelSpeak;
+			if (typeof hostCancel === "function") {
+				void Promise.resolve(hostCancel.call(ctx.speech)).catch(() => undefined);
+			}
+			cancelWithSystemVoice();
+		};
 		let conversationCwd: string | null = null;
 		let conversationId: string | null = null;
+		// 宿主对话轮次跟踪：只在 turn-start 之后结束的那一轮才会兑现等待者，
+		// 因此发送时主机正在流式输出（prompt 被排队）不会把上一轮的结果错认成本次答复。
+		let turnRunning = false;
+		let turnAssistantText = "";
+		let turnLiveText = "";
+		interface ReplySpot {
+			sawTurnStart: boolean;
+			expectedConversationId: string | null;
+			finish(value: FarsightHostReply | null): void;
+		}
+		const replySpots = new Set<ReplySpot>();
 		const conversationSubscription = ctx.conversation.on((event) => {
 			if (event.type === "conversation-changed") {
+				if (event.conversation.id !== conversationId) {
+					// 切换会话时放弃绑定在旧会话上的等待者，避免把新会话的轮次误当成旧任务回复。
+					for (const spot of [...replySpots]) {
+						if (spot.expectedConversationId && spot.expectedConversationId !== event.conversation.id) {
+							spot.finish(null);
+						}
+					}
+				}
 				conversationCwd = event.conversation.cwd;
 				conversationId = event.conversation.id;
 				store.setConversationId(event.conversation.id);
+				return;
+			}
+			if (event.type === "turn-start") {
+				turnRunning = true;
+				turnAssistantText = "";
+				turnLiveText = "";
+				for (const spot of replySpots) spot.sawTurnStart = true;
+				return;
+			}
+			if (event.type === "message-updated") {
+				if (turnRunning) turnLiveText += event.delta;
+				return;
+			}
+			if (event.type === "message-added") {
+				if (event.message.role === "assistant" && event.message.text.trim()) {
+					turnAssistantText = event.message.text;
+				}
+				return;
+			}
+			if (event.type === "turn-end") {
+				turnRunning = false;
+				const reply = (turnAssistantText || turnLiveText).trim();
+				const sessionId = conversationId;
+				// 多个等待者按创建顺序排队：一轮回复只兑现最早创建且看到本轮 turn-start 的一个，
+				// 其余重置标记等待下一次 turn-start，避免多个排队任务被同一轮回复同时兑现。
+				let fulfilled: ReplySpot | null = null;
+				for (const spot of replySpots) {
+					if (spot.sawTurnStart) {
+						fulfilled = spot;
+						break;
+					}
+				}
+				for (const spot of replySpots) spot.sawTurnStart = false;
+				if (fulfilled) fulfilled.finish({ reply, stopReason: event.stopReason, sessionId });
+				turnAssistantText = "";
+				turnLiveText = "";
 			}
 		});
+		const watchHostReply = (timeoutMs = 180_000): FarsightHostReplyWatch => {
+			let resolveReply: (value: FarsightHostReply | null) => void = () => undefined;
+			const promise = new Promise<FarsightHostReply | null>((resolve) => {
+				resolveReply = resolve;
+			});
+			let timer: number | undefined;
+			let done = false;
+			const spot: ReplySpot = {
+				sawTurnStart: false,
+				expectedConversationId: conversationId,
+				finish(value) {
+					if (done) return;
+					done = true;
+					if (timer !== undefined) window.clearTimeout(timer);
+					replySpots.delete(spot);
+					resolveReply(value);
+				},
+			};
+			timer = window.setTimeout(() => spot.finish(null), Math.max(1000, timeoutMs));
+			replySpots.add(spot);
+			return { promise, dispose: () => spot.finish(null) };
+		};
 		const resolveWorkspaceCwd = (): string | null => {
 			// 只有确实存在活动会话时才沿用它的 cwd；新会话页由宿主按选中项目/普通会话给出。
 			if (conversationId && conversationCwd) return conversationCwd;
@@ -141,16 +231,10 @@ export default definePlugin({
 		const companion = new FarsightCompanion({
 			desktopControl: ctx.desktopControl,
 			browser: ctx.browser,
+			watchHostReply,
 			hostUi: { openSettings, openActivityTab },
 			ai: ctx.ai,
 			readScreenText: (dataUrl) => readScreenTextFromImage(ctx.ocr, ctx.storage, dataUrl),
-			presentTurn: ctx.conversation.presentTurn
-				? (turn, options) =>
-						ctx.conversation.presentTurn!(turn, {
-							...options,
-							workspaceCwd: options?.workspaceCwd ?? resolveWorkspaceCwd() ?? undefined,
-						})
-				: undefined,
 			getWorkspaceCwd: resolveWorkspaceCwd,
 			getActiveConversationId: () => conversationId,
 			conversation: {
@@ -240,6 +324,7 @@ export default definePlugin({
 			companion,
 			store,
 			speak: speakLocally,
+			stopSpeaking,
 			openSettings,
 			openActivityTab,
 			openSessionRecord: (path: string, title?: string) => {
@@ -318,8 +403,16 @@ export default definePlugin({
 			recordType: "execution",
 			component: FarsightRecordView,
 		});
+		const agentToolDisposables = registerFarsightAgentTools(ctx, {
+			readScreenText: (dataUrl) => readScreenTextFromImage(ctx.ocr, ctx.storage, dataUrl),
+			speak: speakLocally,
+			setAnswer: (text) => store.setAnswer(text),
+			clearAnnotations: () => store.clearAnnotations(),
+			pushEvent: (text) => store.pushEvent({ type: "service", text }),
+		});
 
 		return () => {
+			for (const disposable of agentToolDisposables) disposable.dispose();
 			companion.cancel();
 			conversationSubscription.dispose();
 			serviceSubscription.dispose();

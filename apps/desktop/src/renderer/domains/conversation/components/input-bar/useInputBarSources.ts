@@ -18,6 +18,7 @@ import {
 import { filePreviewAtom } from "@shared/store/file-preview-atoms";
 import {
 	getCombinedQueueForSession,
+	guidedQueueItemIdsBySessionAtom,
 	isQueuePausedForSession,
 	messageQueueBySessionAtom,
 	messageQueuePausedBySessionAtom,
@@ -117,10 +118,11 @@ export function useInputBarQueueSource(runtimeId?: string) {
 	const queueMap = useAtomValue(messageQueueBySessionAtom);
 	const stashedMap = useAtomValue(stashedRecalledBySessionAtom);
 	const pausedMap = useAtomValue(messageQueuePausedBySessionAtom);
+	const guidedMap = useAtomValue(guidedQueueItemIdsBySessionAtom);
 	return {
 		items: useMemo(
-			() => getCombinedQueueForSession(queueMap, stashedMap, runtimeId ?? null),
-			[queueMap, runtimeId, stashedMap],
+			() => getCombinedQueueForSession(queueMap, stashedMap, runtimeId ?? null, guidedMap.get(runtimeId ?? "")),
+			[guidedMap, queueMap, runtimeId, stashedMap],
 		),
 		paused: isQueuePausedForSession(pausedMap, runtimeId ?? null),
 	};

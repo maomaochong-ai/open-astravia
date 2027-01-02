@@ -4,6 +4,7 @@
  * 两档同时选上时不能在这里叠成两层。
  */
 import { cleanup, render } from "@testing-library/react";
+import type { NewSessionTargetKey } from "./target";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -30,7 +31,7 @@ vi.mock("@astravia-org/theme-sdk", () => ({
 }));
 
 vi.mock("motion/react", () => ({
-	motion: { div: () => null },
+	motion: { div: ({ children }: { children?: ReactNode }) => <div>{children}</div> },
 	useReducedMotion: () => false,
 }));
 
@@ -55,11 +56,28 @@ vi.mock("@shared/sponsors/SponsorWelcomeToast", () => ({
 }));
 
 vi.mock("../input-bar/DefaultInputBarConnector", () => ({
-	DefaultInputBarConnector: () => null,
+	DefaultInputBarConnector: (props: {
+		cardDecor?: (props: { readonly topConnected: boolean }) => ReactNode;
+	}) => {
+		const CardDecor = props.cardDecor;
+		return <div data-testid="default-connector">{CardDecor ? <CardDecor topConnected={false} /> : null}</div>;
+	},
 }));
 
 vi.mock("../../connectors/team/TeamComposerConnector", () => ({
-	TeamComposerConnector: () => null,
+	TeamComposerConnector: (props: {
+		cardDecor?: (props: { readonly topConnected: boolean }) => ReactNode;
+	}) => {
+		const CardDecor = props.cardDecor;
+		return <div data-testid="team-connector">{CardDecor ? <CardDecor topConnected={false} /> : null}</div>;
+	},
+}));
+
+vi.mock("./ornament/WinterComposerDecor", () => ({
+	WinterComposerDecor: (props: { readonly topConnected: boolean; readonly showSnow?: boolean }) => (
+		<div data-testid="winter-decor" data-show-snow={String(props.showSnow ?? true)} />
+	),
+	ConversationWinterComposerDecor: () => <div data-testid="conversation-winter-decor" />,
 }));
 
 vi.mock("./NewSessionHero", () => ({
@@ -95,6 +113,8 @@ async function renderPage(
 		covered?: boolean;
 		docked?: boolean;
 		wrapInputBar?: (inputBar: ReactNode) => ReactNode;
+		targetKey?: NewSessionTargetKey | null;
+		hasTeamComposer?: boolean;
 	} = {},
 ) {
 	cleanup();
@@ -124,9 +144,13 @@ async function renderPage(
 			projectOptions={[]}
 			projectSelection={null}
 			projectTakenNames={[]}
-			targetKey={null}
+			targetKey={overrides.targetKey ?? null}
 			onSelectTarget={() => undefined}
-			teamComposer={{ model: null, actions: null }}
+			teamComposer={
+				overrides.hasTeamComposer
+					? { model: {} as never, actions: {} as never }
+					: { model: null, actions: null }
+			}
 			contextBlock={{ contexts: [], renderContext: () => null }}
 			subtitle="hello"
 		/>,
@@ -164,6 +188,30 @@ describe("新会话页独立模式布局", () => {
 		expect(column?.getAttribute("inert")).toBeNull();
 		expect(column?.querySelector('[data-testid="chat-dock"]')).not.toBeNull();
 		expect(document.querySelector('[data-testid="background-slot"]')?.children).toHaveLength(0);
+	}, 60_000);
+
+	it("新会话页的普通输入框与团队输入框仍保留完整冬季装饰（积雪与两角冰霜）", async () => {
+		await renderPage();
+		expect(
+			document
+				.querySelector('[data-testid="default-connector"] [data-testid="winter-decor"]')
+				?.getAttribute("data-show-snow"),
+		).toBe("true");
+		expect(
+			document.querySelector(
+				'[data-testid="default-connector"] [data-testid="conversation-winter-decor"]',
+			),
+		).toBeNull();
+
+		await renderPage({ targetKey: "team:team-1" as NewSessionTargetKey, hasTeamComposer: true });
+		expect(
+			document
+				.querySelector('[data-testid="team-connector"] [data-testid="winter-decor"]')
+				?.getAttribute("data-show-snow"),
+		).toBe("true");
+		expect(
+			document.querySelector('[data-testid="team-connector"] [data-testid="conversation-winter-decor"]'),
+		).toBeNull();
 	}, 60_000);
 });
 

@@ -122,6 +122,29 @@ describe("the default conversation project follows the app language", () => {
 		expect(view.container.textContent).toBe("Chat/");
 	});
 
+	it("shows the session switcher beside a project session and hides it for the default conversation project", async () => {
+		await i18n.changeLanguage("en");
+		const store = createStore();
+		store.set(projectsAtom, [defaultProject, userProject]);
+		store.set(defaultConversationCwdAtom, DEFAULT_CWD);
+		const view = render(
+			<Provider store={store}>
+				<SessionHeaderCrumb cwd="/repo" inTab />
+			</Provider>,
+		);
+		await act(async () => {});
+		expect(view.getByRole("button", { name: "Switch session in Widgets" })).toBeTruthy();
+		expect(view.container.textContent).toContain("Widgets");
+
+		view.rerender(
+			<Provider store={store}>
+				<SessionHeaderCrumb cwd={DEFAULT_CWD} inTab />
+			</Provider>,
+		);
+		await act(async () => {});
+		expect(view.queryByRole("button", { name: /Switch session/ })).toBeNull();
+	});
+
 	it("does not rename user projects, even one that is called 对话", async () => {
 		await i18n.changeLanguage("en");
 

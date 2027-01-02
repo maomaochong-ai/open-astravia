@@ -1,0 +1,729 @@
+/* ==========================================================================
+   首页 · 贡献者 / 社区 / 收尾与首页专用页脚
+   深浅主题都走全局令牌；收尾段压在像素插图上，文字用 fg-strong 混色拿对比度。
+   ========================================================================== */
+
+/* ---------- A. 贡献者 ---------- */
+
+.contrib-band {
+	position: relative;
+	padding: var(--section-y) 0;
+}
+
+.contrib-band > .wrap {
+	position: relative;
+	z-index: 1;
+}
+
+.contrib-grid {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: center;
+	gap: 12px;
+	max-width: 900px;
+	min-height: 68px;
+	margin: 36px auto 0;
+}
+
+.contrib-list {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: center;
+	gap: 12px;
+}
+
+.contrib-item {
+	display: block;
+}
+
+.contrib-avatar {
+	display: block;
+	width: 56px;
+	height: 56px;
+	overflow: hidden;
+	border: 0;
+	border-radius: 14px;
+	background: var(--surface-3);
+	transition:
+		transform 0.22s var(--ease),
+		box-shadow 0.22s ease;
+}
+
+.contrib-avatar:hover {
+	transform: translateY(-3px);
+	box-shadow: 0 12px 26px rgba(0, 0, 0, 0.26);
+}
+
+.contrib-avatar img {
+	display: block;
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+}
+
+.contrib-skel {
+	display: block;
+	width: 56px;
+	height: 56px;
+	border: 0;
+	border-radius: 14px;
+	background: linear-gradient(
+		110deg,
+		var(--surface-2) 25%,
+		var(--surface-3) 45%,
+		var(--surface-2) 65%
+	);
+	background-size: 220% 100%;
+	animation: contrib-shimmer 1.4s ease-in-out infinite;
+}
+
+@keyframes contrib-shimmer {
+	from {
+		background-position: 220% 0;
+	}
+	to {
+		background-position: -220% 0;
+	}
+}
+
+.contrib-fallback {
+	font-size: 14px;
+	line-height: 1.7;
+	color: var(--fg-muted);
+	text-align: center;
+}
+
+.contrib-more {
+	display: flex;
+	justify-content: center;
+	margin-top: 28px;
+}
+
+.contrib-more__btn {
+	gap: 8px;
+}
+
+.contrib-more__btn svg {
+	transition: transform 0.2s var(--ease);
+}
+
+.contrib-more__btn:hover svg {
+	transform: translateX(3px);
+}
+
+/* ---------- B. 社区 ---------- */
+
+.comm-band {
+	position: relative;
+	padding: var(--section-y) 0;
+}
+
+.comm-inner {
+	position: relative;
+	z-index: 1;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+}
+
+.comm-card {
+	display: flex;
+	align-items: center;
+	gap: 20px;
+	width: 100%;
+	max-width: 760px;
+	margin-top: 36px;
+	padding: 20px 22px;
+	border: 0;
+	border-radius: var(--radius-lg);
+	background: var(--panel);
+	text-align: left;
+	transition:
+		transform 0.22s var(--ease),
+		background-color 0.22s ease;
+}
+
+.comm-card:hover {
+	transform: translateY(-2px);
+	background: var(--panel-2);
+}
+
+.comm-card__icon {
+	display: grid;
+	place-items: center;
+	flex: none;
+	width: 56px;
+	height: 56px;
+	border: 0;
+	border-radius: 16px;
+	background: color-mix(in srgb, var(--fg) 8%, transparent);
+	color: var(--fg-strong);
+}
+
+.comm-card__body {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	gap: 5px;
+	min-width: 0;
+}
+
+.comm-card__title {
+	font-size: 18px;
+	font-weight: 700;
+	letter-spacing: -0.01em;
+	color: var(--fg-strong);
+}
+
+.comm-card__desc {
+	font-size: 14px;
+	line-height: 1.65;
+	color: var(--fg-muted);
+}
+
+.comm-card__arrow {
+	display: inline-flex;
+	flex: none;
+	color: var(--fg-faint);
+	transition:
+		transform 0.22s var(--ease),
+		color 0.22s ease;
+}
+
+.comm-card:hover .comm-card__arrow {
+	transform: translate(2px, -2px);
+	color: var(--fg-strong);
+}
+
+.comm-links {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: center;
+	gap: 4px 28px;
+	margin-top: 18px;
+}
+
+.comm-link {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	min-height: 44px;
+	font-size: 14px;
+	color: var(--fg-muted);
+	transition: color 0.18s ease;
+}
+
+.comm-link:hover {
+	color: var(--fg-strong);
+}
+
+.comm-link svg {
+	flex: none;
+}
+
+/* ---------- C. 收尾：插图 + CTA + 手机端 + 页脚 ---------- */
+
+.closing-band {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	overflow: hidden;
+	padding: 0;
+	background: var(--bg);
+}
+
+/* 收尾以插图收底，不需要全局的分段网格底纹压在像素画上 */
+.closing-band[data-section]::before {
+	display: none;
+}
+
+.closing-scene {
+	position: absolute;
+	inset: 0;
+	z-index: 0;
+	pointer-events: none;
+	background-color: var(--bg);
+	background-image: url("/scene/close-night.png");
+	background-position: 50% 100%;
+	background-repeat: no-repeat;
+	background-size: cover;
+	image-rendering: pixelated;
+	-webkit-mask-image: linear-gradient(rgba(0, 0, 0, 0), rgba(0, 0, 0, 0.35) 12%, #000 30%);
+	mask-image: linear-gradient(rgba(0, 0, 0, 0), rgba(0, 0, 0, 0.35) 12%, #000 30%);
+}
+
+[data-theme="light"] .closing-scene {
+	background-image: url("/scene/close-day.png");
+}
+
+.closing-inner {
+	position: relative;
+	z-index: 1;
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+}
+
+.closing-cta {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	padding-top: clamp(112px, 17vw, 232px);
+	padding-bottom: 56px;
+	text-align: center;
+}
+
+
+.closing-cta .lede {
+	max-width: 40em;
+	color: color-mix(in srgb, var(--fg-strong) 84%, transparent);
+}
+
+.closing-actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: center;
+	gap: 14px;
+	margin-top: 30px;
+}
+
+.closing-mobile {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	padding-top: 16px;
+	padding-bottom: 96px;
+	text-align: center;
+}
+
+.closing-mobile__icon {
+	display: block;
+	width: 56px;
+	height: 56px;
+	border-radius: 14px;
+	box-shadow: 0 12px 30px rgba(0, 0, 0, 0.28);
+}
+
+.closing-mobile__title {
+	margin-top: 20px;
+	font-size: clamp(22px, 2.2vw, 28px);
+}
+
+.closing-mobile__desc {
+	max-width: 46ch;
+	margin-top: 12px;
+	font-size: 15px;
+	line-height: 1.7;
+	color: color-mix(in srgb, var(--fg-strong) 84%, transparent);
+	text-wrap: balance;
+}
+
+.closing-mobile__cta {
+	display: flex;
+	justify-content: center;
+	margin-top: 22px;
+}
+
+.closing-mobile__note {
+	margin-top: 12px;
+	font-size: 13px;
+	line-height: 1.6;
+	color: color-mix(in srgb, var(--fg-strong) 72%, transparent);
+}
+
+/* ---- 首页专用页脚：叠在插图上，不铺实底 ---- */
+
+.hfooter {
+	position: relative;
+	z-index: 1;
+	margin-top: auto;
+	padding-top: 32px;
+}
+
+.hfooter__scrim {
+	position: absolute;
+	inset: 0;
+	pointer-events: none;
+	background: linear-gradient(
+		to bottom,
+		transparent 0%,
+		color-mix(in srgb, var(--bg) 52%, transparent) 46%,
+		color-mix(in srgb, var(--bg) 86%, transparent) 100%
+	);
+}
+
+.hfooter__glow {
+	position: absolute;
+	inset: auto 0 0;
+	height: 75%;
+	pointer-events: none;
+	background: radial-gradient(
+		60% 70% at 50% 100%,
+		color-mix(in srgb, var(--accent) 20%, transparent),
+		transparent 75%
+	);
+}
+
+.hfooter__inner {
+	position: relative;
+	z-index: 1;
+}
+
+.hfooter__top {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 4px 24px;
+}
+
+.hfooter__nav {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 2px 22px;
+}
+
+.hfooter__nav a {
+	display: inline-flex;
+	align-items: center;
+	min-height: 44px;
+	font-size: 14px;
+	color: color-mix(in srgb, var(--fg-strong) 84%, transparent);
+	transition: color 0.18s ease;
+}
+
+.hfooter__nav a:hover {
+	color: var(--fg-strong);
+	text-decoration: underline;
+	text-underline-offset: 4px;
+}
+
+.hfooter__bottom {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px 24px;
+	margin-top: 6px;
+	padding-top: 20px;
+	border-top: 1px solid color-mix(in srgb, var(--fg-strong) 20%, transparent);
+	font-size: 12.5px;
+	font-variant-numeric: tabular-nums;
+	color: color-mix(in srgb, var(--fg-strong) 74%, transparent);
+}
+
+.hfooter__wordbox {
+	width: 100%;
+	container-type: inline-size;
+	margin-top: clamp(28px, 5vw, 64px);
+	overflow: hidden;
+}
+
+.hfooter__wordmark {
+	height: 0.66em;
+	overflow: hidden;
+	font-family: var(--sans);
+	font-size: 12.8cqw;
+	font-weight: 800;
+	line-height: 1;
+	letter-spacing: -0.045em;
+	text-align: center;
+	user-select: none;
+}
+
+.hfooter__wordmark span {
+	display: block;
+	color: transparent;
+	-webkit-text-stroke: max(1px, 0.008em) color-mix(in srgb, var(--fg-strong) 36%, transparent);
+	transform: translateY(-0.18em);
+	-webkit-mask-image:
+		linear-gradient(#000 5%, rgba(0, 0, 0, 0.18)),
+		linear-gradient(90deg, rgba(0, 0, 0, 0.35), #000 40% 60%, rgba(0, 0, 0, 0.35));
+	mask-image:
+		linear-gradient(#000 5%, rgba(0, 0, 0, 0.18)),
+		linear-gradient(90deg, rgba(0, 0, 0, 0.35), #000 40% 60%, rgba(0, 0, 0, 0.35));
+	-webkit-mask-composite: source-in;
+	mask-composite: intersect;
+}
+
+/* ---------- 响应式 ---------- */
+
+@media (max-width: 768px) {
+	.closing-scene {
+		background-image: url("/scene/close-mobile-night.png");
+	}
+
+	[data-theme="light"] .closing-scene {
+		background-image: url("/scene/close-mobile-day.png");
+	}
+
+	.contrib-grid,
+	.contrib-list {
+		gap: 10px;
+	}
+
+	.contrib-avatar,
+	.contrib-skel {
+		width: 48px;
+		height: 48px;
+		border-radius: 12px;
+	}
+
+	.comm-card {
+		gap: 14px;
+		padding: 16px;
+		align-items: flex-start;
+	}
+
+	.comm-card__icon {
+		width: 48px;
+		height: 48px;
+		border-radius: 14px;
+	}
+
+	.closing-cta {
+		padding-top: 96px;
+		padding-bottom: 40px;
+	}
+
+	.closing-mobile {
+		padding-bottom: 64px;
+	}
+
+	.hfooter {
+		padding-top: 20px;
+	}
+
+	.hfooter__nav {
+		gap: 2px 16px;
+	}
+
+	.hfooter__bottom {
+		justify-content: flex-start;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.contrib-skel {
+		animation: none;
+	}
+
+	.contrib-avatar,
+	.contrib-more__btn svg,
+	.comm-card,
+	.comm-card__arrow,
+	.comm-link,
+	.hfooter__nav a {
+		transition: none;
+	}
+
+	.contrib-avatar:hover,
+	.comm-card:hover,
+	.comm-card:hover .comm-card__arrow,
+	.contrib-more__btn:hover svg {
+		transform: none;
+	}
+}
+
+
+/* 收尾底部：把旧首页的五只拟人化角色融进收尾与页脚场景 */
+.closing-mascots {
+	display: flex;
+	align-items: flex-end;
+	justify-content: center;
+	gap: clamp(6px, 2.4vw, 26px);
+	width: 100%;
+	max-width: 920px;
+	margin: 0 auto;
+	padding: 0 20px 22px;
+	list-style: none;
+	position: relative;
+	z-index: 1;
+}
+
+.closing-mascots li {
+	width: clamp(78px, 12.5vw, 152px);
+	transform: translateY(calc(var(--i) * -4px)) rotate(calc((var(--i) - 2) * 2deg));
+}
+
+.closing-mascots img {
+	display: block;
+	width: 100%;
+	height: auto;
+	filter: drop-shadow(0 8px 14px rgba(10, 20, 40, 0.14));
+	-webkit-mask-image: linear-gradient(to bottom, #000 82%, transparent 100%);
+	mask-image: linear-gradient(to bottom, #000 82%, transparent 100%);
+}
+
+.hfooter__wordmark span {
+	white-space: nowrap;
+}
+
+
+/* 页脚左侧：站在石头上的拟人化角色，与收尾雪地融合 */
+.closing-inner {
+	position: relative;
+}
+
+.closing-stone-mascot {
+	position: absolute;
+	left: clamp(8px, 2.2vw, 40px);
+	bottom: 0;
+	z-index: 0;
+	width: clamp(150px, 14vw, 236px);
+	margin: 0;
+	pointer-events: none;
+	user-select: none;
+}
+
+.closing-stone-mascot img {
+	display: block;
+	width: 100%;
+	height: auto;
+	filter: drop-shadow(0 16px 24px rgba(10, 20, 40, 0.22));
+	-webkit-mask-image: linear-gradient(to bottom, #000 90%, transparent 100%);
+	mask-image: linear-gradient(to bottom, #000 90%, transparent 100%);
+}
+
+@media (max-width: 900px) {
+	.closing-stone-mascot {
+		display: none;
+	}
+}
+
+
+/* ---------- 与封面宿主窗口统一：贡献者 / 社区卡片 ---------- */
+
+.host-theme .contrib-avatar {
+	border: 1px solid var(--host-border);
+	background: var(--host-card);
+}
+
+.host-theme .contrib-avatar:hover {
+	border-color: var(--host-primary);
+}
+
+.host-theme .contrib-more__btn {
+	border: 1px solid var(--host-border);
+	border-radius: 8px;
+	background: var(--host-card);
+	color: var(--host-fg);
+}
+
+.host-theme .contrib-more__btn:hover {
+	background: var(--host-panel);
+}
+
+.host-theme .comm-card {
+	border: 1px solid var(--host-border);
+	background: var(--host-bg);
+}
+
+.host-theme .comm-card:hover {
+	background: var(--host-panel);
+}
+
+.host-theme .comm-card__icon {
+	background: color-mix(in srgb, var(--host-primary) 16%, transparent);
+	color: var(--host-primary);
+}
+
+.host-theme .comm-card__title {
+	color: var(--host-fg);
+}
+
+.host-theme .comm-card__desc {
+	color: var(--host-muted);
+}
+
+.host-theme .comm-link:hover {
+	color: var(--host-fg);
+}
+
+
+/* ---------- 间距与线条收敛：对齐目标站区块节奏，减少边框线条 ---------- */
+
+.contrib-band {
+	padding: 48px 0 0;
+}
+
+.contrib-grid {
+	margin-top: 40px;
+}
+
+.contrib-more {
+	margin-top: 32px;
+}
+
+.host-theme .contrib-more__btn {
+	min-height: 44px;
+	padding: 0;
+	border: 0;
+	border-radius: 0;
+	background: transparent;
+	color: var(--fg-strong);
+	text-decoration: underline;
+	text-decoration-thickness: 1px;
+	text-underline-offset: 4px;
+}
+
+.host-theme .contrib-more__btn:hover {
+	background: transparent;
+	text-decoration-thickness: 2px;
+}
+
+.comm-band {
+	padding: 48px 0 0;
+}
+
+.comm-card {
+	margin-top: 40px;
+	padding: 16px;
+	border: 0;
+	border-radius: 12px;
+	background: var(--panel);
+}
+
+.comm-card:hover {
+	background: var(--panel-2);
+}
+
+.host-theme .comm-card {
+	border: 0;
+	background: var(--host-card);
+}
+
+.host-theme .comm-card:hover {
+	background: var(--host-panel);
+}
+
+.comm-links {
+	margin-top: 16px;
+}
+
+.closing-cta {
+	padding-top: 80px;
+	padding-bottom: 48px;
+}
+
+@media (min-width: 900px) {
+	.contrib-band,
+	.comm-band {
+		padding-top: 80px;
+	}
+
+	.comm-card {
+		padding: 20px;
+	}
+}
+
+@media (max-width: 860px) {
+	.closing-cta {
+		padding-top: 56px;
+		padding-bottom: 32px;
+	}
+}

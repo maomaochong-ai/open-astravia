@@ -3,10 +3,11 @@ import {
 	buildPlannerSystemPrompt,
 	formatElementTable,
 	formatPlannerRoundContext,
-	parseCommandLine,
 	type FarsightCommand,
 } from "./commands";
+import { parsePlannerCommandObject, parsePlannerCommandsText, takeCompleteJsonObjects } from "./planner-protocol";
 import type { FarsightMode } from "./model";
+import type { FarsightScreenTextLine } from "./screen-text";
 
 export interface PlannerHistoryMessage {
 	role: "user" | "assistant";
@@ -29,6 +30,16 @@ export interface VisionPlanInput {
 	round?: number;
 	/** 之前各轮已执行的动作描述。 */
 	previousSteps?: readonly string[];
+	/** 宿主 OCR 从当前截图提取的可见文字及 0-1000 网格坐标。 */
+	screenText?: readonly FarsightScreenTextLine[];
+	/** 本轮运行之前各轮累积的屏幕/页面可见文字。 */
+	observations?: readonly string[];
+	/** 总结后的后续语音/文字指令：继承的上一轮目标、答案和观测。 */
+	continuation?: {
+		previousGoal: string;
+		previousReply?: string;
+		previousObservations?: readonly string[];
+	};
 	/** 每解析出一条完整指令行立即回调，供调用方边到边执行。 */
 	onCommand?: (command: FarsightCommand) => void;
 	/** 模型流式输出：每次回调都是当前轮累计文本。 */
@@ -144,7 +155,7 @@ function extractDelta(line: string): string | null {
 
 /**
  * 本地视觉看屏：把「截图 + 元素表」发给本地 VLM（内置 Qwen2.5-VL 或本机 Ollama），
- * 流式累积指令行，结束后按当前模式解析（Guide 只读沙箱由 parseCommandLine 强制）。
+ * 流式累积已闭合的 JSON 动作对象，按当前模式解析（Guide 只读沙箱由 GUIDE_SAFE_VERBS 强制）。
  * 服务不可达或输出无法解析时返回 null，由调用方回退到 Agent 规划路径。
  */
 export async function planWithLocalVision(input: VisionPlanInput): Promise<FarsightCommand[] | null> {
@@ -156,7 +167,38 @@ export async function planWithLocalVision(input: VisionPlanInput): Promise<Farsi
 	const { endpoint, model } = target;
 	const systemPrompt = buildPlannerSystemPrompt(input.mode, input.locale);
 	const roundContext = formatPlannerRoundContext(input.round, input.previousSteps);
-	const userPrompt = `Goal: ${input.goal}${roundContext}\n\nVisible elements (0-1000 grid):\n${formatElementTable(input.elements)}`;
+	const screenTextLines = (input.screenText ?? [])
+		.slice(0, 120)
+		.map((line) => {
+			const clean = line.text.replace(/"/g, '\\"').slice(0, 80);
+			if (line.x === undefined || line.y === undefined) return `"${clean}"`;
+			return `"${clean}" @${line.x},${line.y}${line.w ? ` (${line.w}x${line.h ?? 0})` : ""}`;
+		});
+	const screenTextSection =
+		screenTextLines.length > 0
+			? `\n\nVisible screen text (OCR, 0-1000 grid):\n${screenTextLines.join("\n")}`
+			: "";
+	const continuationLines = input.continuation
+		? [
+				"Continuation context (follow-up to an earlier run; continue from it instead of starting over; do not repeat already completed actions):",
+				`Earlier goal: ${input.continuation.previousGoal}`,
+				...(input.continuation.previousReply
+					? [`Earlier answer: ${input.continuation.previousReply.slice(0, 1500)}`]
+					: []),
+				...(input.continuation.previousObservations?.length
+					? [
+							"Earlier observations:",
+							...input.continuation.previousObservations.join("\n").slice(-3000).split(/\r?\n/),
+						]
+					: []),
+			]
+		: [];
+	const continuationSection = continuationLines.length > 0 ? `${continuationLines.join("\n")}\n\n` : "";
+	const observationText = (input.observations ?? []).join("\n").trim();
+	const observationSection = observationText
+		? `\n\nEarlier observations collected during this run (use these to summarize across scrolls/pages; current screen may only show the latest part):\n${observationText.slice(-6000)}`
+		: "";
+	const userPrompt = `${continuationSection}Goal: ${input.goal}${roundContext}\n\nVisible elements (0-1000 grid):\n${formatElementTable(input.elements)}${screenTextSection}${observationSection}`;
 	const historyMessages = (input.history ?? []).slice(-2).map((message) => ({
 		role: message.role,
 		content: message.text,
@@ -196,8 +238,7 @@ export async function planWithLocalVision(input: VisionPlanInput): Promise<Farsi
 		if (!response.ok) return null;
 
 		const commands: FarsightCommand[] = [];
-		const dispatchLine = (line: string): void => {
-			const command = parseCommandLine(line, input.mode);
+		const dispatchCommand = (command: FarsightCommand | null): void => {
 			if (!command) return;
 			commands.push(command);
 			if (!input.onCommand) return;
@@ -207,19 +248,19 @@ export async function planWithLocalVision(input: VisionPlanInput): Promise<Farsi
 				// 调用方回调异常不影响后续指令解析。
 			}
 		};
-		// 模型输出按行指令；跨 delta 累积到完整换行即派发，实现边到边执行。
+		const dispatchObject = (value: unknown): void => {
+			dispatchCommand(parsePlannerCommandObject(value, input.mode));
+		};
+		// 模型输出 JSON 数组；跨 delta 累积到完整闭合的对象即派发，实现边到边执行。
 		let contentBuffer = "";
 		let fullText = "";
 		const pushContent = (content: string): void => {
 			contentBuffer += content;
 			fullText += content;
 			input.onText?.(fullText);
-			let newline = contentBuffer.indexOf("\n");
-			while (newline !== -1) {
-				dispatchLine(contentBuffer.slice(0, newline));
-				contentBuffer = contentBuffer.slice(newline + 1);
-				newline = contentBuffer.indexOf("\n");
-			}
+			const { objects, rest } = takeCompleteJsonObjects(contentBuffer);
+			contentBuffer = rest;
+			for (const object of objects) dispatchObject(object);
 		};
 
 		const contentType = response.headers.get("content-type") ?? "";
@@ -249,7 +290,9 @@ export async function planWithLocalVision(input: VisionPlanInput): Promise<Farsi
 			const content = body.choices?.[0]?.message?.content ?? body.choices?.[0]?.delta?.content ?? "";
 			if (content) pushContent(content);
 		}
-		if (contentBuffer.trim()) dispatchLine(contentBuffer);
+		if (contentBuffer.trim()) {
+			for (const command of parsePlannerCommandsText(contentBuffer, input.mode)) dispatchCommand(command);
+		}
 		return commands.length > 0 ? commands : null;
 	} catch {
 		return null;

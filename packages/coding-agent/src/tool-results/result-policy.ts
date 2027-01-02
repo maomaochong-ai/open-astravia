@@ -40,7 +40,8 @@ async function projectLargeResult(
 		.map((item) => item.text)
 		.join("\n\n");
 	const textBytes = utf8ByteLength(text);
-	const inlinePayloadBytes = measureInlinePayload(result);
+	const { contentBytes, detailsBytes } = measureInlinePayload(result);
+	const inlinePayloadBytes = contentBytes + detailsBytes;
 	if (inlinePayloadBytes <= maxInlineResultBytes) return result;
 	let serializedResult: string;
 	try {
@@ -67,6 +68,9 @@ async function projectLargeResult(
 
 	const notice = `[Tool result exceeds inline budget (${inlinePayloadBytes} bytes). Full result: ${artifact.reference}]`;
 	const projectedText = projectText(text, textBytes, maxInlineResultBytes, notice);
+	// 完整结果已写入 artifact：超出内联预算的 details 不能原样再塞回消息，否则
+	// 消息落盘后会把会话历史撑大（单个工具 details 曾达上百 MB）。
+	const keepDetails = result.details !== undefined && detailsBytes <= maxInlineResultBytes;
 	return {
 		content: [
 			{ type: "text", text: projectedText },
@@ -74,21 +78,21 @@ async function projectLargeResult(
 				(item): item is Extract<(typeof result.content)[number], { type: "image" }> => item.type === "image",
 			),
 		],
-		details: result.details,
+		...(keepDetails ? { details: result.details } : {}),
 		...(result.isError === undefined ? {} : { isError: result.isError }),
 	};
 }
 
-function measureInlinePayload(result: RuntimeToolResult): number {
+function measureInlinePayload(result: RuntimeToolResult): { contentBytes: number; detailsBytes: number } {
 	const contentBytes = result.content.reduce(
 		(total, item) => total + (item.type === "text" ? utf8ByteLength(item.text) : 0),
 		0,
 	);
-	if (result.details === undefined) return contentBytes;
+	if (result.details === undefined) return { contentBytes, detailsBytes: 0 };
 	try {
-		return contentBytes + utf8ByteLength(JSON.stringify(result.details));
+		return { contentBytes, detailsBytes: utf8ByteLength(JSON.stringify(result.details)) };
 	} catch {
-		return Number.POSITIVE_INFINITY;
+		return { contentBytes, detailsBytes: Number.POSITIVE_INFINITY };
 	}
 }
 

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 import { act, renderHook } from "@testing-library/react";
+import { createConversationUserMessage } from "@shared/conversation";
 import { initI18n } from "@shared/i18n";
 import {
 	activeSessionAtom,
@@ -8,6 +9,8 @@ import {
 	attachedImagesAtom,
 	browserCapturesAtom,
 	confirmDialogAtom,
+	conversationFeedAtom,
+	createConversationFeedState,
 	inputSegmentsAtom,
 	inputValueAtom,
 	isCompactingAtom,
@@ -16,6 +19,7 @@ import {
 import {
 	getQueueForSession,
 	getStashedRecalledForSession,
+	guidedQueueItemIdsBySessionAtom,
 	messageQueueBySessionAtom,
 	setQueueForSessionAtom,
 	stashedRecalledBySessionAtom,
@@ -39,6 +43,8 @@ beforeEach(() => {
 	store.set(confirmDialogAtom, null);
 	store.set(messageQueueBySessionAtom, new Map());
 	store.set(stashedRecalledBySessionAtom, new Map());
+	store.set(guidedQueueItemIdsBySessionAtom, new Map());
+	store.set(conversationFeedAtom, createConversationFeedState("session-1"));
 	vi.unstubAllGlobals();
 });
 
@@ -204,6 +210,16 @@ describe("useQueueCardModel compaction barrier", () => {
 		vi.stubGlobal("astravia", { session: { guideQueuedMessage } });
 		try {
 			const store = getDefaultStore();
+			store.set(conversationFeedAtom, {
+				...createConversationFeedState("session-1"),
+				queuedUsers: [
+					createConversationUserMessage({
+						id: "user-m3",
+						deliveryPhase: "pending",
+						text: "换个方向",
+					}),
+				],
+			});
 			store.set(
 				messageQueueBySessionAtom,
 				new Map([
@@ -211,7 +227,13 @@ describe("useQueueCardModel compaction barrier", () => {
 						"session-1",
 						[
 							{ id: "keep", behavior: "followUp", kind: "message", displayText: "留下" },
-							{ id: "m3", behavior: "followUp", kind: "message", displayText: "换个方向" },
+							{
+								id: "m3",
+								behavior: "followUp",
+								kind: "message",
+								messageId: "user-m3",
+								displayText: "换个方向",
+							},
 						],
 					],
 				]),
@@ -221,9 +243,32 @@ describe("useQueueCardModel compaction barrier", () => {
 			await act(async () => result.current.onGuide("m3"));
 
 			expect(guideQueuedMessage).toHaveBeenCalledWith("session-1", "m3");
+			// 引导成功即移出队列；后续 queue.changed 回传同一条 steering 也不会重新出现在队列抽屉。
 			expect(getQueueForSession(store.get(messageQueueBySessionAtom), "session-1").map((item) => item.id)).toEqual([
 				"keep",
 			]);
+			act(() =>
+				store.set(setQueueForSessionAtom, {
+					runtimeId: "session-1",
+					items: [
+						{ id: "keep", behavior: "followUp", kind: "message", displayText: "留下" },
+						{
+							id: "m3",
+							behavior: "steer",
+							kind: "message",
+							messageId: "user-m3",
+							displayText: "换个方向",
+						},
+					],
+				}),
+			);
+			expect(result.current.items.map((item) => item.id)).toEqual(["keep"]);
+			// 对话区立即出现引导气泡并带待注入提示；真实消息落盘时复用同一 messageId 合并。
+			const feed = store.get(conversationFeedAtom);
+			expect(feed.queuedUsers).toEqual([]);
+			expect(feed.items.map((item) => item.id)).toContain("user-m3");
+			const guidedUser = feed.items.find((item) => item.id === "user-m3");
+			expect(guidedUser?.kind === "user" ? guidedUser.guidePending : undefined).toBe(true);
 		} finally {
 			vi.unstubAllGlobals();
 		}
@@ -244,7 +289,13 @@ describe("useQueueCardModel compaction barrier", () => {
 			const store = getDefaultStore();
 			const queued = [
 				{ id: "keep", behavior: "followUp" as const, kind: "message" as const, displayText: "留下" },
-				{ id: "m6", behavior: "followUp" as const, kind: "message" as const, displayText: "顺手引导" },
+				{
+					id: "m6",
+					behavior: "followUp" as const,
+					kind: "message" as const,
+					messageId: "user-m6",
+					displayText: "顺手引导",
+				},
 			];
 			store.set(messageQueueBySessionAtom, new Map([["session-1", queued]]));
 			const { result } = renderHook(() => useQueueCardModel("session-1"));
@@ -261,10 +312,75 @@ describe("useQueueCardModel compaction barrier", () => {
 				await Promise.resolve();
 			});
 
+			const guided = getQueueForSession(store.get(messageQueueBySessionAtom), "session-1");
+			expect(guided.map((item) => item.id)).toEqual(["keep", "late"]);
+			expect(result.current.items.map((item) => item.id)).toEqual(["keep", "late"]);
+			const feed = store.get(conversationFeedAtom);
+			const guidedUser = feed.items.find((item) => item.id === "user-m6");
+			expect(guidedUser?.kind === "user" ? guidedUser.guidePending : undefined).toBe(true);
+		} finally {
+			vi.unstubAllGlobals();
+		}
+	});
+
+	it("已处于 steering 的条目不再重复调用引导，避免内核返回 missing 后界面无响应", async () => {
+		const guideQueuedMessage = vi.fn(async () => "promoted" as const);
+		vi.stubGlobal("astravia", { session: { guideQueuedMessage } });
+		try {
+			const store = getDefaultStore();
+			store.set(
+				messageQueueBySessionAtom,
+				new Map([
+					[
+						"session-1",
+						[{ id: "m7", behavior: "steer", kind: "message", displayText: "已在回合中" }],
+					],
+				]),
+			);
+			const { result } = renderHook(() => useQueueCardModel("session-1"));
+
+			await act(async () => result.current.onGuide("m7"));
+
+			expect(guideQueuedMessage).not.toHaveBeenCalled();
+			expect(result.current.items[0]?.behavior).toBe("steer");
+		} finally {
+			vi.unstubAllGlobals();
+		}
+	});
+
+	it("空闲态引导直接开新回合后移除已消费条目", async () => {
+		const guideQueuedMessage = vi.fn(async () => "started" as const);
+		vi.stubGlobal("astravia", { session: { guideQueuedMessage } });
+		try {
+			const store = getDefaultStore();
+			store.set(
+				messageQueueBySessionAtom,
+				new Map([
+					[
+						"session-1",
+						[
+							{ id: "keep", behavior: "followUp", kind: "message", displayText: "留下" },
+							{
+								id: "m8",
+								behavior: "followUp",
+								kind: "message",
+								messageId: "user-m8",
+								displayText: "直接开回合",
+							},
+						],
+					],
+				]),
+			);
+			const { result } = renderHook(() => useQueueCardModel("session-1"));
+
+			await act(async () => result.current.onGuide("m8"));
+
 			expect(getQueueForSession(store.get(messageQueueBySessionAtom), "session-1").map((item) => item.id)).toEqual([
 				"keep",
-				"late",
 			]);
+			const feed = store.get(conversationFeedAtom);
+			const guidedUser = feed.items.find((item) => item.id === "user-m8");
+			expect(guidedUser?.kind === "user" ? guidedUser.guidePending : undefined).toBe(true);
 		} finally {
 			vi.unstubAllGlobals();
 		}

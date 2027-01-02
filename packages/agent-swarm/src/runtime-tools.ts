@@ -384,6 +384,21 @@ export function summarizeBoardPostsForModel(
 	});
 }
 
+/**
+ * 工具结果的 details 会随消息原样落进会话 JSONL。完整蜂巢文档（含工作树快照、
+ * 不断增长的留言板与任务简报）每次调用都重复一份，会把历史越撑越大；这里只保留
+ * 一份精简摘要，完整状态由会话 metadata 记录与实时 IPC 提供。
+ */
+function toolResultDetails(session: SwarmSessionDocument) {
+	return {
+		id: session.id,
+		name: session.name,
+		roster: summarizeRosterForModel(session),
+		taskCount: session.tasks.length,
+		boardCount: session.board.length,
+	};
+}
+
 export function summarizeRosterForModel(session: SwarmSessionDocument): SwarmRosterForModel {
 	const tasksByWorker = new Map<string, string>();
 	for (const task of session.tasks) {
@@ -427,7 +442,7 @@ export function createSwarmSpawnTool(port: SwarmRuntimePort): RuntimeToolDefinit
 			const roster = summarizeRosterForModel(result.session);
 			return {
 				content: [{ type: "text", text: JSON.stringify({ workerIds: result.workerIds, roster }) }],
-				details: result.session,
+				details: toolResultDetails(result.session),
 			};
 		},
 	};
@@ -458,7 +473,7 @@ export function createSwarmTasksTool(port: SwarmRuntimePort): RuntimeToolDefinit
 						}),
 					},
 				],
-				details: result.session,
+				details: toolResultDetails(result.session),
 			};
 		},
 	};
@@ -481,7 +496,7 @@ export function createSwarmLandTool(port: SwarmRuntimePort): RuntimeToolDefiniti
 			});
 			return {
 				content: [{ type: "text", text: JSON.stringify({ results: result.results }) }],
-				details: result.session,
+				details: toolResultDetails(result.session),
 			};
 		},
 	};
@@ -504,7 +519,7 @@ export function createSwarmUndoLandTool(port: SwarmRuntimePort): RuntimeToolDefi
 			});
 			return {
 				content: [{ type: "text", text: JSON.stringify({ undone: input.landingId }) }],
-				details: result.session,
+				details: toolResultDetails(result.session),
 			};
 		},
 	};
@@ -528,7 +543,7 @@ export function createSwarmRemoveTool(port: SwarmRuntimePort): RuntimeToolDefini
 			});
 			return {
 				content: [{ type: "text", text: JSON.stringify({ session: summarizeRosterForModel(result.session) }) }],
-				details: result.session,
+				details: toolResultDetails(result.session),
 			};
 		},
 	};
@@ -569,7 +584,7 @@ export function createSwarmEndTool(port: SwarmRuntimePort): RuntimeToolDefinitio
 						),
 					},
 				],
-				details: result.session,
+				details: toolResultDetails(result.session),
 			};
 		},
 	};
@@ -593,7 +608,7 @@ export function createSwarmClaimTool(port: SwarmRuntimePort): RuntimeToolDefinit
 			});
 			return {
 				content: [{ type: "text", text: JSON.stringify({ paths: result.paths }) }],
-				details: result.session,
+				details: toolResultDetails(result.session),
 			};
 		},
 	};

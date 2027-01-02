@@ -104,12 +104,20 @@ export function useFileTreeMarqueeSelection({
 				window.removeEventListener("mouseup", onUp);
 				setMarquee(null);
 				if (moved) {
+					const cleanup = () => {
+						window.removeEventListener("click", swallowClick, true);
+						window.removeEventListener("mousedown", cleanup, true);
+						window.removeEventListener("pointerdown", cleanup, true);
+					};
 					const swallowClick = (clickEvent: globalThis.MouseEvent) => {
 						clickEvent.preventDefault();
 						clickEvent.stopPropagation();
-						window.removeEventListener("click", swallowClick, true);
+						cleanup();
 					};
 					window.addEventListener("click", swallowClick, true);
+					// 拖出窗外时可能没有尾随 click；下一次按下的 click 永远不该被这次框选吞掉。
+					window.addEventListener("mousedown", cleanup, true);
+					window.addEventListener("pointerdown", cleanup, true);
 				}
 			};
 

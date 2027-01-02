@@ -319,6 +319,8 @@ export interface QueueChangedEvent extends SessionEventBase {
 		behavior: "steer" | "followUp";
 		kind?: "message" | "context_compaction";
 		displayText: string;
+		/** 条目对应的用户消息身份；引导/排队消息据此在对话区按同一 id 上屏。 */
+		messageId?: string;
 	}>;
 	/** 完整可序列化快照，宿主持久化 sidecar 用；renderer 无需消费。 */
 	snapshot: unknown;

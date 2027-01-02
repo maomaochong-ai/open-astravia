@@ -228,6 +228,7 @@ export function NewSessionPageView({
 									actions={teamComposer.actions}
 									workSurface={null}
 									onExpandedChange={onCommandPanelExpandedChange}
+									cardDecor={WinterComposerDecor}
 								/>
 							) : (
 								<div

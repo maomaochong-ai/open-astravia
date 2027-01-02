@@ -150,7 +150,8 @@
 		"notRunning": "The swarm is paused or has ended, so the message wasn't sent",
 		"unknownWorker": "There's no worker by that name",
 		"retiredWorker": "That worker has retired",
-		"directMessageFailed": "Couldn't send to @{{worker}}"
+		"directMessageFailed": "Couldn't send to @{{worker}}",
+		"landConflict": "@{{worker}}'s changes conflict with your directory ({{files}}), so nothing landed. Review the landing log or discard all changes instead."
 	},
 	"landingLog": {
 		"files_other": "{{count}} files",

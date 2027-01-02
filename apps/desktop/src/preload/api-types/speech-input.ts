@@ -31,5 +31,7 @@ export interface DesktopSpeechInputApi {
 	cancel(sessionId: string): Promise<void>;
 	/** 使用系统语音合成播报一段回复（Windows System.Speech / macOS say / Linux spd-say）。 */
 	speak?(text: string): Promise<void>;
+	/** 打断当前正在进行的系统语音播报（全双工 barge-in 使用）。 */
+	cancelSpeak?(): Promise<void>;
 	onEvent(handler: (event: SpeechInputEvent) => void): () => void;
 }

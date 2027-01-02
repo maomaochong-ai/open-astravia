@@ -6,6 +6,7 @@ import type { HistoryCursor } from "@/shared/history-delta";
 import { fullHistoryToChat, getChatStreamOwner } from "../services/chat-service";
 import type { ConversationFeedAction } from "../services/conversation-feed";
 import { dispatchConversationFeed, nextConversationHistoryRevision } from "../services/conversation-feed-store";
+import { isPagedHistoryActive, restartHistoryPagerFromEntries } from "../services/session-history-pager";
 import { routeSessionEvent } from "./session-event-routes";
 import type { ActiveSessionHandle } from "./session-manager-types";
 import { usePromptPrediction } from "./usePromptPrediction";
@@ -172,7 +173,16 @@ export function useSessionEventController({ activeSessionRef }: SessionEventCont
 							entry.cursor = { length: delta.length, anchorEntryId: delta.anchorEntryId };
 							return;
 						}
-						const items = fullHistoryToChat(delta.items);
+						let items: ReturnType<typeof fullHistoryToChat>;
+						if (delta.mode === "full" && isPagedHistoryActive(runtimeId)) {
+							// 分页会话遇到整份历史回传（编辑重发/分支切换/压缩）：只保留最新一页，
+							// 其余继续按需加载，避免把整份大历史一次性提交回渲染进程。历史变短时
+							// 也必须重启窗口，否则旧分页条目与 nextBefore 会让向上滚动把过期历史拼回来。
+							const page = restartHistoryPagerFromEntries(runtimeId, delta.items);
+							items = page ? fullHistoryToChat(page.items, page.turnSegments) : [];
+						} else {
+							items = fullHistoryToChat(delta.items);
+						}
 						if (delta.mode === "delta") writeFeed({ type: "history.appended", runtimeId, items, revision });
 						else writeFeed({ type: "history.loaded", runtimeId, items, revision });
 						entry.cursor = { length: delta.length, anchorEntryId: delta.anchorEntryId };

@@ -95,4 +95,80 @@ describe("conversation feed 对重复压缩事件的幂等性", () => {
 			{ status: "success", summary: "summary so far", tokensBefore: 120_000 },
 		]);
 	});
+
+	it("同一条 compaction.end 被重放两次时只保留一行", () => {
+		const started = compactionStart("compaction-1", 20);
+		const end: SessionEvent = {
+			...base("compaction-end-1", 22),
+			channel: "runtime",
+			source: "runtime-core",
+			type: "compaction.end",
+			reason: "threshold",
+			success: true,
+			tokensBefore: 1_000_000,
+			summary: "## 已完成\n- 长会话压缩摘要正文，长度足够通过质量门限。",
+		};
+
+		const state = reduce(runningFeed(), events(started, end), events(end));
+
+		expect(compactionBlocks(state.items)).toHaveLength(1);
+	});
+
+	it("自动压缩的成功结束事件从两个生产者各来一条时按压缩前 token 数去重", () => {
+		const started = compactionStart("compaction-1", 20);
+		const summary = "## 已完成\n- 长会话压缩摘要正文，长度足够通过质量门限。";
+		const fromObservation: SessionEvent = {
+			...base("observation-end", 22),
+			channel: "runtime",
+			source: "runtime-core",
+			type: "compaction.end",
+			reason: "threshold",
+			success: true,
+			tokensBefore: 1_000_000,
+			summary,
+		};
+		const fromDurable: SessionEvent = {
+			...base("durable-end", 23),
+			channel: "runtime",
+			source: "agent",
+			type: "compaction.end",
+			reason: "threshold",
+			success: true,
+			tokensBefore: 1_000_000,
+			summary,
+		};
+
+		const state = reduce(runningFeed(), events(started), events(fromObservation), events(fromDurable));
+
+		expect(compactionBlocks(state.items)).toHaveLength(1);
+	});
+
+	it("同一轮里两次不同规模的压缩仍各自保留一行", () => {
+		const firstStart = compactionStart("compaction-1", 20);
+		const secondStart = compactionStart("compaction-2", 30);
+		const first: SessionEvent = {
+			...base("end-1", 24),
+			channel: "runtime",
+			source: "agent",
+			type: "compaction.end",
+			reason: "threshold",
+			success: true,
+			tokensBefore: 900_000,
+			summary: "## 已完成\n- 第一次压缩摘要正文，长度足够通过质量门限。",
+		};
+		const second: SessionEvent = {
+			...base("end-2", 34),
+			channel: "runtime",
+			source: "agent",
+			type: "compaction.end",
+			reason: "threshold",
+			success: true,
+			tokensBefore: 1_000_000,
+			summary: "## 已完成\n- 第二次压缩摘要正文，长度足够通过质量门限。",
+		};
+
+		const state = reduce(runningFeed(), events(firstStart, first), events(secondStart, second));
+
+		expect(compactionBlocks(state.items)).toHaveLength(2);
+	});
 });

@@ -1,0 +1,32 @@
+.tf-cta {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 10px;
+	min-height: 48px;
+	padding: 0 20px;
+	border: 0;
+	border-radius: 8px;
+	background: var(--bg);
+	color: var(--fg);
+	font-size: 15px;
+	font-weight: 500;
+	white-space: nowrap;
+	transition: background-color 0.2s ease;
+}
+
+.tf-cta:hover:not(.is-disabled) {
+	background: color-mix(in srgb, var(--fg) 8%, var(--bg));
+}
+
+.tf-cta.is-disabled {
+	cursor: not-allowed;
+	opacity: 0.78;
+}
+
+.tf-cta__glyph {
+	flex: none;
+	width: 24px;
+	height: 24px;
+	border-radius: 6px;
+}

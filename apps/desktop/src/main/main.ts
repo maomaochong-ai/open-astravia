@@ -1117,7 +1117,7 @@ if (!gotSingleLock) {
 				const speechPreloadTimer = setTimeout(() => {
 					if (mainWindow.isDestroyed()) return;
 					void ipcTeardown?.preloadSpeechInput();
-				}, 8_000);
+				}, 1_500);
 				speechPreloadTimer.unref?.();
 
 				// App Monitor 是纯旁路能力：迁移和历史统计读取不得阻塞 renderer 或业务 IPC。

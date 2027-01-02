@@ -100,7 +100,7 @@ describe("SwarmSessionStateRepository", () => {
 		const stored = new Map<string, { files: Record<string, string> }>();
 		const refs = new Map<string, string>();
 		const snapshots: SwarmSnapshotStore = {
-			save: (snapshot) => {
+			save: async (snapshot) => {
 				const key = JSON.stringify(snapshot.files);
 				const existing = refs.get(key);
 				if (existing) return existing;
@@ -178,7 +178,7 @@ describe("SwarmSessionStateRepository", () => {
 		];
 		const repository = new SwarmSessionStateRepository(
 			{ readSessionDocument: () => ({ entries }), appendSessionMetadataEntry: async () => undefined },
-			{ snapshots: { save: () => "unused", load: () => undefined } },
+			{ snapshots: { save: async () => "unused", load: () => undefined } },
 		);
 		const loaded = repository.loadFrom("coordinator-session");
 		expect(loaded?.landings).toEqual([

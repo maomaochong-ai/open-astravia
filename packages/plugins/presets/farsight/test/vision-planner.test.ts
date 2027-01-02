@@ -119,8 +119,8 @@ describe("planWithLocalVision", () => {
 		const fetchImpl = (async (url: string | URL | Request, init?: RequestInit) => {
 			requests.push({ url: String(url), body: JSON.parse(String(init?.body)) });
 			return sseResponse([
-				'data: {"choices":[{"delta":{"content":"press #0\\n"}}]}\n',
-				'data: {"choices":[{"delta":{"content":"say \\"已点击\\"\\n"}}]}\n',
+				'data: {"choices":[{"delta":{"content":"[{\\"verb\\":\\"click\\",\\"element\\":0},"}}]}\n',
+				'data: {"choices":[{"delta":{"content":"{\\"verb\\":\\"say\\",\\"text\\":\\"已点击\\"}]"}}]}\n',
 				"data: [DONE]\n",
 			]);
 		}) as typeof fetch;
@@ -144,6 +144,102 @@ describe("planWithLocalVision", () => {
 		expect(userMessage.content[1]?.image_url?.url).toBe("data:image/jpeg;base64,AAAA");
 	});
 
+	it("includes OCR screen text with coordinates in the local vision prompt", async () => {
+		let payload: { messages: Array<{ content: unknown }> } | null = null;
+		const fetchImpl = (async (_url: string | URL | Request, init?: RequestInit) => {
+			payload = JSON.parse(String(init?.body)) as typeof payload;
+			return sseResponse([
+				'data: {"choices":[{"delta":{"content":"[{\\"verb\\":\\"click\\",\\"x\\":500,\\"y\\":550}]"}}]}\n',
+				"data: [DONE]\n",
+			]);
+		}) as typeof fetch;
+		const commands = await planWithLocalVision({
+			screenshotDataUrl: image,
+			elements: [],
+			goal: "登录",
+			mode: "drive",
+			locale: "zh",
+			visionModel: "builtin-local:qwen2.5-vl-7b",
+			screenText: [{ text: "登录", x: 500, y: 550, w: 400, h: 100 }],
+			fetchImpl,
+		});
+		expect(commands).toMatchObject([{ verb: "click", x: 500, y: 550 }]);
+		const userMessage = payload?.messages[1] as {
+			content: Array<{ type: string; text?: string }>;
+		};
+		expect(userMessage.content[0]?.text).toContain("Visible screen text");
+		expect(userMessage.content[0]?.text).toContain('"登录" @500,550 (400x100)');
+	});
+
+	it("includes continuation context and earlier observations in the local vision prompt", async () => {
+		let payload: { messages: Array<{ role: string; content: unknown }> } | null = null;
+		const fetchImpl = (async (_url: string | URL | Request, init?: RequestInit) => {
+			payload = JSON.parse(String(init?.body)) as typeof payload;
+			return sseResponse([
+				'data: {"choices":[{"delta":{"content":"[{\\"verb\\":\\"next\\"}]"}}]}\n',
+				"data: [DONE]\n",
+			]);
+		}) as typeof fetch;
+		await planWithLocalVision({
+			screenshotDataUrl: image,
+			elements,
+			goal: "再查看第二个群聊并补充总结",
+			mode: "drive",
+			locale: "zh",
+			visionModel: "builtin-local:qwen2.5-vl-7b",
+			screenText: [{ text: "登录", x: 500, y: 550, w: 400, h: 100 }],
+			observations: [`${"Y".repeat(7000)}OBSERVETAIL`],
+			continuation: {
+				previousGoal: "打开桌面聊天应用查看活跃群聊",
+				previousReply: `${"回".repeat(500)}REPLYTAIL${"回".repeat(2000)}`,
+				previousObservations: [`${"X".repeat(4000)}PREVTAIL`],
+			},
+			fetchImpl,
+		});
+		const messages = payload?.messages ?? [];
+		const userMessage = messages[1] as { content: Array<{ type: string; text?: string }> };
+		const prompt = userMessage.content[0]?.text ?? "";
+		expect(prompt).toContain("Continuation context");
+		expect(prompt).toContain("Earlier goal: 打开桌面聊天应用查看活跃群聊");
+		expect(prompt).toContain("Earlier answer: ");
+		expect(prompt).toContain("REPLYTAIL");
+		expect(prompt).not.toContain("回".repeat(1501));
+		expect(prompt).toContain("Earlier observations:");
+		expect(prompt).toContain("PREVTAIL");
+		expect(prompt).not.toContain("X".repeat(3001));
+		expect(prompt).toContain("Earlier observations collected during this run");
+		expect(prompt).toContain("OBSERVETAIL");
+		expect(prompt).not.toContain("Y".repeat(6001));
+		// 现有 OCR 屏幕文字提示保持不变。
+		expect(prompt).toContain("Visible screen text");
+		expect(prompt).toContain('"登录" @500,550 (400x100)');
+		expect(prompt).toContain("Goal: 再查看第二个群聊并补充总结");
+	});
+
+	it("omits observation sections when no observations are provided", async () => {
+		let payload: { messages: Array<{ content: unknown }> } | null = null;
+		const fetchImpl = (async (_url: string | URL | Request, init?: RequestInit) => {
+			payload = JSON.parse(String(init?.body)) as typeof payload;
+			return sseResponse([
+				'data: {"choices":[{"delta":{"content":"[{\\"verb\\":\\"next\\"}]"}}]}\n',
+				"data: [DONE]\n",
+			]);
+		}) as typeof fetch;
+		await planWithLocalVision({
+			screenshotDataUrl: image,
+			elements,
+			goal: "点发送",
+			mode: "drive",
+			locale: "zh",
+			visionModel: "builtin-local:qwen2.5-vl-7b",
+			fetchImpl,
+		});
+		const userMessage = payload?.messages[1] as { content: Array<{ type: string; text?: string }> };
+		const prompt = userMessage.content[0]?.text ?? "";
+		expect(prompt).not.toContain("Continuation context");
+		expect(prompt).not.toContain("Earlier observations collected during this run");
+	});
+
 	it("dispatches each command line as soon as it arrives", async () => {
 		const encoder = new TextEncoder();
 		let secondLineSent = false;
@@ -152,11 +248,11 @@ describe("planWithLocalVision", () => {
 		const fetchImpl = (async () => {
 			const body = new ReadableStream<Uint8Array>({
 				async start(controller) {
-					controller.enqueue(encoder.encode('data: {"choices":[{"delta":{"content":"press #0\\n"}}]}\n'));
+					controller.enqueue(encoder.encode('data: {"choices":[{"delta":{"content":"[{\\"verb\\":\\"click\\",\\"element\\":0},"}}]}\n'));
 					await new Promise((resolve) => setTimeout(resolve, 25));
 					secondLineSent = true;
 					controller.enqueue(
-						encoder.encode('data: {"choices":[{"delta":{"content":"say \\"done\\"\\n"}}]}\n'),
+						encoder.encode('data: {"choices":[{"delta":{"content":"{\\"verb\\":\\"say\\",\\"text\\":\\"done\\"}]"}}]}\n'),
 					);
 					controller.enqueue(encoder.encode("data: [DONE]\n"));
 					controller.close();
@@ -178,7 +274,10 @@ describe("planWithLocalVision", () => {
 			},
 		});
 		expect(firstLineSeenBeforeSecond).toBe(true);
-		expect(received).toEqual(["press #0", 'say "done"']);
+		expect(received).toEqual([
+			JSON.stringify({ verb: "click", element: 0 }),
+			JSON.stringify({ verb: "say", text: "done" }),
+		]);
 		expect(commands).toHaveLength(2);
 	});
 
@@ -186,7 +285,10 @@ describe("planWithLocalVision", () => {
 		let payload: { messages: Array<{ role: string; content: unknown }> } | null = null;
 		const fetchImpl = (async (_url: string | URL | Request, init?: RequestInit) => {
 			payload = JSON.parse(String(init?.body)) as typeof payload;
-			return sseResponse(['data: {"choices":[{"delta":{"content":"press #0\\n"}}]}\n', "data: [DONE]\n"]);
+			return sseResponse([
+				'data: {"choices":[{"delta":{"content":"[{\\"verb\\":\\"click\\",\\"element\\":0}]"}}]}\n',
+				"data: [DONE]\n",
+			]);
 		}) as typeof fetch;
 		await planWithLocalVision({
 			screenshotDataUrl: image,
@@ -238,7 +340,10 @@ describe("planWithLocalVision", () => {
 		).resolves.toBeNull();
 
 		const mutating = (async () =>
-			sseResponse(['data: {"choices":[{"delta":{"content":"press #0\\n"}}]}\n', "data: [DONE]\n"])) as typeof fetch;
+			sseResponse([
+				'data: {"choices":[{"delta":{"content":"[{\\"verb\\":\\"click\\",\\"element\\":0}]"}}]}\n',
+				"data: [DONE]\n",
+			])) as typeof fetch;
 		await expect(
 			planWithLocalVision({
 				screenshotDataUrl: image,

@@ -1,6 +1,7 @@
 export interface CompactionSummaryQualityInput {
 	readonly summary: string;
-	readonly sourceCharacterCount: number;
+	/** 源消息的字符数；可传惰性函数，只在摘要很短、确实需要判断是否被降级时才计算。 */
+	readonly sourceCharacterCount: number | (() => number);
 }
 
 export function isDegradedCompactionSummary(input: CompactionSummaryQualityInput): boolean {
@@ -17,5 +18,9 @@ export function isDegradedCompactionSummary(input: CompactionSummaryQualityInput
 	if (/<analysis>[\s\S]*<\/analysis>/i.test(summary) && !/<summary>[\s\S]+<\/summary>/i.test(summary)) {
 		return true;
 	}
-	return input.sourceCharacterCount >= 2_000 && summary.length < 80;
+	if (summary.length >= 80) return false;
+	return (
+		(typeof input.sourceCharacterCount === "function" ? input.sourceCharacterCount() : input.sourceCharacterCount) >=
+		2_000
+	);
 }

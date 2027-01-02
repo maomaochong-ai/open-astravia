@@ -59,6 +59,8 @@ const FENCE_LINE = /^[ \t]*(?:```|~~~)/;
  * 只有真的带代码围栏时才退到位行跟踪的慢路径。
  */
 export function localizeCompactionHeadings(summary: string, resolve: CompactionHeadingResolver): string {
+	// 模板标题都以 `##` 开头；不含该前缀时直接返回，不启动全文正则扫描（流式增量每段都会进这里）。
+	if (!summary.includes("##")) return summary;
 	if (!summary.includes("```") && !summary.includes("~~~")) {
 		let changed = false;
 		const replaced = summary.replace(HEADING_LINE, (line: string, hashes: string, title: string) => {
@@ -99,7 +101,11 @@ export function toCompactionDisplaySummary(summary: string, resolveHeading?: Com
 	if (cleaned.includes("<runtime-work-state>")) cleaned = cleaned.replace(WORK_STATE_BLOCK, "");
 	// 开标签与闭标签都要命中，所以探子必须是 `summary>` 而不是 `<summary>`。
 	if (cleaned.includes("summary>")) cleaned = cleaned.replace(SUMMARY_MARKER, "");
-	cleaned = cleaned.replace(EXCESS_BLANK_LINES, "\n\n").trim();
+	if (cleaned.includes("\n\n\n")) cleaned = cleaned.replace(EXCESS_BLANK_LINES, "\n\n");
+	// 流式摘要大多没有首尾空白；先看两端字符再决定要不要 trim，避免每段增量都复制整串。
+	if (cleaned.length > 0 && (/\s/.test(cleaned[0] ?? "") || /\s/.test(cleaned[cleaned.length - 1] ?? ""))) {
+		cleaned = cleaned.trim();
+	}
 	if (!resolveHeading) return cleaned;
 	return localizeCompactionHeadings(cleaned, resolveHeading);
 }

@@ -1,5 +1,6 @@
 import type {
 	PluginBrowserAction,
+	PluginBrowserActionResult,
 	PluginBrowserApi,
 	PluginBrowserPageState,
 	PluginBrowserSnapshot,
@@ -205,6 +206,7 @@ export class FarsightBrowserBridge {
 			}
 			this.sessionId = null;
 			this.revision = undefined;
+			this.url = null;
 		}
 		let runtime = await this.browser.runtime.status();
 		if (runtime.phase !== "ready") {
@@ -276,12 +278,14 @@ export class FarsightBrowserBridge {
 	}
 
 	async snapshot(): Promise<FarsightBrowserContext | null> {
-		const sessionId = await this.ensure();
 		if (!this.browser) return null;
+		const sessionId = await this.ensure();
 		let snapshot: PluginBrowserSnapshot;
 		try {
 			snapshot = await this.browser.snapshot(sessionId, { interactiveOnly: true });
-		} catch {
+		} catch (error) {
+			// 标签页被手动关闭后旧会话不可复用：丢弃以便下一次快照重建。
+			if (this.isRecoverableNavigationError(error)) await this.close().catch(() => undefined);
 			return null;
 		}
 		let pageText = "";
@@ -309,10 +313,17 @@ export class FarsightBrowserBridge {
 	): Promise<{ state: PluginBrowserPageState; output?: string }> {
 		const sessionId = await this.ensure();
 		if (!this.browser) throw new Error(this.t("companion.browser.unavailable"));
-		const result = await this.browser.act(sessionId, action, {
-			...(this.revision === undefined ? {} : { snapshotRevision: this.revision }),
-			...(options?.cursorLabel ? { cursorLabel: options.cursorLabel } : {}),
-		});
+		let result: PluginBrowserActionResult;
+		try {
+			result = await this.browser.act(sessionId, action, {
+				...(this.revision === undefined ? {} : { snapshotRevision: this.revision }),
+				...(options?.cursorLabel ? { cursorLabel: options.cursorLabel } : {}),
+			});
+		} catch (error) {
+			// 动作未执行成功时若会话/标签页已失效，重置会话供下一轮重建；不自动重试写入类动作。
+			if (this.isRecoverableNavigationError(error)) await this.close().catch(() => undefined);
+			throw error;
+		}
 		this.rememberPage(result);
 		return { state: result, ...(result.output ? { output: result.output } : {}) };
 	}

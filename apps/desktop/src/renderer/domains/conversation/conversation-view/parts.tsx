@@ -17,7 +17,7 @@ import { useTranslation } from "react-i18next";
 import type { ListRange, SizeFunction } from "react-virtuoso";
 import { buildMessageHeightEstimates, createMessageItemSizeRecorder } from "../components/message-list/message-height-estimates";
 import { collectAgentUsages } from "../components/message-list/message-list-derived";
-import { ModelSwitchBoundary } from "../components/message-list/MessageItem";
+import { GuideMessageBoundary, ModelSwitchBoundary } from "../components/message-list/MessageItem";
 import { MessageTimeline } from "../components/message-list/MessageTimeline";
 import { lastUserMessageIndex } from "../components/message-list/earlierReplyFold";
 import type { ReplySegment } from "../components/message-list/replySegments";
@@ -30,6 +30,7 @@ import { ConversationUsagesContext } from "./usages";
 import { useConversationViewport } from "./viewport-frame";
 
 const VIEWPORT_BUFFER = { top: 320, bottom: 80 };
+const DEFAULT_FIRST_ITEM_INDEX = 0;
 
 /** Templates for kinds the composition does not declare: read-only content with a copy action. */
 const DEFAULT_TEMPLATES: Readonly<Record<ChatConversationItem["kind"], ReactNode>> = {
@@ -130,9 +131,13 @@ export function ConversationMessages({ children }: { readonly children?: ReactNo
 		participantsById,
 		feedKey,
 		deferredContentReady,
+		firstItemIndex,
+		hasEarlierHistory,
+		loadEarlierHistory,
 	} = model;
 	const diagnosticsEnabled = perfMessageScrollEnabled();
 	const virtualizerKey = useMessageVirtualizerKey(feedKey, messages);
+	const indexOffset = firstItemIndex ?? DEFAULT_FIRST_ITEM_INDEX;
 	const heightEstimates = useMemo(() => buildMessageHeightEstimates(messages, feedKey), [messages, feedKey]);
 	const itemSize = useMemo<SizeFunction>(() => {
 		const measure = createMessageItemSizeRecorder(messages, feedKey);
@@ -152,6 +157,9 @@ export function ConversationMessages({ children }: { readonly children?: ReactNo
 		},
 		[diagnosticsEnabled],
 	);
+	const handleStartReached = useCallback(() => {
+		if (hasEarlierHistory) loadEarlierHistory?.();
+	}, [hasEarlierHistory, loadEarlierHistory]);
 	const handleTotalListHeightChange = useCallback(
 		(height: number) => {
 			scroll.onTotalListHeightChange(height);
@@ -168,22 +176,25 @@ export function ConversationMessages({ children }: { readonly children?: ReactNo
 	);
 	const itemContent = useCallback(
 		(index: number, message: ChatConversationItem) => {
+			// Virtuoso 传入的是带 firstItemIndex 偏移的绝对索引；行内逻辑按数组位置计算。
+			const position = index - indexOffset;
 			const modelSwitchLabel = modelSwitchLabels.get(message.id);
 			const participant = message.kind === "agent" ? participantsById.get(message.authorId) : undefined;
 			const isTail = message.id === tailMessageId;
 			const isLastUserMessage = message.id === lastUserMessageId;
 			const replySegment = replySegments.get(message.id);
 			return (
-				<MessageRow message={message} isLast={index === messages.length - 1}>
+				<MessageRow message={message} isLast={position === messages.length - 1}>
 					{modelSwitchLabel && <ModelSwitchBoundary {...modelSwitchLabel} />}
+					{message.kind === "user" && message.guidePending ? <GuideMessageBoundary /> : null}
 					<ConversationRowDecorations message={message}>
 						<TemplateRow
 							template={templates[message.kind] ?? DEFAULT_TEMPLATES[message.kind]}
 							message={message}
-							index={index}
+							index={position}
 							isTail={isTail}
 							isLastUserMessage={isLastUserMessage}
-							isEarlier={index < lastUserIndex}
+							isEarlier={position < lastUserIndex}
 							{...(participant ? { participant } : {})}
 							{...(replySegment ? { replySegment } : {})}
 						/>
@@ -192,6 +203,7 @@ export function ConversationMessages({ children }: { readonly children?: ReactNo
 			);
 		},
 		[
+			indexOffset,
 			lastUserIndex,
 			lastUserMessageId,
 			messages.length,
@@ -215,6 +227,8 @@ export function ConversationMessages({ children }: { readonly children?: ReactNo
 							scrollerRef={scroll.scrollerRef}
 							items={messages}
 							getKey={conversationItemRenderKey}
+							firstItemIndex={indexOffset}
+							{...(hasEarlierHistory ? { startReached: handleStartReached } : {})}
 							atBottomStateChange={scroll.onAtBottomChange}
 							totalListHeightChanged={handleTotalListHeightChange}
 							followOutput={scroll.followOutput}
@@ -223,7 +237,7 @@ export function ConversationMessages({ children }: { readonly children?: ReactNo
 							{...(diagnosticsEnabled ? { rangeChanged: handleRangeChanged } : {})}
 							overscan={0}
 							increaseViewportBy={VIEWPORT_BUFFER}
-							heightEstimates={heightEstimates}
+							{...(indexOffset > 0 ? {} : { heightEstimates })}
 							itemSize={itemSize}
 							initialTopMostItemIndex={scroll.initialTopMostItemIndex}
 						>

@@ -1,9 +1,11 @@
 import { useEffect, useState } from "react";
 
 import { resolveDownloadTarget, type DownloadTarget } from "../lib/download-target";
-import { resolveMobileInstall, resolveMobilePlatform } from "../lib/mobile-install";
-import { Icon } from "../app/ui";
 import { type LocalizedText, useLang } from "../app/lang";
+import { PlatformGlyph, type PlatformKind } from "../app/icons";
+import { TestFlightCta } from "./home/TestFlightCta";
+import "./home/host/host-theme.css";
+import "./download.css";
 
 // 必须与 GitHub Release v<版本> 上真实存在的资产一致：先发布 Release、再改这里；顺序反了
 // 用户点下载就是 404。下载入口直接走 Release，不再依赖 R2 订阅。
@@ -11,18 +13,84 @@ export const DOWNLOAD_VERSION = "0.6.79";
 
 const BASE = `https://github.com/maomaochong-ai/open-astravia/releases/download/v${DOWNLOAD_VERSION}`;
 
-/** 产物标签里只有「平台 / 架构 / 格式」这类专有名词，中英一致，只有少数带说明的才需要译。 */
-const OTHERS: { label: LocalizedText; href: string; rec?: boolean }[] = [
-	{ label: { zh: "macOS Apple Silicon · DMG", en: "macOS Apple Silicon · DMG" }, href: `${BASE}/Astravia-${DOWNLOAD_VERSION}-arm64.dmg`, rec: true },
-	{ label: { zh: "macOS Apple Silicon · ZIP", en: "macOS Apple Silicon · ZIP" }, href: `${BASE}/Astravia-${DOWNLOAD_VERSION}-arm64-mac.zip` },
-	{ label: { zh: "macOS Intel · DMG", en: "macOS Intel · DMG" }, href: `${BASE}/Astravia-${DOWNLOAD_VERSION}.dmg` },
-	{ label: { zh: "macOS Intel · ZIP", en: "macOS Intel · ZIP" }, href: `${BASE}/Astravia-${DOWNLOAD_VERSION}-mac.zip` },
-	{ label: { zh: "Windows x64 · Inno Setup", en: "Windows x64 · Inno Setup" }, href: `${BASE}/Astravia-${DOWNLOAD_VERSION}-win-x64.exe`, rec: true },
-	{ label: { zh: "Windows x64 · MSI", en: "Windows x64 · MSI" }, href: `${BASE}/Astravia-${DOWNLOAD_VERSION}-win-x64.msi` },
-	{ label: { zh: "Windows x64 · ZIP", en: "Windows x64 · ZIP" }, href: `${BASE}/Astravia-${DOWNLOAD_VERSION}-win-x64.zip` },
-	{ label: { zh: "Linux x64 · AppImage", en: "Linux x64 · AppImage" }, href: `${BASE}/Astravia-${DOWNLOAD_VERSION}.AppImage`, rec: true },
-	{ label: { zh: "Linux x64 · DEB", en: "Linux x64 · DEB" }, href: `${BASE}/astravia_${DOWNLOAD_VERSION}_amd64.deb` },
-	{ label: { zh: "Linux x64 · RPM", en: "Linux x64 · RPM" }, href: `${BASE}/astravia-${DOWNLOAD_VERSION}.x86_64.rpm` },
+const REPO_URL = "https://github.com/maomaochong-ai/open-astravia";
+const DOCS_URL = "https://docs.astravia.dev";
+const SOURCE_URL = "https://github.com/maomaochong-ai/open-astravia#readme";
+
+type OtherBuild = {
+	label: LocalizedText;
+	meta: string;
+	href: string;
+	platform: PlatformKind;
+};
+
+const OTHERS: OtherBuild[] = [
+	{
+		label: { zh: "Mac x64（Intel）", en: "Mac x64 (Intel)" },
+		meta: `v${DOWNLOAD_VERSION} · DMG`,
+		href: `${BASE}/Astravia-${DOWNLOAD_VERSION}.dmg`,
+		platform: "apple",
+	},
+	{
+		label: { zh: "Windows x64", en: "Windows x64" },
+		meta: `v${DOWNLOAD_VERSION} · Installer`,
+		href: `${BASE}/Astravia-${DOWNLOAD_VERSION}-win-x64.exe`,
+		platform: "windows",
+	},
+	{
+		label: { zh: "Linux x64（AppImage）", en: "Linux x64 (AppImage)" },
+		meta: `v${DOWNLOAD_VERSION} · AppImage`,
+		href: `${BASE}/Astravia-${DOWNLOAD_VERSION}.AppImage`,
+		platform: "linux",
+	},
+];
+
+const REQUIREMENTS: { name: string; desc: LocalizedText }[] = [
+	{
+		name: "macOS",
+		desc: {
+			zh: "Apple 芯片或 Intel，.dmg 安装包（另有 .zip）。未做付费签名时，首次打开需在「隐私与安全性」里允许一次。",
+			en: "Apple silicon or Intel, .dmg installer (also .zip). Unsigned builds need one allow step under Privacy & Security on first launch.",
+		},
+	},
+	{
+		name: "Windows",
+		desc: {
+			zh: "Windows 10 及以上，x64，.exe 安装程序（另有 .msi、.zip）。",
+			en: "Windows 10 or later, x64, .exe installer (also .msi and .zip).",
+		},
+	},
+	{
+		name: "Linux",
+		desc: {
+			zh: "AppImage，以及 .deb（Debian / Ubuntu）和 .rpm（Fedora / RHEL）。",
+			en: "AppImage, plus .deb (Debian / Ubuntu) and .rpm (Fedora / RHEL).",
+		},
+	},
+];
+
+const INSTALL_TIPS: { name: string; desc: LocalizedText }[] = [
+	{
+		name: "macOS",
+		desc: {
+			zh: "打开 .dmg，按提示把 Astravia 拖进「应用程序」。",
+			en: "Open the .dmg and drag Astravia into Applications.",
+		},
+	},
+	{
+		name: "Windows",
+		desc: {
+			zh: "安装程序暂未做代码签名，SmartScreen 可能提示「未知发布者」，点「更多信息 → 仍要运行」即可。",
+			en: "The installer is not code-signed yet, so SmartScreen may warn about an unknown publisher. Choose “More info → Run anyway”.",
+		},
+	},
+	{
+		name: "Linux",
+		desc: {
+			zh: "AppImage 需要先 chmod +x 再运行；.rpm 暂未 GPG 签名，用 dnf install --nogpgcheck 安装。",
+			en: "chmod +x the AppImage before running it; .rpm packages are not GPG-signed yet, install with dnf install --nogpgcheck.",
+		},
+	},
 ];
 
 type UserAgentData = { getHighEntropyValues?: (hints: readonly string[]) => Promise<{ architecture?: string }> };
@@ -46,7 +114,12 @@ function useDownloadTarget(): DownloadTarget {
 			?.getHighEntropyValues?.(["architecture"])
 			.then((values) => {
 				if (!alive) return;
-				setTarget(resolveDownloadTarget({ userAgent, architectureHint: values?.architecture }, { version: DOWNLOAD_VERSION }));
+				setTarget(
+					resolveDownloadTarget(
+						{ userAgent, architectureHint: values?.architecture },
+						{ version: DOWNLOAD_VERSION },
+					),
+				);
 			})
 			.catch(() => undefined);
 		return () => {
@@ -57,179 +130,157 @@ function useDownloadTarget(): DownloadTarget {
 	return target;
 }
 
-const PROVIDERS: [string, string][] = [
-	["openai", "OpenAI"],
-	["ollama", "Ollama"],
-	["kimi", "Kimi"],
-	["grok", "Grok"],
-	["mistral", "Mistral"],
-	["doubao", "豆包"],
-	["minimax", "MiniMax"],
-	["zai", "Z.ai"],
-];
+function primaryPlatform(target: DownloadTarget): PlatformKind {
+	if (target.os === "mobile") return "mobile";
+	if (target.os === "windows") return "windows";
+	if (target.os === "linux") return "linux";
+	return "apple";
+}
 
-function Hero() {
-	const { lang } = useLang();
-	const zh = lang === "zh";
-	const target = useDownloadTarget();
-	const [othersOpen, setOthersOpen] = useState(false);
+function primaryLabel(target: DownloadTarget, zh: boolean): string {
+	if (target.os === "mobile") return zh ? "查看手机安装方式" : "See mobile install";
+	if (target.os === "windows") return "Windows x64";
+	if (target.os === "linux") return zh ? "Linux x64（AppImage）" : "Linux x64 (AppImage)";
+	if (target.architecture === "x64") return zh ? "Mac x64（Intel）" : "Mac x64 (Intel)";
+	return zh ? "Mac Arm64（Apple Silicon）" : "Mac Arm64 (Apple Silicon)";
+}
 
-	// 下载目标文案随语言切换：lib 里的标签是中文的，英文时在这里覆盖。
-	const primaryLabel = zh
-		? target.label
-		: target.os === "mobile"
-			? "See mobile install"
-			: target.label;
-
+function Hero({ target, zh }: { target: DownloadTarget; zh: boolean }) {
 	return (
-		<section className="dl-hero">
-			<div className="hero__grid" aria-hidden="true" />
-			<div className="page-hero__glow" aria-hidden="true" />
-			<div className="wrap dl-hero__inner">
-				{/* 服务商图标排成一道弧线压在标题上方：参考站用这组图标当首屏的唯一装饰 */}
-				<ul className="dl-arc" aria-label={zh ? "支持的模型服务商" : "Supported model providers"}>
-					{PROVIDERS.map(([file, alt]) => (
-						<li key={alt}>
-							<img src={`/download/${file}.webp`} width="30" height="30" alt={alt} loading="lazy" />
-						</li>
-					))}
-				</ul>
-
-				<h1 className="dl-hero__title reveal">{zh ? "下载" : "Download"}</h1>
-				<p className="dl-hero__sub reveal">
+		<section className="dlp-hero">
+			<div className="wrap">
+				<h1 className="dlp-title">{zh ? "下载 Astravia" : "Download Astravia"}</h1>
+				<p className="dlp-lede">
 					{zh
 						? "我们会检测你的设备并推荐合适的版本。点击即可下载，或通过箭头选择其他平台。"
 						: "We detect your device and suggest the right build. Click to download, or pick another platform below."}
 				</p>
 
-				<div className="dl-hero__cta reveal">
-					<a className="dl-primary" id="dlPrimary" href={target.href} target="_blank" rel="noopener noreferrer">
-						<Icon.Download size={15} />
-						<span id="dlPrimaryText">{primaryLabel}</span>
-						<span className="dl-primary__switch" aria-hidden="true">
-							<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
-								<path d="M3 8h13l-3-3" />
-								<path d="M21 16H8l3 3" />
-							</svg>
-						</span>
-					</a>
-					<p className="dl__version" id="dlPrimaryVersion">
-						{target.versionLabel}
-					</p>
+				<div className="dlp-grid">
+					<div className="dlp-main">
+						<div className="dlp-primary-row">
+							<div className="dlp-primary-wrap">
+								<a
+									className="dlp-primary dl-primary"
+									id="dlPrimary"
+									href={target.href}
+									target="_blank"
+									rel="noopener noreferrer"
+								>
+									<PlatformGlyph kind={primaryPlatform(target)} size={18} className="dlp-icon" />
+									<span id="dlPrimaryText">{primaryLabel(target, zh)}</span>
+								</a>
+								<span className="dlp-meta" id="dlPrimaryVersion">
+									{target.versionLabel}
+								</span>
+							</div>
+							<div className="dlp-tf">
+								<TestFlightCta />
+							</div>
+						</div>
 
-					<button
-						className={othersOpen ? "dl__others-toggle is-open" : "dl__others-toggle"}
-						id="dlOthersToggle"
-						type="button"
-						aria-expanded={othersOpen}
-						onClick={() => setOthersOpen(!othersOpen)}
-					>
-						{zh ? "其他版本" : "Other builds"}
-						<Icon.Chevron className="ico-chevron" />
-					</button>
-					<div className={othersOpen ? "dl__others is-open" : "dl__others"} id="dlOthers">
-						<ul className="dl__others-list">
-							{OTHERS.map((item) => (
-								<li key={item.href}>
-									<a className="dl__others-item" href={item.href} target="_blank" rel="noopener noreferrer">
-										<span>
-											{zh ? item.label.zh : item.label.en}
-											{item.rec ? <span className="dl-rec">{zh ? "推荐" : "Recommended"}</span> : null}
-										</span>
-									</a>
-								</li>
-							))}
-						</ul>
+						<section className="dlp-others" aria-labelledby="other-versions" id="dlOthers">
+							<h2 id="dlOthersToggle" className="dlp-h2">
+								{zh ? "其他版本" : "Other versions"}
+							</h2>
+							<ul className="dlp-list">
+								{OTHERS.map((item) => (
+									<li key={item.href}>
+										<a className="dlp-row" href={item.href} target="_blank" rel="noopener noreferrer">
+											<PlatformGlyph kind={item.platform} size={18} className="dlp-row__icon" />
+											<span>{zh ? item.label.zh : item.label.en}</span>
+											<span className="dlp-row__meta">{item.meta}</span>
+										</a>
+									</li>
+								))}
+							</ul>
+						</section>
+
+						<a className="dlp-link dlp-source" href={SOURCE_URL} target="_blank" rel="noopener noreferrer">
+							{zh ? "从源码构建" : "Build from source"}
+						</a>
 					</div>
+
+					<section className="dlp-mobile" id="dlMobile" aria-labelledby="dlp-mobile-title">
+						<img className="dlp-mobile__icon" src="/logo-m.png" width="64" height="64" alt="" loading="lazy" decoding="async" />
+						<h2 id="dlp-mobile-title" className="dlp-h2">
+							{zh ? "在手机上接着用 Astravia" : "Pick up on your phone"}
+						</h2>
+						<p className="dlp-mobile__desc">
+							{zh
+								? "和电脑上的 Astravia 配对后，用 iPhone 或 iPad 查看任务进度、继续追问，也能随时叫停。"
+								: "Pair with Astravia on your computer to follow task progress, keep asking questions, or stop a run from your iPhone or iPad."}
+						</p>
+						<p className="dlp-mobile__note">
+							{zh
+								? "Astravia Remote 公测版，需 iOS / iPadOS 26 及以上"
+								: "Astravia Remote beta requires iOS / iPadOS 26 or later"}
+						</p>
+					</section>
 				</div>
-			</div>
-		</section>
-	);
-}
 
-function Mobile() {
-	const { lang } = useLang();
-	const zh = lang === "zh";
-	const platform = resolveMobilePlatform(navigator.userAgent);
-	const ios = resolveMobileInstall("ios");
-	const android = resolveMobileInstall(platform === "desktop" ? "desktop" : "android");
+				<div className="dlp-info">
+					<section>
+						<h2 className="dlp-section-title">{zh ? "系统要求" : "System requirements"}</h2>
+						<dl className="dlp-dl">
+							{REQUIREMENTS.map((item) => (
+								<div key={item.name}>
+									<dt>{item.name}</dt>
+									<dd>{zh ? item.desc.zh : item.desc.en}</dd>
+								</div>
+							))}
+						</dl>
+					</section>
 
-	return (
-		<section className="band mob-band" id="dlMobile">
-			<div className="wrap">
-				<header className="section-head reveal">
-					<p className="eyebrow">{zh ? "手机端" : "Mobile"}</p>
-					<h2 className="display display--sm">{zh ? "手机上接着用同一台电脑" : "Pick up on your phone, from the same computer"}</h2>
-					<p className="lede">
-						{zh
-							? "手机与桌面端用同一套配对协议：桌面上点「手机扫码连接」，手机扫码后就能接着看会话、发指令。两端都免费。"
-							: "Mobile and desktop share one pairing protocol. Choose “Connect by QR code” on the desktop, scan it with your phone, and pick the session right back up. Both ends are free."}
-					</p>
-				</header>
-
-				<div className="mob-grid">
-					<article className={platform === "ios" ? "mob-card is-detected reveal" : "mob-card reveal"} data-mob="ios">
-						<header className="mob-card__head">
-							<h3 className="mob-card__title">iPhone / iPad</h3>
-							<p className="mob-card__tag">{zh ? "未上架 App Store" : "Not on the App Store"}</p>
-						</header>
-						<p className="mob-card__desc">
-							{zh
-								? "下载 IPA，用你自己的 Apple ID 签名安装。不需要开发者账号，也不必把设备交给别人。系统要求 iOS 26 或更高。"
-								: "Download the IPA and sign it with your own Apple ID. No developer account, and your device never leaves your hands. Requires iOS 26 or later."}
-						</p>
-						<div className="mob-card__cta">
-							<a className="btn btn--ghost" id="mobIosHref" href={ios.href}>
-								<Icon.Download />
-								<span>{zh ? ios.label : "Download IPA"}</span>
-							</a>
-							<p className="mob-card__meta" id="mobIosMeta">
-								{zh ? ios.meta : "IPA · needs your own Apple ID to sign"}
-							</p>
-						</div>
-						<ol className="mob-card__steps">
-							<li>{zh ? "把 IPA 下载到电脑。" : "Download the IPA to your computer."}</li>
+					<section>
+						<h2 className="dlp-section-title">{zh ? "开始前准备一个模型" : "Bring a model"}</h2>
+						<ul className="dlp-bullets">
 							<li>
-								{zh ? (
-									<>
-										电脑装 <a href="https://sideloadly.io" target="_blank" rel="noopener noreferrer">Sideloadly</a>，手机连上电脑，填入 Apple ID 后签名安装。
-									</>
-								) : (
-									<>
-										Install <a href="https://sideloadly.io" target="_blank" rel="noopener noreferrer">Sideloadly</a> on the computer, plug in the phone, and sign with your Apple ID.
-									</>
-								)}
+								{zh
+									? "填入模型服务的 API Key：内置 DeepSeek、Kimi、Grok、Qwen、GLM、豆包、MiniMax、Z.ai 等预设，也支持任何 OpenAI 兼容端点。"
+									: "Enter an API key for your model provider: built-in presets include DeepSeek, Kimi, Grok, Qwen, GLM, Doubao, MiniMax and Z.ai, and any OpenAI-compatible endpoint works too."}
 							</li>
-							<li>{zh ? "免费账号签出的 App 有效期 7 天，到期重签一次即可。" : "Builds signed with a free account last 7 days; re-sign when they expire."}</li>
-							<li>{zh ? "打开 App，在桌面上点「手机扫码连接」完成配对。" : "Open the app and pair it via “Connect by QR code” on the desktop."}</li>
-						</ol>
-					</article>
+							<li>
+								{zh
+									? "或者连接本地推理服务，例如 Ollama、LM Studio、vLLM。"
+									: "Or connect a local inference service such as Ollama, LM Studio or vLLM."}
+							</li>
+							<li>
+								{zh
+									? "Astravia 本身免费；模型调用按你和模型服务商的约定计费。"
+									: "Astravia itself is free; model usage is billed by your provider."}
+							</li>
+						</ul>
+					</section>
 
-					<article className={platform === "android" ? "mob-card is-detected reveal" : "mob-card reveal"} data-mob="android">
-						<header className="mob-card__head">
-							<h3 className="mob-card__title">Android</h3>
-							<p className="mob-card__tag">{zh ? "APK 直装" : "Direct APK install"}</p>
-						</header>
-						<p className="mob-card__desc">
+					<section>
+						<h2 className="dlp-section-title">{zh ? "安装提示" : "Install notes"}</h2>
+						<dl className="dlp-dl">
+							{INSTALL_TIPS.map((item) => (
+								<div key={item.name}>
+									<dt>{item.name}</dt>
+									<dd>{zh ? item.desc.zh : item.desc.en}</dd>
+								</div>
+							))}
+						</dl>
+					</section>
+
+					<section>
+						<h2 className="dlp-section-title">{zh ? "更新" : "Updates"}</h2>
+						<p className="dlp-update">
 							{zh
-								? "下载 APK 直接安装，不需要应用商店。arm64-v8a 架构，Android 8.0 或更高。"
-								: "Install the APK directly, no app store involved. arm64-v8a, Android 8.0 or later."}
+								? "Astravia 会在后台检查新版本，也可以在 设置 → 通用 → 检查更新 手动检查，下载完成后重启即可。Windows 的 .msi、.zip 包和源码版本不会自动更新。"
+								: "Astravia checks for updates in the background; you can also check manually under Settings → General → Check for Updates, then restart when the download finishes. Windows .msi and .zip builds and source builds do not update automatically."}
 						</p>
-						<div className="mob-card__cta">
-							<a className="btn btn--ghost" id="mobAndroidHref" href={android.href}>
-								<Icon.Download />
-								<span>{zh ? android.label : "Download APK"}</span>
+						<div className="dlp-links">
+							<a className="dlp-link" href={DOCS_URL} target="_blank" rel="noopener noreferrer">
+								{zh ? "安装与更新文档" : "Install & update docs"}
 							</a>
-							<p className="mob-card__meta" id="mobAndroidMeta">
-								{zh ? android.meta : "arm64-v8a · direct install"}
-							</p>
+							<a className="dlp-link" href={REPO_URL} target="_blank" rel="noopener noreferrer">
+								GitHub
+							</a>
 						</div>
-						<ol className="mob-card__steps">
-							<li>{zh ? "用手机浏览器打开本页，下载 APK。" : "Open this page in your phone's browser and download the APK."}</li>
-							<li>{zh ? "按系统提示允许「安装未知来源应用」，然后安装。" : "Allow “Install unknown apps” when the system asks, then install."}</li>
-							<li>{zh ? "桌面上点「手机扫码连接」，扫码完成配对。" : "Tap “Connect by QR code” on the desktop and scan it to pair."}</li>
-						</ol>
-					</article>
+					</section>
 				</div>
 			</div>
 		</section>
@@ -239,71 +290,11 @@ function Mobile() {
 export function DownloadPage() {
 	const { lang } = useLang();
 	const zh = lang === "zh";
+	const target = useDownloadTarget();
 
 	return (
-		<>
-			<Hero />
-
-			<Mobile />
-
-			<section className="band band--tight">
-				<div className="wrap">
-					<header className="section-head reveal">
-						<p className="eyebrow">{zh ? "安装与版本" : "Install & versions"}</p>
-						<h2 className="display display--sm">
-							{zh ? "第一次装上它，可能遇到的几件事" : "A few things that can happen on the first install"}
-						</h2>
-						<p className="lede">
-							{zh
-								? "没有付费签名的包会被系统拦一下，这是正常现象；源码一直公开，版本号跟着每次发版走。"
-								: "Builds without a paid signature get flagged once — that's expected. The source stays public, and the version number tracks every release."}
-						</p>
-					</header>
-
-					<div className="dl-faq reveal">
-						<div className="dl-faq__col">
-							<h3 className="dl-faq__title">{zh ? "装不上 / 被拦下" : "Install blocked"}</h3>
-							<dl className="dl-faq__list">
-								<div>
-									<dt>{zh ? "macOS 提示无法验证开发者" : "macOS says the developer cannot be verified"}</dt>
-									<dd>{zh ? "系统设置 → 隐私与安全性，允许一次即可。" : "System Settings → Privacy & Security, then allow it once."}</dd>
-								</div>
-								<div>
-									<dt>{zh ? "Windows SmartScreen 弹窗" : "Windows SmartScreen warning"}</dt>
-									<dd>
-										{zh
-											? "点「更多信息 → 仍要运行」。包未做付费签名，源码可自行核对。"
-											: "Click “More info → Run anyway”. The builds are not code-signed with a paid certificate; the source is public."}
-									</dd>
-								</div>
-							</dl>
-						</div>
-						<div className="dl-faq__col">
-							<h3 className="dl-faq__title">{zh ? "版本从哪来" : "Where builds come from"}</h3>
-							<dl className="dl-faq__list">
-								<div>
-									<dt>{zh ? `当前 v${DOWNLOAD_VERSION}` : `Current v${DOWNLOAD_VERSION}`}</dt>
-									<dd>{zh ? "每次发版同步更新本页与 GitHub Releases。" : "Every release updates this page and GitHub Releases together."}</dd>
-								</div>
-								<div>
-									<dt>{zh ? "想找旧版本" : "Looking for older versions"}</dt>
-									<dd>
-										{zh ? (
-											<>
-												在 <a href="https://github.com/maomaochong-ai/astravia/releases" target="_blank" rel="noopener noreferrer">Releases</a> 查看变更与历史产物。
-											</>
-										) : (
-											<>
-												See <a href="https://github.com/maomaochong-ai/astravia/releases" target="_blank" rel="noopener noreferrer">Releases</a> for changelogs and past builds.
-											</>
-										)}
-									</dd>
-								</div>
-							</dl>
-						</div>
-					</div>
-				</div>
-			</section>
-		</>
+		<div className="dlp host-theme">
+			<Hero target={target} zh={zh} />
+		</div>
 	);
 }
