@@ -3,11 +3,11 @@ import react from "@vitejs/plugin-react";
 
 // 星轨官网：Vite + React 的客户端应用。
 // 页面由 src/pages 组装、文案在 src/content，路由走 History API，
-// 所以 /features、/download、/about 都是同一个 index.html 渲染出来的。
+// 所以 /download、/about 都是同一个 index.html 渲染出来的。
 const ROOT = import.meta.dirname;
 
 /** 应用内路由；开发与预览服务器在找不到文件时回落到 index.html。 */
-export const ROUTES = ["", "features", "download", "about"] as const;
+export const ROUTES = ["", "download", "about"] as const;
 
 /** 客户端路由需要服务器配合：这些路径没有对应文件，一律交给 index.html。 */
 function spaFallback(): Connect.NextHandleFunction {

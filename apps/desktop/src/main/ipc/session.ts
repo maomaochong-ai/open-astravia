@@ -1505,16 +1505,21 @@ export function registerSessionIpc(webContents: WebContents): {
 	ipcMain.handle(CHANNELS.GET_HISTORY_SINCE, async (_event, sessionId: unknown, cursor: unknown) => {
 		assertNonEmptyString(sessionId, "sessionId");
 		loopLagProbe.tag("session-get-history-since");
-		return historyDelta(getRuntime().getFullHistory(sessionId), parseHistoryCursor(cursor));
+		const delta = historyDelta(getRuntime().getFullHistory(sessionId), parseHistoryCursor(cursor));
+		if (delta.mode === "unchanged") return delta;
+		// 与 GET_FULL_HISTORY 对齐：大图先落盘换成资源 URL，避免整份历史 base64 过 IPC 把渲染堆打爆。
+		return { ...delta, items: await externalizeHistoryImagesForIpc(delta.items) };
 	});
 
 	ipcMain.handle(CHANNELS.GET_HISTORY_PAGE, async (_event, sessionId: unknown, request: unknown) => {
 		assertNonEmptyString(sessionId, "sessionId");
+		loopLagProbe.tag("session-get-history-page");
 		const options =
 			typeof request === "object" && request !== null ? (request as { before?: unknown; limit?: unknown }) : {};
 		const before = typeof options.before === "number" && Number.isFinite(options.before) ? options.before : undefined;
 		const limit = typeof options.limit === "number" && Number.isFinite(options.limit) ? options.limit : undefined;
-		return historyPage(getRuntime().getFullHistory(sessionId), before, limit);
+		const page = historyPage(getRuntime().getFullHistory(sessionId), before, limit);
+		return { ...page, items: await externalizeHistoryImagesForIpc(page.items) };
 	});
 
 	ipcMain.handle(CHANNELS.NAVIGATE_FOR_EDIT, async (_event, sessionId: unknown, entryId: unknown) => {
@@ -2085,12 +2090,10 @@ export function registerSessionIpc(webContents: WebContents): {
 				cursor !== null &&
 				!attachment.runningTurnId &&
 				historyDelta(attachment.history, cursor).mode === "unchanged";
+			const history =
+				historyUnchanged || deferHistory ? undefined : await externalizeHistoryImagesForIpc(attachment.history);
 			const snapshot = {
-				...(historyUnchanged
-					? { historyUnchanged: true }
-					: deferHistory
-						? { historyDeferred: true }
-						: { history: attachment.history }),
+				...(historyUnchanged ? { historyUnchanged: true } : deferHistory ? { historyDeferred: true } : { history }),
 				...(attachment.runningTurnId ? { runningTurnId: attachment.runningTurnId } : {}),
 			};
 			await replaySessionRegistries(sessionId, subscriptionId);

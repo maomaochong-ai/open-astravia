@@ -23,6 +23,88 @@ export function suggestionLabel(
 	return suggestion.label?.trim() || (suggestion.labelKey ? t(suggestion.labelKey) : "");
 }
 
+export type FarsightSuggestionCategory = "agent" | "apps" | "browser" | "guide";
+
+export function suggestionCategory(suggestion: FarsightSuggestion): FarsightSuggestionCategory {
+	const id = suggestion.id;
+	const text = suggestion.label ?? suggestion.labelKey;
+	if (id.startsWith("guide-") || /指引|引导|预演|屏幕概览|guide/i.test(text)) return "guide";
+	if (id.includes("browser") || /浏览器|搜索|网页|阅读|browser|web/i.test(text)) return "browser";
+	if (
+		id.includes("agent") ||
+		id.includes("project") ||
+		id.includes("follow-up") ||
+		/agent|项目|代码|测试|修复|审查|文档|markdown|总结|整理|报告/i.test(text)
+	)
+		return "agent";
+	return "apps";
+}
+
+const SUGGESTION_CACHE_KEY = "astravia.farsight.suggestion-deck.v1";
+const SUGGESTION_CACHE_TTL_MS = 12 * 60 * 60_000;
+
+export function suggestionContextKey(mode: string, controlTarget: string, locale: string): string {
+	return `${mode}:${controlTarget}:${(locale || "zh").slice(0, 2).toLowerCase()}`;
+}
+
+export function readCachedSuggestionDeck(contextKey: string, now = Date.now()): FarsightSuggestion[] | null {
+	try {
+		if (typeof localStorage === "undefined") return null;
+		const raw = localStorage.getItem(SUGGESTION_CACHE_KEY);
+		if (!raw) return null;
+		const parsed = JSON.parse(raw) as { key?: unknown; at?: unknown; items?: unknown };
+		if (parsed.key !== contextKey) return null;
+		if (typeof parsed.at !== "number" || now - parsed.at > SUGGESTION_CACHE_TTL_MS) return null;
+		if (!Array.isArray(parsed.items)) return null;
+		const items = parsed.items.filter((item): item is FarsightSuggestion => {
+			if (!item || typeof item !== "object") return false;
+			const record = item as Record<string, unknown>;
+			return typeof record.id === "string" && typeof record.icon === "string" && typeof record.labelKey === "string";
+		});
+		return items.length > 0 ? items : null;
+	} catch {
+		return null;
+	}
+}
+
+export function writeCachedSuggestionDeck(contextKey: string, items: readonly FarsightSuggestion[], now = Date.now()): void {
+	try {
+		if (typeof localStorage === "undefined") return;
+		localStorage.setItem(
+			SUGGESTION_CACHE_KEY,
+			JSON.stringify({
+				key: contextKey,
+				at: now,
+				items: items.map((item) => ({
+					id: item.id,
+					labelKey: item.labelKey,
+					...(item.label ? { label: item.label } : {}),
+					icon: item.icon,
+					...(item.modes ? { modes: item.modes } : {}),
+				})),
+			}),
+		);
+	} catch {
+		// 缓存失败不影响建议卡展示。
+	}
+}
+
+export function groupSuggestionsByCategory(
+	deck: readonly FarsightSuggestion[],
+): Array<{ category: FarsightSuggestionCategory; items: FarsightSuggestion[] }> {
+	const order: FarsightSuggestionCategory[] = ["agent", "apps", "browser", "guide"];
+	const groups = new Map<FarsightSuggestionCategory, FarsightSuggestion[]>();
+	for (const suggestion of deck) {
+		const category = suggestionCategory(suggestion);
+		const list = groups.get(category) ?? [];
+		list.push(suggestion);
+		groups.set(category, list);
+	}
+	return order
+		.map((category) => ({ category, items: groups.get(category) ?? [] }))
+		.filter((group) => group.items.length > 0);
+}
+
 export const FARSIGHT_SUGGESTIONS: readonly FarsightSuggestion[] = [
 	{
 		id: "agent-code-fix",

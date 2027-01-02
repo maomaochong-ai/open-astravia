@@ -1,0 +1,43 @@
+/* 宿主「珊瑚」主题令牌：封面交互式窗口、首页剩余区块与下载页共用。
+   深浅主题跟随站点 [data-theme]，与 cover.css 里 .host-frame 的取值保持一致。 */
+
+.host-theme {
+	--host-bg: rgb(32, 32, 32);
+	--host-side: rgb(44, 44, 44);
+	--host-muted-bg: rgb(44, 44, 44);
+	--host-secondary: rgb(26, 26, 26);
+	--host-card: rgb(28, 28, 28);
+	--host-panel: rgb(44, 44, 44);
+	--host-popover: rgb(28, 28, 28);
+	--host-accent-bg: rgb(69, 69, 69);
+	--host-border: rgb(58, 58, 58);
+	--host-input: rgb(66, 66, 66);
+	--host-input-bg: rgb(28, 28, 28);
+	--host-primary: rgb(224, 88, 60);
+	--host-primary-fg: rgb(255, 255, 255);
+	--host-fg: rgb(220, 224, 234);
+	--host-muted: rgb(138, 144, 160);
+	--host-faint: rgb(108, 114, 128);
+	--host-hover: var(--host-accent-bg);
+	--host-accent: rgb(224, 88, 60);
+	--host-goal-bg: rgb(245, 184, 46);
+	--host-goal-fg: rgb(27, 23, 32);
+}
+
+[data-theme="light"] .host-theme {
+	--host-bg: rgb(240, 241, 242);
+	--host-side: rgb(232, 233, 235);
+	--host-muted-bg: rgb(232, 233, 235);
+	--host-secondary: rgb(226, 228, 231);
+	--host-card: rgb(246, 247, 248);
+	--host-panel: rgb(246, 247, 248);
+	--host-popover: rgb(246, 247, 248);
+	--host-accent-bg: rgb(222, 224, 228);
+	--host-border: rgb(214, 216, 219);
+	--host-input: rgb(214, 216, 219);
+	--host-input-bg: rgb(255, 255, 255);
+	--host-fg: rgb(0, 0, 0);
+	--host-muted: rgb(82, 82, 82);
+	--host-faint: rgb(112, 114, 118);
+	--host-hover: rgba(0, 0, 0, 0.05);
+}

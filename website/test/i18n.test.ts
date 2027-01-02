@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
@@ -33,8 +33,21 @@ describe("中英文案", () => {
 
 	it("页面里出现的中文都有英文译文", () => {
 		// 只查靠 t() 取文案的文件：about / download / router 用 LocalizedText 与 ROUTE_META，
-		// 英文就写在它们自己的数据结构里，不进 EN 字典。
-		const files = ["src/pages/home.tsx", "src/pages/home-journey.tsx", "src/pages/features.tsx"];
+		// 英文就写在它们自己的数据结构里，不进 EN 字典。首页按区块拆分后，
+		// src/pages/home/** 下所有 ts/tsx 都要进这份检查。
+		const homeDir = join(ROOT, "src/pages/home");
+		const walk = (dir: string): string[] =>
+			readdirSync(dir).flatMap((name) => {
+				const path = join(dir, name);
+				return statSync(path).isDirectory() ? walk(path) : [path];
+			});
+		const files = [
+			"src/pages/home.tsx",
+			...(existsSync(homeDir)
+				? walk(homeDir).map((path) => path.slice(ROOT.length).replace(/^[\\/]/, ""))
+				: []),
+		].filter((file) => /\.tsx?$/.test(file) && existsSync(join(ROOT, file)));
+
 		const missing0: string[] = [];
 		for (const file of files) {
 			for (const s of zhLiterals(file)) {

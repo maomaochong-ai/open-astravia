@@ -59,6 +59,10 @@ export function registerSpeechInputIpc(webContents: WebContents): SpeechInputIpc
 		if (typeof text !== "string") return Promise.reject(new Error("Speech output text must be a string"));
 		return speechOutput.speak(text);
 	});
+	ipcMain.handle(SPEECH_INPUT_CHANNELS.CANCEL_SPEAK, (event) => {
+		assertAuthorizedSender(event);
+		speechOutput.cancel();
+	});
 
 	return {
 		preload: async () => {

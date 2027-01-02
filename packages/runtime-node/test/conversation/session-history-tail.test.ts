@@ -57,6 +57,31 @@ describe("会话文件尾部解析", () => {
 		expect(parseHistoryTailText(text, false)).toHaveLength(2);
 	});
 
+	it("尾部包含旧版超大工具结果时仍能读出其余条目", () => {
+		const huge = JSON.stringify({
+			recordType: "conversation.event",
+			event: {
+				type: "message.appended",
+				turnId: "turn-1",
+				messageId: "tool-1",
+				message: {
+					role: "toolResult",
+					toolCallId: "call-1",
+					toolName: "swarm_spawn",
+					content: [{ type: "text", text: "ok" }],
+					details: { workers: [{ baseSnapshot: { files: { "big.txt": "x".repeat(1_100_000) } } }] },
+					isError: false,
+					timestamp: 1,
+				},
+				timestamp: 2,
+			},
+		});
+		const text = `${huge}\n${line("message", { a: 3 })}\n`;
+		const entries = parseHistoryTailText(text, false);
+		expect(entries).toHaveLength(2);
+		expect((entries[0] as { message?: { toolName?: string } }).message?.toolName).toBe("swarm_spawn");
+	});
+
 	it("单行损坏只跳过那一行，不影响其它条目", () => {
 		const text = `${line("message", { a: 1 })}\n{ broken json\n${line("message", { a: 3 })}\n`;
 		const entries = parseHistoryTailText(text, false);

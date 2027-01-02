@@ -71,4 +71,29 @@ describe("useGitStatus 刷新时机", () => {
 			vi.useRealTimers();
 		}
 	});
+
+	it("同一工作区的多棵树共享一次 gitStatus 与一个 dir-changed 监听", async () => {
+		gitStatus.mockResolvedValue({ "src/a.ts": " M" });
+		const first = renderHook(({ key }: { key: number }) => useGitStatus("/ws", key), {
+			initialProps: { key: 0 },
+		});
+		const second = renderHook(({ key }: { key: number }) => useGitStatus("/ws", key), {
+			initialProps: { key: 0 },
+		});
+
+		await waitFor(() => expect(gitStatus).toHaveBeenCalledTimes(1));
+		expect(listeners).toHaveLength(1);
+		expect(first.result.current.get("src/a.ts")).toBe(" M");
+		expect(second.result.current.get("src/a.ts")).toBe(" M");
+
+		// watchKey 变化时整工作区只刷新一次，不按订阅的树数量重复拉。
+		first.rerender({ key: 1 });
+		await waitFor(() => expect(gitStatus).toHaveBeenCalledTimes(2));
+
+		// 一棵树卸载不拆监听、不重拉；最后一棵卸载后释放。
+		first.unmount();
+		expect(listeners).toHaveLength(1);
+		second.unmount();
+		expect(listeners).toHaveLength(0);
+	});
 });

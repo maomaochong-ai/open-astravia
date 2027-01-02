@@ -27,6 +27,7 @@ import {
 	readCodingAgentTodoObservation,
 } from "@astravia/coding-agent/session-extensions";
 import type { RuntimeHost, SessionExecutionMode } from "@astravia/runtime-core";
+import { stopSessionBackgroundWork } from "../agent-runtime/stop-session-work.js";
 import { readSessionSwarmOptOut } from "../conversations/session-swarm-opt-out-store.js";
 import { getAppLogger } from "../logger.js";
 import { getSharedRuntime } from "../runtime.js";
@@ -111,6 +112,11 @@ export class SwarmSessionService {
 	private readonly swarmExecutionModes = new Map<string, SessionExecutionMode>();
 	/** 工蜂子会话的待办与后台等待观测订阅，按运行时会话 id 索引。 */
 	private readonly workerRuntimeWatchers = new Map<string, () => void>();
+	/**
+	 * 每次暂停/恢复/删除递增的世代号：后台的重派/唤醒任务只在自己的世代仍然有效时继续，
+	 * 避免用户快速「继续 → 停止 → 继续」后旧循环把工蜂重复唤醒。
+	 */
+	private readonly workGenerations = new Map<string, number>();
 
 	constructor(private readonly options: SwarmSessionServiceOptions) {
 		const conversationPort: SwarmSessionConversationPort = {
@@ -787,14 +793,6 @@ export class SwarmSessionService {
 		});
 	}
 
-	/** 量一只工蜂的副本，返回更新后的工蜂字段（指纹变化时推进 copyChangedAt）。 */
-	private async measureWorkerInSession(swarmSessionId: string, workerId: string): Promise<SwarmWorker | undefined> {
-		const current = this.sessionState.get(swarmSessionId);
-		const worker = current?.workers.find((candidate) => candidate.id === workerId);
-		if (!worker) return undefined;
-		return this.measureWorkerFrom(worker);
-	}
-
 	/** 读取工蜂副本快照并生成新的工蜂字段；调用方需保证 state 与读写顺序。 */
 	private async measureWorkerFrom(worker: SwarmWorker): Promise<SwarmWorker | undefined> {
 		if (worker.state === "retired" || (worker.kind ?? "general") !== "general") return undefined;
@@ -1046,33 +1044,103 @@ export class SwarmSessionService {
 		];
 	}
 
-	/** 用户停止 = 暂停：中断所有工作中的工蜂，保留工作副本与未投递帖子。 */
+	/**
+	 * 用户停止 = 暂停：中断所有工作中的工蜂，保留工作副本与未投递帖子。
+	 * 暂停状态先落盘并广播，副本测量放到后台：否则大工作副本的快照要扫很久，
+	 * 界面迟迟看不到「已暂停」，看起来像暂停没生效。
+	 */
 	async pause(sessionId: string): Promise<SwarmSessionDocument> {
 		const session = await this.readSession(sessionId);
-		if (session.status === "completed" || session.status === "failed" || session.status === "cancelled") {
-			return session;
-		}
-		if (session.status === "paused") return session;
+		if (isTerminalStatus(session.status) || session.status === "paused") return session;
 		this.workerPools.get(sessionId)?.interruptAll();
-		await this.turnCoordinator.abort(sessionId);
-		await this.sessionState.exclusive(sessionId, async () => {
-			const current = await this.readSession(sessionId);
-			if (current.status !== "running") return;
-			let measured = current;
-			for (const worker of current.workers) {
-				if (worker.state === "retired" || (worker.kind ?? "general") !== "general" || !worker.workingCopyPath)
-					continue;
-				const updated = await this.measureWorkerInSession(sessionId, worker.id).catch(() => undefined);
-				if (!updated) continue;
-				measured = {
-					...measured,
-					workers: measured.workers.map((candidate) => (candidate.id === worker.id ? updated : candidate)),
-				};
+		const stopBackgroundWork = async () => {
+			try {
+				await stopSessionBackgroundWork(this.getRuntime(), session.coordinator.sessionId);
+			} catch {
+				// 运行时暂不可用也要落盘暂停状态，避免界面停在「停止中」。
 			}
-			const paused = pauseSwarm(measured, Date.now(), "user-stop");
-			await this.persistSession(paused);
+		};
+		await Promise.allSettled([this.turnCoordinator.abort(sessionId), stopBackgroundWork()]);
+		const paused = await this.sessionState.exclusive(sessionId, async () => {
+			const current = await this.readSession(sessionId);
+			if (current.status !== "running") return undefined;
+			const next = pauseSwarm(current, Date.now(), "user-stop");
+			await this.persistSession(next);
+			return next;
 		});
+		if (paused) {
+			this.bumpWorkGeneration(sessionId);
+			void this.refreshWorkerMeasurementsAfterPause(paused);
+		}
 		return this.readSession(sessionId);
+	}
+
+	/**
+	 * 暂停后后台补量工蜂副本的未落地改动数。测量（整棵工作副本扫描）不能在互斥锁内做，
+	 * 否则用户紧接着点「继续」会被 resume 的互斥写操作堵在快照扫描后面；锁内只做一次
+	 * 带状态与基准校验的字段合并。恢复/结束/再次暂停后立即放弃剩余测量。
+	 */
+	private async refreshWorkerMeasurementsAfterPause(session: SwarmSessionDocument): Promise<void> {
+		const generation = this.workGenerations.get(session.id) ?? 0;
+		for (const worker of session.workers) {
+			if (worker.state === "retired" || (worker.kind ?? "general") !== "general" || !worker.workingCopyPath)
+				continue;
+			if (!this.isPausedWorkCurrent(session.id, generation)) return;
+			let measured: SwarmWorker | undefined;
+			try {
+				measured = await this.measureWorkerFrom(worker);
+			} catch {
+				continue;
+			}
+			if (!measured) continue;
+			try {
+				await this.applyBackgroundWorkerMeasurement(session.id, worker, measured, generation);
+			} catch {
+				// 单个副本读不到或落盘失败不影响暂停状态。
+			}
+		}
+	}
+
+	private async applyBackgroundWorkerMeasurement(
+		sessionId: string,
+		measuredFrom: SwarmWorker,
+		measured: SwarmWorker,
+		generation: number,
+	): Promise<void> {
+		await this.sessionState.exclusive(sessionId, async () => {
+			if (!this.isPausedWorkCurrent(sessionId, generation)) return;
+			const current = this.sessionState.get(sessionId);
+			const worker = current?.workers.find((candidate) => candidate.id === measuredFrom.id);
+			if (!current || !worker) return;
+			if (worker.state === "retired" || (worker.kind ?? "general") !== "general" || !worker.workingCopyPath) return;
+			// 测量期间基准或副本身份若变化，这次读数已经过期。
+			if (
+				worker.baseSnapshot !== measuredFrom.baseSnapshot ||
+				worker.workingCopyPath !== measuredFrom.workingCopyPath ||
+				worker.copyFingerprint !== measuredFrom.copyFingerprint ||
+				worker.copyChangedAt !== measuredFrom.copyChangedAt
+			) {
+				return;
+			}
+			if (
+				measured.unlandedFiles === worker.unlandedFiles &&
+				measured.copyFingerprint === worker.copyFingerprint &&
+				measured.copyChangedAt === worker.copyChangedAt
+			) {
+				return;
+			}
+			const nextWorker: SwarmWorker = {
+				...worker,
+				unlandedFiles: measured.unlandedFiles,
+				copyFingerprint: measured.copyFingerprint,
+				...(measured.copyChangedAt === undefined ? {} : { copyChangedAt: measured.copyChangedAt }),
+			};
+			await this.persistSession({
+				...current,
+				workers: current.workers.map((candidate) => (candidate.id === worker.id ? nextWorker : candidate)),
+				updatedAt: Date.now(),
+			});
+		});
 	}
 
 	async resume(sessionId: string, options?: { readonly promptMerge?: boolean }): Promise<SwarmSessionDocument> {
@@ -1087,10 +1155,22 @@ export class SwarmSessionService {
 		// 暂停可能发生在重启后首次打开时才读回文档，内存里的只读角色与回合拦截都要补回来。
 		this.engageCoordinatorReadOnlyGate(resumed.coordinator.sessionId);
 		this.turnCoordinator.resumeSession(sessionId);
-		const started = await this.resumeUnfinishedWork(resumed);
-		// 合并检查必须在后台进行：它会等蜂后整个回合结束，IPC 若 await 它就会卡住整个舞台。
-		// 用户发消息触发恢复时由该消息启动蜂后回合，合并检查留给回合结束后触发，避免抢先占用蜂后。
-		if (!started && options?.promptMerge !== false) void this.notifyCoordinatorMergeIfReady(sessionId);
+		const generation = this.bumpWorkGeneration(sessionId);
+		// 重派未完成工蜂可能涉及恢复子会话/启动运行时，不能拦住「继续」的返回：
+		// 状态已经落盘并广播，界面应立刻变成运行中，重派在后台完成。
+		void this.resumeUnfinishedWork(resumed, generation)
+			.then((started) => {
+				// 合并检查也必须在后台进行：它会等蜂后整个回合结束，IPC 若 await 它就会卡住整个舞台。
+				// 用户发消息触发恢复时由该消息启动蜂后回合，合并检查留给回合结束后触发，避免抢先占用蜂后。
+				if (!started && options?.promptMerge !== false) return this.notifyCoordinatorMergeIfReady(sessionId);
+				return undefined;
+			})
+			.catch((error: unknown) => {
+				log.warn("swarm resume background work failed", {
+					swarmSessionId: sessionId,
+					errorName: error instanceof Error ? error.name : "UnknownError",
+				});
+			});
 		return this.readSession(sessionId);
 	}
 
@@ -1110,7 +1190,8 @@ export class SwarmSessionService {
 	 * 并唤醒只带着 unfinishedTurn 标记、没有待派任务的工蜂（例如被用户私信唤醒的回合）。
 	 * 返回是否真的启动了新的工蜂回合。
 	 */
-	private async resumeUnfinishedWork(session: SwarmSessionDocument): Promise<boolean> {
+	private async resumeUnfinishedWork(session: SwarmSessionDocument, generation: number): Promise<boolean> {
+		if (!this.isRunningWorkCurrent(session.id, generation)) return false;
 		const pending = session.tasks.filter(
 			(task) =>
 				(task.state === "running" || task.state === "queued") &&
@@ -1136,6 +1217,9 @@ export class SwarmSessionService {
 		if (unfinished.length === 0) return started;
 		const pool = this.getWorkerPool(session);
 		for (const worker of unfinished) {
+			// 每只工蜂唤醒之间都重新确认蜂巢仍在本次恢复的世代中：
+			// 用户中途停止或再次恢复时，旧循环必须立刻停手，不能把剩余工蜂重新排进队列。
+			if (!this.isRunningWorkCurrent(session.id, generation)) break;
 			try {
 				await pool.wake(session, worker.id, SWARM_RESUME_UNFINISHED_TURN_TEXT);
 				started = true;
@@ -1148,6 +1232,24 @@ export class SwarmSessionService {
 			}
 		}
 		return started;
+	}
+
+	private bumpWorkGeneration(sessionId: string): number {
+		const next = (this.workGenerations.get(sessionId) ?? 0) + 1;
+		this.workGenerations.set(sessionId, next);
+		return next;
+	}
+
+	private isRunningWorkCurrent(sessionId: string, generation: number): boolean {
+		return (
+			this.workGenerations.get(sessionId) === generation && this.sessionState.get(sessionId)?.status === "running"
+		);
+	}
+
+	private isPausedWorkCurrent(sessionId: string, generation: number): boolean {
+		return (
+			this.workGenerations.get(sessionId) === generation && this.sessionState.get(sessionId)?.status === "paused"
+		);
 	}
 
 	/**
@@ -1285,10 +1387,11 @@ export class SwarmSessionService {
 			summary: summary?.trim() || "用户结束了蜂巢。",
 			...(choice ? { choice } : {}),
 		});
+		const generation = this.bumpWorkGeneration(sessionId);
 		if (result.session.status === "running") {
 			this.engageCoordinatorReadOnlyGate(result.session.coordinator.sessionId);
 			this.turnCoordinator.resumeSession(sessionId);
-			const started = await this.resumeUnfinishedWork(result.session);
+			const started = await this.resumeUnfinishedWork(result.session, generation);
 			if (!started) void this.notifyCoordinatorMergeIfReady(sessionId);
 		}
 		return this.readSession(sessionId);
@@ -1408,6 +1511,8 @@ export class SwarmSessionService {
 	}
 
 	async deleteSession(sessionId: string): Promise<void> {
+		this.bumpWorkGeneration(sessionId);
+		this.workGenerations.delete(sessionId);
 		this.turnCoordinator.cancelQueuedPrompts(sessionId);
 		const pool = this.workerPools.get(sessionId);
 		if (pool) {

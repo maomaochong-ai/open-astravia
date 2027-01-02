@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { prepareSpeechText, speakWithSystemVoice } from "../src/speech-output";
+import { cancelWithSystemVoice, prepareSpeechText, speakWithSystemVoice } from "../src/speech-output";
 
 interface FakeSynthesis {
 	speaking: boolean;
@@ -92,6 +92,64 @@ describe("speakWithSystemVoice", () => {
 		vi.advanceTimersByTime(60);
 		expect(synthesis.speak).toHaveBeenCalledTimes(1);
 		expect((synthesis.speak.mock.calls[0]?.[0] as FakeUtterance).text).toBe("新的播报");
+		vi.useRealTimers();
+	});
+
+	it("cancels scheduled and active system speech immediately when muted", () => {
+		vi.useFakeTimers();
+		const synthesis = fakeSynthesis([voice("zh-CN", "Microsoft Huihui")]);
+		synthesis.speaking = true;
+		class FakeUtterance {
+			lang = "";
+			voice: SpeechSynthesisVoice | null = null;
+			rate = 1;
+			pitch = 1;
+			volume = 1;
+			onend: (() => void) | null = null;
+			onerror: (() => void) | null = null;
+			constructor(public text: string) {}
+		}
+		vi.stubGlobal("SpeechSynthesisUtterance", FakeUtterance);
+		vi.spyOn(window, "clearTimeout");
+		speakWithSystemVoice("稍后播放", synthesis as unknown as SpeechSynthesis);
+		expect(synthesis.cancel).toHaveBeenCalledTimes(1);
+		synthesis.cancel.mockClear();
+		cancelWithSystemVoice(synthesis as unknown as SpeechSynthesis);
+		expect(synthesis.cancel).toHaveBeenCalledTimes(1);
+		vi.advanceTimersByTime(100);
+		expect(synthesis.speak).not.toHaveBeenCalled();
+		vi.useRealTimers();
+	});
+
+	it("does not speak after cancellation while waiting for voiceschanged", () => {
+		vi.useFakeTimers();
+		const synthesis = fakeSynthesis([]);
+		class FakeUtterance {
+			lang = "";
+			voice: SpeechSynthesisVoice | null = null;
+			rate = 1;
+			pitch = 1;
+			volume = 1;
+			onend: (() => void) | null = null;
+			onerror: (() => void) | null = null;
+			constructor(public text: string) {}
+		}
+		vi.stubGlobal("SpeechSynthesisUtterance", FakeUtterance);
+		let listener: (() => void) | undefined;
+		synthesis.addEventListener.mockImplementation((_event: string, handler: () => void) => {
+			listener = handler;
+		});
+		synthesis.removeEventListener.mockImplementation((_event: string, handler: () => void) => {
+			if (listener === handler) listener = undefined;
+		});
+		speakWithSystemVoice("hello", synthesis as unknown as SpeechSynthesis);
+		const registered = listener;
+		cancelWithSystemVoice(synthesis as unknown as SpeechSynthesis);
+		expect(synthesis.removeEventListener).toHaveBeenCalledWith("voiceschanged", registered);
+		synthesis.getVoices = () => [voice("en-US")];
+		listener?.();
+		vi.advanceTimersByTime(2000);
+		expect(synthesis.speak).not.toHaveBeenCalled();
 		vi.useRealTimers();
 	});
 

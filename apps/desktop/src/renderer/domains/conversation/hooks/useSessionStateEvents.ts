@@ -28,6 +28,7 @@ import {
 import {
 	getQueueForSession,
 	messageQueueBySessionAtom,
+	pruneGuidedQueueItemsForSessionAtom,
 	type QueuedMessage,
 	setQueueForSessionAtom,
 	setQueuePausedAtom,
@@ -153,8 +154,13 @@ export function useSessionStateEvents({ activeSessionRef, syncDurableHistory }: 
 						displayText: entry.displayText,
 						behavior: entry.behavior,
 						kind: entry.kind ?? "message",
+						...(entry.messageId ? { messageId: entry.messageId } : {}),
 					}));
 					store.set(setQueueForSessionAtom, { runtimeId, items });
+					store.set(pruneGuidedQueueItemsForSessionAtom, {
+						runtimeId,
+						presentIds: new Set(event.entries.map((entry) => entry.id)),
+					});
 					store.set(setQueuePausedAtom, { runtimeId, paused: event.paused });
 					return;
 				}

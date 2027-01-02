@@ -19,7 +19,7 @@ vi.mock("../src/host-speech-capture", () => ({
 	startHostSpeechCapture: async () => ({ stop: async () => undefined }),
 }));
 
-vi.mock("@astravia-org/ui/button", () => ({
+vi.mock("@astravia-org/ui", () => ({
 	Button: ({ children, variant: _variant, size: _size, ...props }: { children?: ReactNode; variant?: string; size?: string; [key: string]: unknown }) => (
 		<button {...props}>{children}</button>
 	),
@@ -193,7 +193,9 @@ describe("FarsightCapsule target switch", () => {
 		expect(mic.className).not.toContain("is-stop");
 		expect(mic.querySelector(".icon-\\[tabler--microphone\\]")).toBeTruthy();
 		expect(document.querySelector("[data-farsight-stop-execution]")).toBeNull();
-		expect(document.querySelectorAll("[data-farsight-no-drag] button")).toHaveLength(3);
+		// 麦克风、播报开关、更多菜单、隐藏共 4 个按钮。
+		expect(document.querySelectorAll("[data-farsight-no-drag] button")).toHaveLength(4);
+		expect(document.querySelector("[data-farsight-tts-toggle]")).not.toBeNull();
 	});
 
 	it("keeps suggestion cards mounted while a suggested command becomes busy", () => {
@@ -254,6 +256,29 @@ describe("FarsightCapsule target switch", () => {
 		fireEvent.click(screen.getByRole("button", { name: "capsule.tts" }));
 		expect(window.localStorage.getItem("astravia.farsight.tts")).toBe("1");
 		expect(speak).toHaveBeenCalledWith("capsule.ttsEnabledSample");
+	});
+
+	it("renders the three operating modes as circular pills and switches on click", () => {
+		writeFarsightPrefs({ collapsed: false, hidden: false, mode: "drive", ttsOn: false });
+		const store = new FarsightActivityStore();
+		setFarsightActivityStore(store);
+		setFarsightRuntime({
+			store,
+			companion: {
+				isBusy: () => false,
+				cancel: () => undefined,
+				handleTranscript: async () => null,
+			} as unknown as FarsightCompanion,
+		});
+		render(<FarsightCapsule />);
+		fireEvent.click(screen.getByRole("button", { name: "capsule.more" }));
+		const pills = [...document.querySelectorAll<HTMLButtonElement>("[data-farsight-mode]")];
+		expect(pills.map((pill) => pill.dataset.farsightMode)).toEqual(["drive", "guide", "dry-run"]);
+		expect(pills.every((pill) => pill.className.includes("farsight-mode-pill") && pill.className.includes("rounded-full"))).toBe(true);
+		expect(pills[0]?.getAttribute("aria-pressed")).toBe("true");
+		fireEvent.click(pills[2]!);
+		expect(window.localStorage.getItem("astravia.farsight.mode")).toBe("dry-run");
+		expect(document.querySelector("[data-farsight-mode=\"dry-run\"]")?.getAttribute("aria-pressed")).toBe("true");
 	});
 
 	it("keeps header buttons clickable and collapses/hides the capsule", () => {
@@ -351,10 +376,13 @@ describe("FarsightCapsule target switch", () => {
 		fireEvent.click(suggestion!);
 		const input = screen.getByRole("textbox", { name: "capsule.inputPlaceholder" }) as HTMLInputElement;
 		expect(input.value).toBe("capsule.suggestion.agentCodeFix");
+		// 点击建议卡只回填输入框供编辑，不自动提交；用户确认后再执行。
+		expect(submitted).toEqual([]);
+		const execute = screen.getByRole("button", { name: "capsule.submit" });
+		fireEvent.click(execute);
 		await waitFor(() =>
 			expect(submitted).toEqual([{ text: "capsule.suggestion.agentCodeFix", source: "text" }]),
 		);
-		const execute = screen.getByRole("button", { name: "capsule.submit" });
 		expect(execute.textContent?.trim()).toBe("");
 	});
 
@@ -745,6 +773,8 @@ describe("FarsightCapsule incremental clauses", () => {
 			FARSIGHT_SUGGESTION_CATALOG.find((item) => item.id === refreshed[0])?.labelKey ?? "";
 		const input = screen.getByRole("textbox", { name: "capsule.inputPlaceholder" }) as HTMLInputElement;
 		expect(input.value).toBe(expectedLabelKey);
+		expect(handleTranscript).not.toHaveBeenCalled();
+		fireEvent.click(screen.getByRole("button", { name: "capsule.submit" }));
 		await waitFor(() => {
 			expect(handleTranscript).toHaveBeenCalledWith(expectedLabelKey, "text", {
 				submissionKind: "suggestion",
@@ -796,8 +826,14 @@ describe("FarsightCapsule incremental clauses", () => {
 		);
 		expect(screen.getByText("打开终端并查看当前目录")).toBeTruthy();
 		fireEvent.click(document.querySelector('[data-farsight-suggestion="ai-open-1"]')!);
-		expect(handleTranscript).toHaveBeenCalledWith("打开终端并查看当前目录", "text", {
-			submissionKind: "suggestion",
+		const input = screen.getByRole("textbox", { name: "capsule.inputPlaceholder" }) as HTMLInputElement;
+		expect(input.value).toBe("打开终端并查看当前目录");
+		expect(handleTranscript).not.toHaveBeenCalled();
+		fireEvent.click(screen.getByRole("button", { name: "capsule.submit" }));
+		await waitFor(() => {
+			expect(handleTranscript).toHaveBeenCalledWith("打开终端并查看当前目录", "text", {
+				submissionKind: "suggestion",
+			});
 		});
 	});
 

@@ -161,10 +161,6 @@ function inferMessageItemHeight(item: ChatConversationItem, earlier: boolean): n
 		const blocksHeight =
 			item.blocks.length > 0 ? estimateAgentBlocksHeight(item, earlier) : estimateTextHeight(item.text ?? "");
 		height = 72 + blocksHeight;
-	} else if (item.event.kind === "plugin-turn") {
-		const turn = item.event.turn;
-		const actionsHeight = turn.actions.length > 0 ? 30 : 0;
-		height = 96 + actionsHeight + Math.min(520, estimateTextHeight(turn.reply || turn.goal));
 	} else {
 		const summary = "summary" in item.event && typeof item.event.summary === "string" ? item.event.summary : "";
 		height = 56 + Math.min(240, estimateTextHeight(summary));
@@ -256,16 +252,6 @@ function contentRevision(item: ChatConversationItem): string {
 			item.blocks.map((block) => blockRevision(block, streaming)).join("|"),
 			streaming && item.text ? `s:${item.text.length}` : textRevision(item.text),
 			item.toolCallPresentations?.map((presentation) => presentation.toolCallId).join(",") ?? "",
-		].join(":");
-	} else if (item.event.kind === "plugin-turn") {
-		const turn = item.event.turn;
-		revision = [
-			"plugin-turn",
-			turn.status,
-			turn.phase ?? "",
-			turn.actions.map((action) => `${action.text}:${action.status}`).join(","),
-			textRevision(turn.reply),
-			textRevision(turn.error ?? ""),
 		].join(":");
 	} else {
 		const summary =

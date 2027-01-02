@@ -1,6 +1,7 @@
 import { open } from "node:fs/promises";
 import type { Message } from "@astravia/ai";
 import type { HistoryEntry } from "@astravia/runtime-core";
+import { stripLegacySwarmSnapshots } from "./conversation-file-codec.js";
 import { projectSessionFileText } from "./file-conversation-session-services.js";
 
 /**
@@ -134,7 +135,7 @@ export function parseHistoryTailText(text: string, droppedLeadingLine = true): H
 		const line = lines[i]?.replace(/\r$/, "");
 		if (!line) continue;
 		try {
-			const value: unknown = JSON.parse(line);
+			const value: unknown = JSON.parse(stripLegacySwarmSnapshots(line));
 			const entry = toHistoryEntry(value);
 			if (entry) entries.push(entry);
 		} catch {

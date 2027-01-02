@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import type { Usage } from "@astravia/ai";
 import { createConversationAgentMessage, createConversationUserMessage } from "@shared/conversation";
 import type { ChatConversationItem } from "@shared/store/chat-atoms";
@@ -104,10 +104,11 @@ vi.mock("@astravia-org/theme-ui/chat/MessageFeedView", () => ({
 				message: { id: string; renderKey?: string },
 				index: number,
 			) => JSX.Element;
+			const firstItemIndex = typeof props.firstItemIndex === "number" ? props.firstItemIndex : 0;
 			return (
 				<div>
 					{data.map((message, index) => (
-						<Fragment key={getKey(message)}>{itemContent(message, index)}</Fragment>
+						<Fragment key={getKey(message)}>{itemContent(message, index + firstItemIndex)}</Fragment>
 					))}
 					{children.filter((child) => typeof child !== "function") as ReactNode[]}
 				</div>
@@ -140,6 +141,7 @@ vi.mock("../hooks/useMessageSelectionContextMenu", () => ({
 }));
 
 vi.mock("../components/message-list/MessageItem", () => ({
+	GuideMessageBoundary: () => <div data-testid="guide-message-boundary" />,
 	ModelSwitchBoundary: ({ from, to }: { from: string; to: string }) => <div>{`${from} → ${to}`}</div>,
 }));
 vi.mock("./defaults", async () => {
@@ -156,10 +158,19 @@ vi.mock("./defaults", async () => {
 	return { DefaultUserMessage: Row, DefaultAgentMessage: Row, DefaultEventMessage: Row };
 });
 vi.mock("../components/message-list/MessageTimeline", () => ({
-	MessageTimeline: ({ onNavigate }: { onNavigate: (index: number) => void }) => (
-		<button type="button" onClick={() => onNavigate(3)}>
-			message timeline
-		</button>
+	MessageTimeline: ({
+		onNavigate,
+		activeMessageIndex,
+	}: {
+		onNavigate: (index: number) => void;
+		activeMessageIndex?: number;
+	}) => (
+		<>
+			<button type="button" onClick={() => onNavigate(3)}>
+				message timeline
+			</button>
+			<span data-testid="active-message-index">{activeMessageIndex}</span>
+		</>
 	),
 }));
 
@@ -392,6 +403,15 @@ describe("MessageListView virtualization", () => {
 		expect(screen.getByText("GPT-4 → GPT-5")).toBeTruthy();
 	});
 
+	it("在待注入的引导消息前显示明显的引导边界提示", () => {
+		const viewProps = props(true);
+		viewProps.model.messages = [
+			createConversationUserMessage({ id: "u-guide", text: "guide me", guidePending: true }),
+		];
+		render(<MessageListView {...viewProps} />);
+		expect(screen.getByTestId("guide-message-boundary")).toBeTruthy();
+	});
+
 	it("把时间线的消息索引交给统一滚动模型", async () => {
 		const viewProps = props(true);
 		render(<MessageListView {...viewProps} />);
@@ -400,6 +420,30 @@ describe("MessageListView virtualization", () => {
 
 		expect(viewProps.model.scroll.scrollToMessage).toHaveBeenCalledWith(3);
 		expect(captured.virtuosoProps?.itemsRendered).toEqual(expect.any(Function));
+	});
+
+	it("分页窗口下时间线跳转仍传 0 基 data index，不会被 firstItemIndex 偏移", async () => {
+		const viewProps = props(true);
+		const pagedModel = {
+			...viewProps.model,
+			firstItemIndex: 1_000_000,
+			hasEarlierHistory: true,
+			loadEarlierHistory: vi.fn(),
+			scroll: { ...viewProps.model.scroll, scrollerElement: document.createElement("div") },
+		};
+		render(<MessageListView {...viewProps} model={pagedModel as never} />);
+
+		await userEvent.click(screen.getByRole("button", { name: "message timeline" }));
+
+		expect(viewProps.model.scroll.scrollToMessage).toHaveBeenCalledWith(3);
+		expect(viewProps.model.scroll.scrollToMessage).not.toHaveBeenCalledWith(1_000_003);
+
+		// itemsRendered 回传绝对索引，时间线活动项必须换算回 0 基数组位置。
+		const itemsRendered = captured.virtuosoProps?.itemsRendered as (items: unknown[]) => void;
+		act(() => {
+			itemsRendered([{ index: 1_000_002, offset: 0, size: 100 }]);
+		});
+		await waitFor(() => expect(screen.getByTestId("active-message-index").textContent).toBe("2"));
 	});
 
 	it("离底部超过阈值时在输入区上方提供回到底部按钮", async () => {
@@ -535,6 +579,35 @@ describe("MessageListView row isolation", () => {
 		expect(screen.getAllByTestId("full-message").map((node) => node.textContent)).toEqual(["message-b"]);
 
 		error.mockRestore();
+	});
+
+	it("分页窗口把 firstItemIndex 与向上加载回调交给虚拟列表，行内仍按数组位置计算", () => {
+		const viewProps = props(true);
+		render(<MessageListView {...viewProps} />);
+		expect(captured.virtuosoProps?.firstItemIndex).toBe(0);
+		expect(captured.virtuosoProps?.startReached).toBeUndefined();
+		expect(captured.virtuosoProps?.heightEstimates).toEqual([expect.any(Number)]);
+		resetCaptured();
+
+		const loadEarlierHistory = vi.fn();
+		const pagedModel = {
+			...viewProps.model,
+			firstItemIndex: 1_000_000,
+			hasEarlierHistory: true,
+			loadEarlierHistory,
+		};
+		render(<MessageListView {...viewProps} model={pagedModel as never} />);
+
+		expect(captured.virtuosoProps?.firstItemIndex).toBe(1_000_000);
+		// firstItemIndex 与逐个高度估算在 Virtuoso 4.18 叠加会算坏位置：分页模式不传估算。
+		expect(captured.virtuosoProps?.heightEstimates).toBeUndefined();
+		const startReached = captured.virtuosoProps?.startReached as ((index: number) => void) | undefined;
+		expect(startReached).toEqual(expect.any(Function));
+		startReached?.(1_000_000);
+		expect(loadEarlierHistory).toHaveBeenCalledTimes(1);
+		// 行回调收到的是带偏移的绝对索引，但传给 TemplateRow 的 index 必须回到 0 起的数组位置。
+		expect(captured.messageItemProps[0]?.index).toBe(0);
+		expect(captured.messageItemProps[0]?.isLastUserMessage).toBe(false);
 	});
 });
 

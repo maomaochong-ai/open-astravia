@@ -1,4 +1,4 @@
-import type { PluginAiApi, PluginConversationTurn, PluginDesktopControlApi } from "@astravia-org/plugin-sdk";
+import type { PluginAiApi, PluginDesktopControlApi } from "@astravia-org/plugin-sdk";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { FarsightActivityStore } from "../src/activity-store";
 import { FarsightCompanion } from "../src/companion";
@@ -37,7 +37,6 @@ function createCompanionHarness(options: {
 	let activeSessionId = options.activeSessionId;
 	const created: Array<{ cwd: string; navigate?: boolean }> = [];
 	const prompts: string[] = [];
-	const turns: PluginConversationTurn[] = [];
 	const store = new FarsightActivityStore();
 	const desktopControl = {
 		async elementSnapshot() {
@@ -79,9 +78,6 @@ function createCompanionHarness(options: {
 	const companion = new FarsightCompanion({
 		desktopControl,
 		ai,
-		presentTurn: async (turn) => {
-			turns.push(turn);
-		},
 		getWorkspaceCwd: () => options.cwd,
 		getActiveConversationId: () => activeSessionId,
 		conversation: {
@@ -97,7 +93,7 @@ function createCompanionHarness(options: {
 		locale: () => "zh",
 		openExternal: () => undefined,
 	});
-	return { companion, created, prompts, turns, getActiveSessionId: () => activeSessionId };
+	return { companion, created, prompts, getActiveSessionId: () => activeSessionId };
 }
 
 describe("Farsight suggestion card session flow", () => {
@@ -127,8 +123,6 @@ describe("Farsight suggestion card session flow", () => {
 		expect(harness.prompts).toHaveLength(1);
 		expect(harness.prompts[0]).toContain(SUGGESTION_TEXT);
 		expect(harness.getActiveSessionId()).toBe("session-open");
-		expect(harness.turns).toHaveLength(1);
-		expect(harness.turns[0]?.source).toBe("suggestion");
 	});
 
 	it("routes a coding suggestion through the session-scoped agent sender", async () => {
@@ -177,7 +171,5 @@ describe("Farsight suggestion card session flow", () => {
 		expect(harness.prompts[0]).toContain(SUGGESTION_TEXT);
 		expect(harness.getActiveSessionId()).toBe("session-new");
 		expect(record?.agentSessionPath).toBe("/sessions/new.jsonl");
-		expect(harness.turns[0]?.source).toBe("suggestion");
-		expect(harness.turns[0]?.status).toBe("done");
 	});
 });

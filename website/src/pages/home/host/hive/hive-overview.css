@@ -1,0 +1,502 @@
+/* 蜂巢概览：宿主高保真样式，独立模块，不依赖 cover.css 同名规则。 */
+
+.host-hive__view.host-hive__overview {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	gap: 22px;
+	min-height: 0;
+	overflow-y: auto;
+	padding: 8px 18px 14px;
+	box-sizing: border-box;
+	color: var(--host-fg, #dce0ea);
+}
+
+.host-hive__overview .host-hive__sr {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	margin: -1px;
+	padding: 0;
+	overflow: hidden;
+	clip: rect(0 0 0 0);
+	white-space: nowrap;
+	border: 0;
+}
+
+/* ---------- 目标卡 ---------- */
+
+.host-hive__overview .host-goal {
+	position: relative;
+	flex: none;
+	overflow: hidden;
+	padding: 14px 16px 16px;
+	border-radius: 12px;
+	background: var(--host-goal-bg, #f5b82e);
+	color: var(--host-goal-fg, #1b1720);
+}
+
+.host-hive__overview .host-goal::after {
+	content: none;
+}
+
+.host-hive__overview .host-goal__comb {
+	position: absolute;
+	right: -16px;
+	bottom: -20px;
+	width: 150px;
+	height: 100px;
+	pointer-events: none;
+}
+
+.host-hive__overview .host-goal__head {
+	position: relative;
+}
+
+.host-hive__overview .host-goal__label {
+	margin: 0;
+	font-size: 12px;
+	line-height: 16px;
+	font-weight: 500;
+	opacity: 0.7;
+}
+
+.host-hive__overview .host-goal__title {
+	margin: 6px 0 0;
+	font-size: 20px;
+	line-height: 1.35;
+	font-weight: 700;
+	letter-spacing: -0.01em;
+	overflow-wrap: anywhere;
+}
+
+.host-hive__overview .host-goal__row {
+	position: relative;
+	display: flex;
+	align-items: flex-end;
+	justify-content: space-between;
+	gap: 16px;
+	margin-top: 14px;
+}
+
+.host-hive__overview .host-goal__checks {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 4px;
+	min-width: 0;
+}
+
+.host-hive__overview .host-goal__count {
+	margin-left: auto;
+	padding-left: 4px;
+	font-size: 13px;
+	line-height: 18px;
+	font-weight: 600;
+	font-variant-numeric: tabular-nums;
+}
+
+.host-hive__overview .host-goal__bee {
+	display: inline-flex;
+	flex: none;
+	margin: -6px 0;
+	pointer-events: none;
+}
+
+.host-hive__overview .host-goal__bar {
+	position: relative;
+	height: 4px;
+	margin-top: 10px;
+	border-radius: 999px;
+	overflow: hidden;
+	background: rgba(27, 23, 32, 0.18);
+}
+
+.host-hive__overview .host-goal__bar span {
+	display: block;
+	height: 100%;
+	border-radius: 999px;
+	background: #1b1720;
+	transition: width 0.24s ease;
+}
+
+.host-hive__overview .host-goal__meta {
+	position: relative;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 4px 12px;
+	margin-top: 8px;
+	font-size: 11.5px;
+	line-height: 16px;
+	font-weight: 500;
+	opacity: 0.78;
+	font-variant-numeric: tabular-nums;
+}
+
+/* ---------- 六边形任务格 ---------- */
+
+.host-hive__overview .host-task-cell {
+	display: block;
+	flex: none;
+}
+
+.host-hive__overview .host-goal__cell {
+	width: 18px;
+	height: 18px;
+	opacity: 0.9;
+}
+
+.host-hive__overview .host-hive-task__cell {
+	width: 20px;
+	height: 20px;
+	margin-top: 0;
+	color: color-mix(in srgb, var(--host-fg, #dce0ea) 25%, transparent);
+}
+
+/* ---------- 任务列表 ---------- */
+
+.host-hive__overview .host-hive-tasks {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.host-hive__overview .host-task {
+	display: block;
+	min-height: 0;
+}
+
+.host-hive__overview .host-hive-task {
+	display: flex;
+	align-items: flex-start;
+	gap: 12px;
+	width: 100%;
+	padding: 8px;
+	border: 0;
+	border-radius: 8px;
+	background: transparent;
+	color: var(--host-fg, #dce0ea);
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+	outline: none;
+	transition: background-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.host-hive__overview .host-hive-task:hover {
+	background: color-mix(in srgb, var(--host-fg, #dce0ea) 5%, transparent);
+}
+
+.host-hive__overview .host-hive-task:focus-visible {
+	background: color-mix(in srgb, var(--host-fg, #dce0ea) 5%, transparent);
+	box-shadow: 0 0 0 2px color-mix(in oklab, var(--host-primary, #e0583c) 70%, transparent);
+}
+
+.host-hive__overview .host-hive-task.is-active {
+	background: color-mix(in oklab, var(--host-primary, #e0583c) 12%, transparent);
+}
+
+.host-hive__overview .host-task__label {
+	flex: 1;
+	min-width: 0;
+	font-size: 13px;
+	line-height: 20px;
+	font-weight: 500;
+	color: var(--host-fg, #dce0ea);
+	overflow-wrap: anywhere;
+}
+
+.host-hive__overview .host-hive-task.is-active .host-task__label {
+	font-weight: 600;
+}
+
+.host-hive__overview .host-task__owner {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	flex: none;
+	max-width: 36%;
+}
+
+.host-hive__overview .host-task__handle {
+	overflow: hidden;
+	font-family: var(--mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+	font-size: 12px;
+	line-height: 20px;
+	font-weight: 600;
+	color: color-mix(in oklab, var(--av, var(--host-muted, #8a90a0)) 72%, var(--host-fg, #dce0ea));
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* ---------- 工蜂详情 ---------- */
+
+.host-hive__overview .host-worker-detail {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+	padding: 0;
+	border-radius: 0;
+	background: transparent;
+}
+
+.host-hive__overview .host-worker-detail__head {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+}
+
+.host-hive__overview .host-worker-detail__avatar {
+	display: inline-flex;
+	flex: none;
+	padding: 0;
+	border: 0;
+	border-radius: 10px;
+	background: transparent;
+	cursor: pointer;
+	outline: none;
+	transition: transform 0.16s ease;
+}
+
+.host-hive__overview .host-worker-detail__avatar:hover {
+	transform: scale(1.05);
+}
+
+.host-hive__overview .host-worker-detail__avatar:focus-visible {
+	box-shadow: 0 0 0 2px color-mix(in oklab, var(--host-primary, #e0583c) 70%, transparent);
+}
+
+.host-hive__overview .host-worker-detail__who {
+	display: flex;
+	flex-direction: column;
+	gap: 1px;
+	flex: 1;
+	min-width: 0;
+}
+
+.host-hive__overview .host-worker-detail__who strong {
+	overflow: hidden;
+	font-size: 15px;
+	line-height: 20px;
+	font-weight: 600;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.host-hive__overview .host-worker-detail__who span {
+	overflow: hidden;
+	font-size: 12px;
+	line-height: 18px;
+	color: var(--host-muted, #8a90a0);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.host-hive__overview .host-worker-detail__toggle {
+	flex: none;
+	margin-left: auto;
+	height: 28px;
+	padding: 0 10px;
+	border: 0;
+	border-radius: 8px;
+	background: color-mix(in srgb, var(--host-fg, #dce0ea) 6%, transparent);
+	color: var(--host-fg, #dce0ea);
+	font: inherit;
+	font-size: 12px;
+	line-height: 1;
+	cursor: pointer;
+	outline: none;
+	transition: background-color 0.16s ease;
+}
+
+.host-hive__overview .host-worker-detail__toggle:hover {
+	background: color-mix(in srgb, var(--host-fg, #dce0ea) 10%, transparent);
+}
+
+.host-hive__overview .host-worker-detail__toggle:focus-visible {
+	box-shadow: 0 0 0 2px color-mix(in oklab, var(--host-primary, #e0583c) 70%, transparent);
+}
+
+.host-hive__overview .host-worker-detail__task {
+	margin: 0;
+	font-size: 15px;
+	line-height: 1.5;
+	font-weight: 600;
+	letter-spacing: -0.01em;
+	color: var(--host-fg, #dce0ea);
+	overflow-wrap: anywhere;
+}
+
+.host-hive__overview .host-worker-detail__progress {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+}
+
+.host-hive__overview .host-worker-detail__bar {
+	flex: 1;
+	height: 4px;
+	overflow: hidden;
+	border-radius: 999px;
+	background: color-mix(in srgb, var(--host-fg, #dce0ea) 10%, transparent);
+}
+
+.host-hive__overview .host-worker-detail__bar span {
+	display: block;
+	height: 100%;
+	border-radius: inherit;
+	background: linear-gradient(
+		90deg,
+		color-mix(in oklab, var(--host-primary, #e0583c) 78%, var(--host-goal-bg, #f5b82e)),
+		var(--host-goal-bg, #f5b82e)
+	);
+	transition: width 0.22s ease;
+}
+
+.host-hive__overview .host-worker-detail__stat {
+	flex: none;
+	font-size: 11.5px;
+	line-height: 16px;
+	color: var(--host-muted, #8a90a0);
+	font-variant-numeric: tabular-nums;
+}
+
+.host-hive__overview .host-worker-record {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	margin: 0;
+	padding: 8px 0 0;
+	list-style: none;
+	border-top: 1px solid color-mix(in srgb, var(--host-fg, #dce0ea) 8%, transparent);
+	font-size: 12px;
+	line-height: 1.45;
+	color: var(--host-muted, #8a90a0);
+}
+
+.host-hive__overview .host-worker-record li {
+	display: flex;
+	align-items: flex-start;
+	gap: 6px;
+}
+
+.host-hive__overview .host-worker-record li::before {
+	content: "";
+	flex: none;
+	width: 5px;
+	height: 5px;
+	margin-top: 6px;
+	border-radius: 50%;
+	background: var(--host-primary, #e0583c);
+}
+
+/* ---------- 成员栏 ---------- */
+
+.host-hive__overview .host-hive__team {
+	display: flex;
+	flex-direction: column;
+}
+
+.host-hive__overview .host-hive__heading {
+	margin: 0 0 8px;
+	font-size: 12px;
+	line-height: 16px;
+	color: var(--host-muted, #8a90a0);
+}
+
+.host-hive__overview .host-hive__members {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: flex-start;
+	gap: 6px;
+}
+
+.host-hive__overview .host-member {
+	display: inline-flex;
+	flex: none;
+	flex-direction: column;
+	align-items: center;
+	gap: 6px;
+	width: 58px;
+	padding: 0;
+	border: 0;
+	border-radius: 9px;
+	background: transparent;
+	color: var(--host-muted, #8a90a0);
+	font: inherit;
+	cursor: pointer;
+	outline: none;
+	transition: color 0.16s ease;
+}
+
+.host-hive__overview .host-member:hover,
+.host-hive__overview .host-member.is-active {
+	background: transparent;
+	color: var(--host-fg, #dce0ea);
+}
+
+.host-hive__overview .host-member__avatar {
+	position: relative;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	flex: none;
+	width: 44px;
+	height: 44px;
+	border-radius: 9px;
+}
+
+.host-hive__overview .host-member.is-active .host-member__avatar {
+	outline: 2px solid var(--host-primary, #e0583c);
+	outline-offset: 2px;
+}
+
+.host-hive__overview .host-member:focus-visible .host-member__avatar {
+	outline: 2px solid color-mix(in oklab, var(--host-primary, #e0583c) 70%, transparent);
+	outline-offset: 2px;
+}
+
+.host-hive__overview .host-member__name {
+	width: 100%;
+	overflow: hidden;
+	font-size: 11px;
+	line-height: 16px;
+	text-align: center;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	transition: color 0.16s ease;
+}
+
+.host-hive__overview .host-member.is-active .host-member__name {
+	font-weight: 600;
+	color: color-mix(in oklab, var(--av, var(--host-primary, #e0583c)) 72%, var(--host-fg, #dce0ea));
+}
+
+.host-hive__overview .host-member__all-tile {
+	overflow: hidden;
+	background: color-mix(in srgb, var(--host-fg, #dce0ea) 6%, transparent);
+}
+
+.host-hive__overview .host-member__huddle {
+	position: absolute;
+	display: inline-flex;
+}
+
+.host-hive__overview .host-member[data-state="retired"] .host-member__avatar {
+	opacity: 0.55;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.host-hive__overview .host-worker-detail__avatar,
+	.host-hive__overview .host-worker-detail__bar span {
+		transition: none;
+	}
+	.host-hive__overview .host-worker-detail__avatar:hover {
+		transform: none;
+	}
+}

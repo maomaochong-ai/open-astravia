@@ -12,7 +12,7 @@ vi.mock("@astravia-org/plugin-sdk", async () => ({
 	useTranslation: () => ({ locale: "zh", t: (key: string) => key }),
 }));
 
-vi.mock("@astravia-org/ui/button", () => ({
+vi.mock("@astravia-org/ui", () => ({
 	Button: ({ children, variant: _variant, size: _size, ...props }: { children?: ReactNode; variant?: string; size?: string; [key: string]: unknown }) => (
 		<button {...props}>{children}</button>
 	),

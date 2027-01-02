@@ -115,4 +115,134 @@ describe("FarsightBrowserBridge", () => {
 		);
 		await expect(bridge.navigate("https://www.bing.com/search?q=test")).rejects.toThrow("空白页");
 	});
+
+	it("keeps the interactive snapshot when reading page text fails", async () => {
+		const bridge = new FarsightBrowserBridge(
+			{
+				runtime: { status: async () => ({ phase: "ready" }), install: vi.fn() },
+				sessions: {
+					get: vi.fn(async (id: string) => ({ id, status: "ready" })),
+					create: vi.fn(async () => ({ id: "browser-1", status: "ready" })),
+					close: vi.fn(async () => undefined),
+				},
+				snapshot: vi.fn(async () => ({
+					sessionId: "browser-1",
+					revision: 2,
+					url: "https://example.com",
+					title: "Example",
+					content: '@e1 [link] "More"',
+				})),
+				readText: vi.fn(async () => {
+					throw new Error("read blocked");
+				}),
+			} as never,
+			t,
+		);
+		const context = await bridge.snapshot();
+		expect(context).toEqual({
+			kind: "managed",
+			url: "https://example.com",
+			title: "Example",
+			snapshot: '@e1 [link] "More"',
+		});
+	});
+
+	it("drops the stale session when a snapshot reports tab_gone and rebuilds on the next call", async () => {
+		const sessions = {
+			get: vi.fn(async (id: string) => ({ id, status: "ready" })),
+			create: vi
+				.fn()
+				.mockResolvedValueOnce({ id: "browser-old", status: "ready" })
+				.mockResolvedValueOnce({ id: "browser-new", status: "ready" }),
+			close: vi.fn(async () => undefined),
+		};
+		const snapshot = vi
+			.fn()
+			.mockRejectedValueOnce(new Error('Browser engine command failed: {"code":"tab_gone"}'))
+			.mockResolvedValueOnce({
+				sessionId: "browser-new",
+				revision: 3,
+				url: "https://example.com",
+				title: "Example",
+				content: "@e1 [link]",
+			});
+		const bridge = new FarsightBrowserBridge(
+			{
+				runtime: { status: async () => ({ phase: "ready" }), install: vi.fn() },
+				sessions,
+				snapshot,
+			} as never,
+			t,
+		);
+		expect(await bridge.snapshot()).toBeNull();
+		expect(sessions.close).toHaveBeenCalledWith("browser-old");
+		expect(bridge.hasSession()).toBe(false);
+		const context = await bridge.snapshot();
+		expect(sessions.create).toHaveBeenCalledTimes(2);
+		expect(context?.url).toBe("https://example.com");
+	});
+
+	it("recreates a managed session after close", async () => {
+		const sessions = {
+			get: vi.fn(async (id: string) => ({ id, status: "ready" })),
+			create: vi
+				.fn()
+				.mockResolvedValueOnce({ id: "browser-a", status: "ready" })
+				.mockResolvedValueOnce({ id: "browser-b", status: "ready" }),
+			close: vi.fn(async () => undefined),
+		};
+		const navigate = vi.fn(async (id: string) => state(id, "https://example.com"));
+		const bridge = new FarsightBrowserBridge(
+			{
+				runtime: { status: async () => ({ phase: "ready" }), install: vi.fn() },
+				sessions,
+				navigate,
+			} as never,
+			t,
+		);
+		await bridge.navigate("https://example.com");
+		expect(bridge.hasSession()).toBe(true);
+		expect(bridge.currentUrl).toBe("https://example.com");
+		await bridge.close();
+		expect(bridge.hasSession()).toBe(false);
+		expect(bridge.currentUrl).toBeNull();
+		expect(sessions.close).toHaveBeenCalledWith("browser-a");
+		await bridge.navigate("https://example.com");
+		expect(sessions.create).toHaveBeenCalledTimes(2);
+		expect(navigate).toHaveBeenLastCalledWith("browser-b", "https://example.com");
+	});
+
+	it("drops a stale session when an action reports tab_gone without retrying the action", async () => {
+		const sessions = {
+			get: vi.fn(async (id: string) => ({ id, status: "ready" })),
+			create: vi
+				.fn()
+				.mockResolvedValueOnce({ id: "browser-old", status: "ready" })
+				.mockResolvedValueOnce({ id: "browser-new", status: "ready" }),
+			close: vi.fn(async () => undefined),
+		};
+		const act = vi.fn().mockRejectedValueOnce(new Error('Browser engine command failed: {"code":"tab_gone"}'));
+		const bridge = new FarsightBrowserBridge(
+			{
+				runtime: { status: async () => ({ phase: "ready" }), install: vi.fn() },
+				sessions,
+				act,
+				snapshot: vi.fn(async () => ({
+					sessionId: "browser-new",
+					revision: 5,
+					url: "https://example.com",
+					title: "Example",
+					content: "@e1 [link]",
+				})),
+			} as never,
+			t,
+		);
+		await expect(bridge.act({ type: "back" })).rejects.toThrow("tab_gone");
+		expect(act).toHaveBeenCalledTimes(1);
+		expect(sessions.close).toHaveBeenCalledWith("browser-old");
+		expect(bridge.hasSession()).toBe(false);
+		const context = await bridge.snapshot();
+		expect(sessions.create).toHaveBeenCalledTimes(2);
+		expect(context?.url).toBe("https://example.com");
+	});
 });

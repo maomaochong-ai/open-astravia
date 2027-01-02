@@ -150,7 +150,8 @@
 		"notRunning": "蜂群暂停或已结束，消息没有发出",
 		"unknownWorker": "找不到这只工蜂",
 		"retiredWorker": "这只工蜂已经退役",
-		"directMessageFailed": "没能发给 @{{worker}}"
+		"directMessageFailed": "没能发给 @{{worker}}",
+		"landConflict": "@{{worker}} 的改动与你的目录冲突（{{files}}），没有落地。请先在落地记录里逐个处理，或选择全部丢弃。"
 	},
 	"landingLog": {
 		"files_other": "{{count}} 个文件",

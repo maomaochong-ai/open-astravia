@@ -594,6 +594,14 @@ describe("greenfield runtime kernel", () => {
 			"message.appended",
 			"turn.completed",
 		]);
+		// 成功压缩由 context.compacted 映射出唯一一条 compaction.end；不能再发一条
+		// 同名 observation，否则对话区会出现两行重复的「上下文已压缩」。
+		expect((harness.eventSink as CollectingEventSink).events).not.toContainEqual(
+			expect.objectContaining({
+				type: "session.observation",
+				observation: expect.objectContaining({ type: "compaction.end", success: true }),
+			}),
+		);
 	});
 
 	it("publishes a failed compaction observation when the prepared record cannot be persisted", async () => {

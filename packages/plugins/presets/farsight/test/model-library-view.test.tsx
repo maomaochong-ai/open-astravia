@@ -143,7 +143,7 @@ describe("ModelLibraryView", () => {
 		const whisperCard = container.querySelector('[data-model-id="whisper-base"]') as HTMLElement;
 		fireEvent.click(within(whisperCard).getByRole("button", { name: "下载" }));
 
-vi.mock("@astravia-org/ui/button-group", () => ({
+vi.mock("@astravia-org/ui", () => ({
 	ButtonGroup: ({ children, ...props }: React.ComponentProps<"div">) => (
 		<div data-slot="button-group" {...props}>
 			{children}

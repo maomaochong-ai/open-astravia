@@ -9,6 +9,7 @@ import {
 	inlineFilePreviewAtom,
 	inlineFilePreviewContextReadonlyAtom,
 	openFileInActivityWorkspaceAtom,
+	openFilePreviewTabAtom,
 	openInlineFilePreviewAtom,
 	openReferencedFileAtom,
 } from "./file-preview-atoms";
@@ -16,6 +17,7 @@ import {
 	standaloneActivityByScopeAtom,
 	standaloneActivityHostAtom,
 	standaloneActivityViewAtom,
+	standaloneAddableTabsAtom,
 } from "./standalone-activity-atoms";
 
 const source = "/docs/guide.md";
@@ -42,6 +44,33 @@ describe("openFileInActivityWorkspaceAtom", () => {
 			items: [{ name: "待办清单.md", path: "/project/待办清单.md" }],
 			index: 0,
 		});
+	});
+});
+
+describe("openFilePreviewTabAtom", () => {
+	it("opens the preview tab on the standalone tab bar and focuses it instead of leaving it in the plus menu", () => {
+		const store = createStore();
+		const workspaceId = "/project";
+		const tabKey = "file-preview:/project/a.ts";
+		store.set(standaloneActivityHostAtom, {
+			scope: "session-a",
+			workspaceId,
+			tabs: [
+				{ key: "file", label: "Files" },
+				{ key: tabKey, label: "a.ts" },
+			],
+			offBar: [],
+		});
+		store.set(
+			standaloneActivityByScopeAtom,
+			new Map([["session-a", { enabled: true, keys: ["file"], active: "file" }]]),
+		);
+
+		store.set(openFilePreviewTabAtom, { workspaceId, path: "/project/a.ts", name: "a.ts" });
+
+		expect(store.get(standaloneActivityViewAtom).tabs.map((tab) => tab.key)).toEqual(["file", tabKey]);
+		expect(store.get(standaloneActivityViewAtom).active).toBe(tabKey);
+		expect(store.get(standaloneAddableTabsAtom).map((tab) => tab.key)).not.toContain(tabKey);
 	});
 });
 

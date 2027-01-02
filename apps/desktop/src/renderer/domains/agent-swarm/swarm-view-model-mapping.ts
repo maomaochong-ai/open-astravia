@@ -144,14 +144,27 @@ function toBoardPostView(
 	};
 }
 
-function workerBrief(session: SwarmSessionDocument, worker: SwarmWorker): string | null {
+/** 蜂后给每只工蜂的第一条派工说明；一次遍历建表，避免按工蜂数反复扫描整块留言板。 */
+function coordinatorBriefs(session: SwarmSessionDocument): ReadonlyMap<string, string> {
+	const briefs = new Map<string, string>();
 	for (const post of session.board) {
+		if (post.system) continue;
 		if (post.source && post.source !== "model") continue;
 		if (post.authorWorkerId !== session.coordinator.id) continue;
-		if (!(post.to ?? []).includes(worker.handle)) continue;
-		if (post.system) continue;
-		return post.text;
+		for (const recipient of post.to ?? []) {
+			if (!briefs.has(recipient)) briefs.set(recipient, post.text);
+		}
 	}
+	return briefs;
+}
+
+function workerBrief(
+	session: SwarmSessionDocument,
+	worker: SwarmWorker,
+	briefs: ReadonlyMap<string, string>,
+): string | null {
+	const brief = briefs.get(worker.handle);
+	if (brief !== undefined) return brief;
 	const task = session.tasks.find((candidate) => candidate.assignedWorkerId === worker.id);
 	return task?.objective ?? null;
 }
@@ -163,6 +176,7 @@ function workerBrief(session: SwarmSessionDocument, worker: SwarmWorker): string
 export function swarmViewModelFromDocument(session: SwarmSessionDocument, now: number = Date.now()): SwarmViewModel {
 	const coordinatorId = session.coordinator.id;
 	const workerIdOf = (authorId: string): string => (authorId === coordinatorId ? SWARM_COORDINATOR_ID : authorId);
+	const briefs = coordinatorBriefs(session);
 	const workers: SwarmWorkerView[] = session.workers.map((worker, index) => {
 		const todos = workerTodos(worker);
 		return {
@@ -177,7 +191,7 @@ export function swarmViewModelFromDocument(session: SwarmSessionDocument, now: n
 					: null,
 			todos,
 			title: worker.title ?? null,
-			brief: workerBrief(session, worker),
+			brief: workerBrief(session, worker, briefs),
 			costUsd: 0,
 			unlandedFiles: worker.unlandedFiles ?? 0,
 			...(worker.paths?.length ? { sharedPaths: worker.paths } : {}),

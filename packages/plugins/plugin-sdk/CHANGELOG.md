@@ -4,6 +4,14 @@ All notable changes to `@astravia-org/plugin-sdk` are documented in this file.
 
 ## [Unreleased]
 
+- **破坏性变更**：移除 `ctx.conversation.presentTurn` 及 `PluginConversationTurn*`、`PluginConversationTurnRecordRef`、`PresentPluginConversationTurnOptions` 类型与导出（需要 SDK `^0.4.0` / Plugin API `^2.33.0`）。对话区不再接受插件自造的结果卡片；语音/任务结果应走宿主标准用户消息 + Agent 回复 + 工具调用行，过程与审计留在插件活动面板/记录页。宿主同时删除结果卡片渲染、事件与历史元数据读取；`ctx.ui.registerRecordView` / `openRecordView` 继续可用。迁移：删除 `presentTurn` 调用，把文本通过 `ctx.conversation.sendPrompt` 发出或改用 `ctx.agent.registerTool` 的工具卡。
+
+
+- 新增 `ctx.speech.cancelSpeak()`，需要 Plugin API `^2.32.0` 与 `speech.input` 权限：打断当前正在进行的系统语音播报，供全双工 barge-in 使用；旧宿主没有该方法，调用前判空。
+
+- 宿主语音识别改为多会话隔离：`ctx.speech.start()` 每次返回独立的 `sessionId`（此前已有会话时直接把同一个 id 返回给第二个调用者，导致宿主输入栏与插件同时听写时音频串流、转写互写、一方 stop 打断另一方）；`pushAudio`/`stop`/`cancel` 只作用于传入的会话，`stop`/`cancel` 超时后仍会清理会话状态，避免卡死后续 `start()`。`status` 事件改为聚合状态（仍有其他会话时保持 `listening`），停止自己的会话以 `stop()` resolve 为准。类型与 `pluginApiVersion` 不变。
+
+
 - 新增 `ctx.speech.speak(text)`，需要 Plugin API `^2.31.0` 与 `speech.input` 权限：插件调用宿主系统语音合成播报简短回复（Windows 使用 System.Speech，macOS 使用 `say`，Linux 使用 `spd-say`/`espeak`），新播报会打断旧播报；旧宿主没有该方法，使用前判空或回退到浏览器语音。
 
 - `PluginRecordViewProps` 新增 `renderMessageList(messages)`，需要 Plugin API `^2.31.0`：记录页用宿主会话的消息列表渲染用户/助手消息（气泡、Markdown、流式阶段与滚动），插件不再自己画消息卡片。

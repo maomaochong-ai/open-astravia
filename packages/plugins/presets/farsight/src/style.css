@@ -334,6 +334,28 @@
 		transition: background-color 140ms ease, color 140ms ease;
 	}
 
+	.farsight-mode-pill {
+		border: 0;
+		background: color-mix(in srgb, var(--foreground) 6%, transparent);
+		color: var(--muted-foreground);
+		transition: background-color 140ms ease, color 140ms ease, transform 140ms ease;
+	}
+
+	.farsight-mode-pill:hover {
+		background: color-mix(in srgb, var(--foreground) 10%, transparent);
+		color: var(--foreground);
+	}
+
+	.farsight-mode-pill:active {
+		transform: scale(0.96);
+	}
+
+	.farsight-mode-pill.is-active {
+		background: color-mix(in srgb, var(--primary) 18%, transparent);
+		color: var(--primary);
+		box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--primary) 35%, transparent);
+	}
+
 	.farsight-chip[aria-pressed="true"] {
 		background: color-mix(in srgb, var(--primary) 15%, transparent);
 		color: var(--primary);
@@ -414,129 +436,20 @@
 			transform: translateY(0) scale(1);
 		}
 	}
+}
 
-	.farsight-ear-stage {
-		background:
-			radial-gradient(circle at 50% 42%, rgba(45, 212, 191, 0.22), transparent 44%),
-			radial-gradient(circle at 12% 6%, rgba(129, 140, 248, 0.28), transparent 46%),
-			linear-gradient(145deg, #12163a 0%, #0b1028 52%, #061521 100%);
-		box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.09);
-	}
-
-	.farsight-ear-glow {
-		position: absolute;
-		left: 50%;
-		top: 47%;
-		width: 180px;
-		height: 180px;
-		transform: translate(-50%, -50%);
-		border-radius: 9999px;
-		background: radial-gradient(circle, rgba(45, 212, 191, 0.26), rgba(59, 130, 246, 0.08) 48%, transparent 72%);
-		filter: blur(6px);
-		opacity: 0.55;
-		transition: opacity 0.4s ease;
-	}
-
-	.farsight-ear-stage.is-listening .farsight-ear-glow {
-		opacity: 1;
-		animation: farsight-ear-breathe 2.4s ease-in-out infinite;
-	}
-
-	.farsight-ear-ripple {
-		position: absolute;
-		left: 50%;
-		top: 47%;
-		width: 112px;
-		height: 112px;
-		margin-left: -56px;
-		margin-top: -56px;
-		border-radius: 9999px;
-		border: 1px solid rgba(103, 232, 249, 0.42);
-		opacity: 0;
-		pointer-events: none;
-	}
-
-	.farsight-ear-stage.is-listening .farsight-ear-ripple {
-		animation: farsight-ear-sonar 3s ease-out infinite;
-	}
-
-	.farsight-ear-stage.is-listening .farsight-ear-ripple-b {
-		animation-delay: 1s;
-	}
-
-	.farsight-ear-stage.is-listening .farsight-ear-ripple-c {
-		animation-delay: 2s;
-	}
-
-	.farsight-ear-core {
-		box-shadow:
-			0 0 0 1px rgba(165, 243, 252, 0.36),
-			0 0 28px rgba(45, 212, 191, 0.4);
-	}
-
-	.farsight-ear-stage.is-listening .farsight-ear-core {
-		animation: farsight-ear-core 2s ease-in-out infinite;
-	}
-
-	.farsight-ear-link {
-		stroke-dashoffset: 0;
-		opacity: 0.45;
-	}
-
-	.farsight-ear-stage.is-listening .farsight-ear-link {
-		opacity: 0.9;
-		animation: farsight-ear-flow 1.4s linear infinite;
-	}
-
-	.farsight-ear-node {
-		clip-path: polygon(25% 4%, 75% 4%, 100% 50%, 75% 96%, 25% 96%, 0 50%);
-		background: rgba(255, 255, 255, 0.075);
-		filter: drop-shadow(0 0 0 rgba(103, 232, 249, 0));
-		transition:
-			background-color 0.25s ease,
-			color 0.25s ease,
-			filter 0.25s ease;
-	}
-
-	.farsight-ear-node.is-active {
-		background: linear-gradient(145deg, rgba(103, 232, 249, 0.26), rgba(99, 102, 241, 0.2));
-		filter: drop-shadow(0 0 10px rgba(103, 232, 249, 0.28));
-	}
-
-	@keyframes farsight-ear-sonar {
-		0% {
-			transform: scale(0.9);
-			opacity: 0.7;
-		}
-		100% {
-			transform: scale(2.15);
-			opacity: 0;
-		}
-	}
-
-	@keyframes farsight-ear-flow {
-		to {
-			stroke-dashoffset: -20;
-		}
-	}
-
-	@keyframes farsight-ear-breathe {
-		0%,
-		100% {
-			transform: translate(-50%, -50%) scale(0.96);
-		}
-		50% {
-			transform: translate(-50%, -50%) scale(1.08);
-		}
-	}
-
-	@keyframes farsight-ear-core {
-		0%,
-		100% {
-			transform: scale(1);
-		}
-		50% {
-			transform: scale(1.06);
-		}
+@media (prefers-reduced-motion: reduce) {
+	[data-farsight-panel],
+	[data-farsight-panel] *,
+	[data-farsight-capsule],
+	[data-farsight-capsule] *,
+	[data-farsight-guide-overlay],
+	[data-farsight-guide-overlay] *,
+	[data-farsight-cursor-overlay],
+	[data-farsight-cursor-overlay] *,
+	[data-farsight-listening],
+	[data-farsight-listening] * {
+		animation: none !important;
+		transition: none !important;
 	}
 }

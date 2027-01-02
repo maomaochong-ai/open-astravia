@@ -39,6 +39,21 @@ describe("historyPage", () => {
 		expect(firstPage.nextBefore).toBe(firstPage.start);
 	});
 
+	it("超长单回合不会被整段塞进一页，并给出续接的回合段号", () => {
+		const history = [
+			message("u0", "t0", "user"),
+			message("a0", "t0", "assistant"),
+			message("u1", "t1", "user"),
+			...Array.from({ length: 500 }, (_, index) => message(`a1-${index}`, "t1", "assistant")),
+		];
+		const page = historyPage(history, undefined, 160);
+		expect(page.items.length).toBeLessThanOrEqual(320);
+		expect(page.items.length).toBeGreaterThan(0);
+		expect(page.nextBefore).not.toBeNull();
+		// 页从 t1 的助手条目中间开始：t1 在页前已有 1 条用户消息，段号必须从 1 续上。
+		expect(page.turnSegments).toEqual({ t1: 1 });
+	});
+
 	it("限制页大小并向前推进 before 游标", () => {
 		const history = Array.from({ length: 90 }, (_, index) =>
 			message(`m${index}`, `t${Math.floor(index / 2)}`, index % 2 === 0 ? "user" : "assistant"),

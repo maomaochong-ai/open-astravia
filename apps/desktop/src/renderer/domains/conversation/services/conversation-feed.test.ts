@@ -285,6 +285,26 @@ describe("conversation feed", () => {
 		expect(state.items.at(-1)?.id).toBe("assistant:t1:1");
 	});
 
+	it("shows a guided queued message immediately and clears its pending guide marker when appended", () => {
+		const queued = { ...optimisticUser("u2", "guide me"), guidePending: false };
+		const guided = reduce(
+			freshFeed(),
+			events(turnStarted("t1", 10)),
+			{ type: "user.queued", runtimeId: RUNTIME, message: queued },
+			{ type: "user.guided", runtimeId: RUNTIME, message: { ...queued, guidePending: true } },
+		);
+		expect(guided.queuedUsers).toEqual([]);
+		const guidedUser = guided.items.find((item) => item.id === "u2");
+		expect(guidedUser).toMatchObject({ kind: "user", guidePending: true });
+
+		const committed = reduce(guided, events(userAppended("t1", "u2", "guide me", 20)));
+		expect(committed.items.find((item) => item.id === "u2")).toMatchObject({
+			kind: "user",
+			deliveryPhase: "completed",
+			guidePending: undefined,
+		});
+	});
+
 	it("keeps renderer-only items after the item they followed when history arrives", () => {
 		const durable = fullHistoryToChat([
 			{

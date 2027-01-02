@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { AGENT_SWARM_SCHEMA_VERSION, type SwarmSessionDocument } from "@astravia/agent-swarm";
-import { cleanup, renderHook, waitFor } from "@testing-library/react";
+import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { type ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ActivityPanelContextProvider } from "../registry/context";
@@ -71,6 +71,57 @@ describe("activity panel swarm tab from history", () => {
 		});
 		const meta = renderHook(() => swarmTabDefinition.useMeta(), { wrapper });
 		await waitFor(() => expect(meta.result.current).toMatchObject({ label: "tab", badge: 1 }));
+	});
+
+	it("does not rerender the tab badge when only a board post arrives", async () => {
+		let push: ((session: SwarmSessionDocument) => void) | undefined;
+		const doc = oldSwarm({
+			status: "running",
+			workers: [{ id: "worker-1", handle: "builder", sessionId: "w1", state: "running" }],
+		});
+		Object.defineProperty(window, "astravia", {
+			configurable: true,
+			value: {
+				agentSwarm: {
+					findByCoordinator: vi.fn(async () => doc),
+					subscribe: vi.fn(async (_id: string, handler: (session: SwarmSessionDocument) => void) => {
+						push = handler;
+						return () => undefined;
+					}),
+					subscribeCoordinator: vi.fn(async () => () => undefined),
+				},
+			},
+		});
+		let renders = 0;
+		const meta = renderHook(
+			() => {
+				renders += 1;
+				return swarmTabDefinition.useMeta();
+			},
+			{ wrapper },
+		);
+		await waitFor(() => expect(meta.result.current).toMatchObject({ label: "tab", badge: 1 }));
+		const before = renders;
+		act(() =>
+			push?.({
+				...doc,
+				updatedAt: 9,
+				board: [
+					{
+						id: "post-1",
+						seq: 1,
+						authorWorkerId: "worker-1",
+						text: "progress update",
+						intent: "inform",
+						to: ["coordinator"],
+						source: "model",
+						timestamp: 5,
+					},
+				],
+			}),
+		);
+		expect(renders).toBe(before);
+		expect(meta.result.current).toMatchObject({ label: "tab", badge: 1 });
 	});
 
 	it("stays hidden when the session has no swarm", async () => {

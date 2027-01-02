@@ -79,13 +79,22 @@ function projectSessionResult(
 	return forRenderer(result as SwarmSessionDocument);
 }
 
+/** 同一次状态更新会被多个订阅者/查询重复投影，按原始文档对象缓存结果。 */
+const rendererProjectionCache = new WeakMap<SwarmSessionDocument, SwarmSessionDocument>();
+
 function forRenderer(session: SwarmSessionDocument): SwarmSessionDocument {
+	const cached = rendererProjectionCache.get(session);
+	if (cached) return cached;
 	const workers = session.workers.map(stripWorkerSnapshot);
 	const landings = session.landings?.map(stripLandingSnapshots);
 	const workersChanged = workers.some((worker, index) => worker !== session.workers[index]);
 	const landingsChanged = landings?.some((landing, index) => landing !== session.landings?.[index]) ?? false;
-	if (!workersChanged && !landingsChanged) return session;
-	return { ...session, workers, ...(landings === undefined ? {} : { landings }) };
+	const projected =
+		!workersChanged && !landingsChanged
+			? session
+			: { ...session, workers, ...(landings === undefined ? {} : { landings }) };
+	rendererProjectionCache.set(session, projected);
+	return projected;
 }
 
 function requiredString(value: unknown, field: string): string {
@@ -216,12 +225,28 @@ export function registerAgentSwarmIpc(): () => void {
 		swarmSessionService.deleteSession(requiredString(id, "sessionId")),
 	);
 	ipcMain.handle(CHANNELS.ABORT, (_event, id: unknown) => swarmSessionService.abort(requiredString(id, "sessionId")));
-	ipcMain.handle(CHANNELS.PAUSE, (_event, id: unknown) =>
-		projectSessionResult(swarmSessionService.pause(requiredString(id, "sessionId"))),
-	);
-	ipcMain.handle(CHANNELS.RESUME, (_event, id: unknown) =>
-		projectSessionResult(swarmSessionService.resume(requiredString(id, "sessionId"))),
-	);
+	ipcMain.handle(CHANNELS.PAUSE, async (_event, id: unknown) => {
+		const sessionId = requiredString(id, "sessionId");
+		try {
+			const next = await projectSessionResult(swarmSessionService.pause(sessionId));
+			log.info("swarm pause completed", { swarmSessionId: sessionId, status: next.status });
+			return next;
+		} catch (error) {
+			log.error("swarm pause failed", { swarmSessionId: sessionId, error: errorMessage(error) });
+			throw error;
+		}
+	});
+	ipcMain.handle(CHANNELS.RESUME, async (_event, id: unknown) => {
+		const sessionId = requiredString(id, "sessionId");
+		try {
+			const next = await projectSessionResult(swarmSessionService.resume(sessionId));
+			log.info("swarm resume completed", { swarmSessionId: sessionId, status: next.status });
+			return next;
+		} catch (error) {
+			log.error("swarm resume failed", { swarmSessionId: sessionId, error: errorMessage(error) });
+			throw error;
+		}
+	});
 	ipcMain.handle(CHANNELS.LAND, (_event, id: unknown, worker: unknown) => {
 		if (worker !== undefined && (typeof worker !== "string" || worker.trim().length === 0)) {
 			throw new Error("worker must be a non-empty string when provided");
@@ -293,11 +318,45 @@ export function registerAgentSwarmIpc(): () => void {
 		const sessionId = requiredString(id, "sessionId");
 		const trimmedSummary = typeof summary === "string" && summary.trim() ? summary.trim() : undefined;
 		const parsedChoice = parseEndChoice(choice);
-		return projectSessionResult(swarmSessionService.endSwarm(sessionId, trimmedSummary, parsedChoice));
+		const choiceKind = parsedChoice?.kind ?? "none";
+		return Promise.resolve(
+			projectSessionResult(swarmSessionService.endSwarm(sessionId, trimmedSummary, parsedChoice)),
+		).then(
+			(next) => {
+				log.info("swarm end completed", { swarmSessionId: sessionId, status: next.status, choice: choiceKind });
+				return next;
+			},
+			(error: unknown) => {
+				log.error("swarm end failed", {
+					swarmSessionId: sessionId,
+					choice: choiceKind,
+					error: errorMessage(error),
+				});
+				throw error;
+			},
+		);
 	});
 	ipcMain.handle(CHANNELS.RESUME_AFTER_RESTART, (_event, id: unknown, decision: unknown) => {
 		if (decision !== "continue" && decision !== "end") throw new Error("decision must be continue or end");
-		return projectSessionResult(swarmSessionService.resumeAfterRestart(requiredString(id, "sessionId"), decision));
+		const sessionId = requiredString(id, "sessionId");
+		return Promise.resolve(projectSessionResult(swarmSessionService.resumeAfterRestart(sessionId, decision))).then(
+			(next) => {
+				log.info("swarm resume-after-restart completed", {
+					swarmSessionId: sessionId,
+					decision,
+					status: next.status,
+				});
+				return next;
+			},
+			(error: unknown) => {
+				log.error("swarm resume-after-restart failed", {
+					swarmSessionId: sessionId,
+					decision,
+					error: errorMessage(error),
+				});
+				throw error;
+			},
+		);
 	});
 	ipcMain.handle(CHANNELS.LIST_EARLIER, (_event, coordinatorSessionId: unknown, excludeSwarmId: unknown) => {
 		if (excludeSwarmId !== undefined && (typeof excludeSwarmId !== "string" || !excludeSwarmId.trim())) {

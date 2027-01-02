@@ -45,6 +45,49 @@ describe("mapKernelEventToSessionEvents identity contract", () => {
 		});
 	});
 
+	it("keeps the user message identity on queued entries and drops internal control entries", () => {
+		const events = mapKernelEventToSessionEvents({
+			type: "queue.changed",
+			sessionId: "session-1",
+			timestamp: 20,
+			snapshot: {
+				paused: false,
+				entries: [
+					{
+						id: "queue-1",
+						behavior: "followUp",
+						input: { request: { payload: { messageId: "user-1" }, displayText: "first" } },
+					},
+					{
+						id: "queue-2",
+						behavior: "steer",
+						input: {
+							message: { role: "user", content: "second", timestamp: 0 },
+							messageId: "user-2",
+						},
+					},
+					{
+						id: "queue-3",
+						behavior: "followUp",
+						input: { request: { payload: {}, displayText: "internal" } },
+						internal: true,
+					},
+				],
+			},
+		});
+
+		expect(events).toHaveLength(1);
+		expect(events[0]).toMatchObject({
+			type: "queue.changed",
+			paused: false,
+			entries: [
+				{ id: "queue-1", behavior: "followUp", displayText: "first", messageId: "user-1" },
+				{ id: "queue-2", behavior: "steer", displayText: "second", messageId: "user-2" },
+			],
+		});
+		expect((events[0] as { entries: unknown[] }).entries).toHaveLength(2);
+	});
+
 	it("publishes context shown to the user with its Turn, and keeps model-only context private", () => {
 		const shown = mapKernelEventToSessionEvents({
 			type: "context.appended",

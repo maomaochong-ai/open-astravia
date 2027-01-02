@@ -10,7 +10,7 @@ import { useParams } from "@tanstack/react-router";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { fullHistoryToChat } from "../services/chat-service";
+import { fullHistoryToChatAsync } from "../services/chat-service";
 import { applyViewerHistoryDelta } from "../services/viewer-history-delta";
 import {
 	getViewerPreview,
@@ -118,7 +118,9 @@ export function useSessionViewerPageModel(): SessionViewerPageModel {
 			try {
 				const initial = await window.astravia.session.openViewer(path);
 				if (cancelled) return;
-				const next = fullHistoryToChat(initial.history);
+				// 大记录页的历史映射分片让出主线程，避免打开长记录时整页卡住。
+				const next = await fullHistoryToChatAsync(initial.history);
+				if (cancelled) return;
 				setViewerPreview(path, next, { complete: true });
 				setMessages(next);
 				await subscribe();

@@ -161,7 +161,6 @@ export function useActivityTabDefinitions({
 			string,
 			{
 				readonly workspaceId: string;
-				readonly cwd: string | null;
 				readonly name: string;
 				readonly index: number;
 				readonly definition: ActivityTabDefinition;
@@ -190,16 +189,14 @@ export function useActivityTabDefinitions({
 				if (
 					cached &&
 					cached.workspaceId === resolvedWorkspaceId &&
-					cached.cwd === cwd &&
 					cached.name === tab.name &&
 					cached.index === index
 				) {
 					return cached.definition;
 				}
-				const definition = createFilePreviewTabDefinition(resolvedWorkspaceId, tab, index, cwd);
+				const definition = createFilePreviewTabDefinition(resolvedWorkspaceId, tab, index);
 				previewCache.set(cacheKey, {
 					workspaceId: resolvedWorkspaceId,
-					cwd,
 					name: tab.name,
 					index,
 					definition,

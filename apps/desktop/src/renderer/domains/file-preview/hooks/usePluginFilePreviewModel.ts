@@ -1,5 +1,6 @@
 import type { PluginFilePreviewContribution, PluginPreviewFile } from "@astravia-org/plugin-sdk";
 import type { FilePreviewItem } from "@astravia-org/theme-ui/file-preview";
+import { subscribeDirChanged } from "@shared/lib/dir-change-events";
 import { useMemo } from "react";
 
 const MIME_BY_EXTENSION: Record<string, string> = {
@@ -105,7 +106,7 @@ export function usePluginFilePreviewModel(
 				const slash = Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\"));
 				const dir = slash > 0 ? path.slice(0, slash) : path;
 				void window.astravia.fs.watchDir(dir);
-				const unsub = window.astravia.fs.onDirChanged((changed) => {
+				const unsub = subscribeDirChanged((changed) => {
 					if (changed === dir) listener();
 				});
 				return {

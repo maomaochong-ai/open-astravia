@@ -15,12 +15,12 @@ describe("FileSwarmSnapshotStore", () => {
 		await rm(directory, { recursive: true, force: true });
 	});
 
-	it("stores a snapshot once per content and loads it back from a new store instance", () => {
+	it("stores a snapshot once per content and loads it back from a new store instance", async () => {
 		const store = new FileSwarmSnapshotStore(directory);
 		const snapshot = { files: { "src/a.ts": "export const a = 1;" } };
-		const ref = store.save(snapshot);
-		expect(store.save(snapshot)).toBe(ref);
-		expect(store.save({ files: { ...snapshot.files } })).toBe(ref);
+		const ref = await store.save(snapshot);
+		expect(await store.save(snapshot)).toBe(ref);
+		expect(await store.save({ files: { ...snapshot.files } })).toBe(ref);
 
 		const reloaded = new FileSwarmSnapshotStore(directory).load(ref);
 		expect(reloaded?.files).toEqual(snapshot.files);

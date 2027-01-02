@@ -800,7 +800,9 @@ export class FileConversationRepository
 	): Promise<number> {
 		if (size <= offset) return offset;
 		const decoder = new StringDecoder("utf8");
-		let pendingText = "";
+		// 单行可能横跨很多个 256KB 块（旧版蜂群快照单行可达数百 MB）。
+		// 用片段数组累积，避免每块都与尚未闭合的整行做字符串拼接与 lastIndexOf。
+		const pendingChunks: string[] = [];
 		let position = offset;
 
 		while (position < size) {
@@ -816,19 +818,22 @@ export class FileConversationRepository
 			position += filled;
 			prefixHash.update(buffer.subarray(0, filled));
 
-			const text = pendingText + decoder.write(buffer.subarray(0, filled));
-			const boundary = text.lastIndexOf("\n");
+			const piece = decoder.write(buffer.subarray(0, filled));
+			const boundary = piece.lastIndexOf("\n");
 			if (boundary >= 0) {
-				appendConversationFileText(accumulator, text.slice(0, boundary + 1), sessionId);
-				pendingText = text.slice(boundary + 1);
-			} else {
-				pendingText = text;
+				pendingChunks.push(piece.slice(0, boundary + 1));
+				appendConversationFileText(accumulator, pendingChunks.join(""), sessionId);
+				pendingChunks.length = 0;
+				const rest = piece.slice(boundary + 1);
+				if (rest.length > 0) pendingChunks.push(rest);
+			} else if (piece.length > 0) {
+				pendingChunks.push(piece);
 			}
 			if (position < size) await yieldToEventLoop();
 		}
 
 		// 尾部不完整时仍交给解析器报既有错误，不静默截断。
-		const tail = pendingText + decoder.end();
+		const tail = pendingChunks.join("") + decoder.end();
 		if (tail.length > 0) appendConversationFileText(accumulator, tail, sessionId);
 		// 偏移按实际读到的字节推进：重编码后的字节数在尾部多字节字符被截断时会多算 1–2 字节，
 		// 下次就会从记录中间开始解析，把截断伪装成文件损坏。

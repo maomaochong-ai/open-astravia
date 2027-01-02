@@ -1,17 +1,12 @@
 import type { PluginDesktopElement as DesktopElement } from "@astravia-org/plugin-sdk";
 import { browserGoalUrl, parseBrowserGoal } from "./browser-session";
-import { type FarsightCommand, GUIDE_SAFE_VERBS } from "./commands";
-import { matchInstantCommand } from "./instant-commands";
+import { assessCommandRisk, type FarsightCommand, GUIDE_SAFE_VERBS } from "./commands";
 import type { FarsightMode } from "./model";
 
 export interface QuickRuleMatch {
 	commands: FarsightCommand[];
 	reply: string;
 }
-
-/** 子句连接词：中英文顺序连接词与分句标点。 */
-const CLAUSE_SEPARATOR_RE =
-	/[，,；;]?\s*(?:(?:然后|接着|随后|之后|并且|同时)\s*|\b(?:and\s+then|after\s+that|then|next)\b\s*)|[，,；;]\s*(?:再\s*)?/i;
 
 function isZh(locale: string): boolean {
 	return !locale || locale.toLowerCase().startsWith("zh");
@@ -24,25 +19,21 @@ function normalizeClause(raw: string): string {
 		.trim();
 }
 
-/** 按连接词把一句话拆成顺序子句；单句返回只含自身的一项。 */
-export function splitQuickClauses(rawText: string): string[] {
-	return rawText
-		.split(CLAUSE_SEPARATOR_RE)
-		.map((clause) => normalizeClause(clause))
-		.filter((clause) => clause.length > 0);
-}
-
-function findElement(elements: readonly DesktopElement[], names: readonly string[]): DesktopElement | undefined {
+/** 元素匹配只接受唯一目标；同名元素多于一个或候选不唯一时返回 undefined 交给模型判断。 */
+function findUniqueElement(elements: readonly DesktopElement[], names: readonly string[]): DesktopElement | undefined {
 	const lowercase = names.map((name) => name.toLowerCase());
-	const exact = elements.find((element) => {
-		const label = (element.name ?? "").trim().toLowerCase();
+	const labelOf = (element: DesktopElement): string => (element.name ?? "").trim().toLowerCase();
+	const exact = elements.filter((element) => {
+		const label = labelOf(element);
 		return label.length > 0 && lowercase.some((name) => label === name);
 	});
-	if (exact) return exact;
-	return elements.find((element) => {
-		const label = (element.name ?? "").trim().toLowerCase();
+	if (exact.length === 1) return exact[0];
+	if (exact.length > 1) return undefined;
+	const partial = elements.filter((element) => {
+		const label = labelOf(element);
 		return label.length > 0 && lowercase.some((name) => label.includes(name));
 	});
+	return partial.length === 1 ? partial[0] : undefined;
 }
 
 function clickElement(element: DesktopElement, zh: boolean, mode: FarsightMode): FarsightCommand {
@@ -102,7 +93,6 @@ const APP_NAME_ALIASES: Readonly<Record<string, string>> = {
 
 const CLICK_RULES: Array<{ pattern: RegExp; names: readonly string[]; replyZh: string; replyEn: string }> = [
 	{ pattern: /^(?:发送|发送消息|发送出去)$/i, names: ["发送", "Send"], replyZh: "已发送。", replyEn: "Sent." },
-	{ pattern: /^(?:停止|中止|停止生成|stop)$/i, names: ["停止", "Stop"], replyZh: "已停止。", replyEn: "Stopped." },
 	{ pattern: /^(?:打开设置|设置|settings)$/i, names: ["设置", "Settings"], replyZh: "已打开设置。", replyEn: "Opened settings." },
 	{
 		pattern: /^(?:新建会话|新建对话|新会话|新对话|新聊天|new\s+chat)$/i,
@@ -126,19 +116,21 @@ const CLICK_RULES: Array<{ pattern: RegExp; names: readonly string[]; replyZh: s
 	},
 ];
 
-function matchClause(
-	text: string,
-	elements: readonly DesktopElement[],
-	locale: string,
-	mode: FarsightMode,
-): QuickRuleMatch | null {
+/**
+ * L0 控制原语：只包含无歧义、不会因为识别噪声变成危险动作的指令。
+ * 它们优先于模型和元素快照执行，且不依赖元素表。
+ */
+export function matchControlRule(rawText: string, locale: string, mode: FarsightMode): QuickRuleMatch | null {
+	const text = normalizeClause(rawText);
+	if (!text) return null;
 	const zh = isZh(locale);
 
 	if (/^(?:停一下|停一下手|停止|停掉|停|中止|终止|打断|取消生成)(?:[，,\s]*(?:中止|停止|取消)?\s*(?:当前)?(?:agent|助手|执行|任务|生成))*$/i.test(text)) {
-		return {
+		const match: QuickRuleMatch = {
 			commands: [{ verb: "agent_stop", raw: "agent stop", label: zh ? "中止 Agent" : "Stop agent" }],
 			reply: zh ? "已请求中止当前 Agent。" : "Asked the agent to stop.",
 		};
+		return mode === "guide" ? null : match;
 	}
 
 	const stopAndSend = text.match(
@@ -190,37 +182,27 @@ function matchClause(
 	}
 	if (/^(?:打开|进入|显示|展开|open|show)?\s*(?:活动面板|千里眼面板|activity\s*panel)$/i.test(text)) {
 		return {
-			commands: [{ verb: "ui_activity", raw: "ui_activity", label: zh ? "打开活动面板" : "Open activity panel" }],
+			commands: [{ verb: "ui_activity", raw: "ui_activity", label: zh ? "打开活动面板" : "Open the activity panel" }],
 			reply: zh ? "已打开活动面板。" : "Opened the activity panel.",
 		};
 	}
 
-	// 关闭/退出外部应用：直接调用宿主按名称关闭窗口，不靠猜坐标点关闭按钮或先打开应用。
-	const closeApp = text.match(/^(?:关闭|关掉|退出|关|结束|quit|close|exit)\s*(.+)$/i);
-	if (closeApp) {
-		const rawName = closeApp[1]!.trim().replace(/^[「『"'“]|[」』"'”]$/g, "").trim();
-		if (
-			rawName &&
-			rawName.length <= 32 &&
-			!/^(?:设置|千里眼设置|活动面板|窗口|当前窗口|弹窗|对话框|页面|标签页|标签|浏览器|会话|对话|应用|程序|这个|它|所有|全部)$/u.test(
-				rawName,
-			)
-		) {
-			const key = rawName.toLowerCase().replace(/\s+/g, " ");
-			const appName = APP_NAME_ALIASES[key] ?? rawName;
-			return {
-				commands: [
-					{
-						verb: "close_os",
-						target: appName,
-						raw: `close "${appName}"`,
-						label: zh ? `关闭 ${appName}` : `Close ${appName}`,
-					},
-				],
-				reply: zh ? `正在关闭「${appName}」。` : `Closing ${appName}.`,
-			};
-		}
-	}
+	return null;
+}
+
+/**
+ * L1 高精度快捷候选：只产出单步候选动作，不在这里决定最终执行。
+ * 命中后由调用方校验（唯一目标、非高风险）再执行；未命中或校验失败都交给模型规划器。
+ */
+export function matchFastCandidate(
+	rawText: string,
+	elements: readonly DesktopElement[],
+	locale: string,
+	mode: FarsightMode,
+): QuickRuleMatch | null {
+	const text = normalizeClause(rawText);
+	if (!text) return null;
+	const zh = isZh(locale);
 
 	// 浏览器搜索/打开：内置浏览器与外部受管浏览器都走确定性 URL，不等模型。
 	const browserGoal = parseBrowserGoal(text);
@@ -238,7 +220,7 @@ function matchClause(
 				const label = builtin
 					? zh ? `内置浏览器打开 ${url.slice(0, 40)}` : `Open in built-in browser ${url.slice(0, 40)}`
 					: zh ? `外部浏览器打开 ${url.slice(0, 40)}` : `Open in external browser ${url.slice(0, 40)}`;
-				return {
+				const match: QuickRuleMatch = {
 					commands: [{ verb, target: url, raw: `${verb} "${url}"`, label }],
 					reply: browserGoal.query
 						? zh
@@ -248,11 +230,12 @@ function matchClause(
 							? `正在${builtin ? "内置" : "外部"}浏览器打开页面。`
 							: `Opening the page in the ${builtin ? "built-in" : "external"} browser.`,
 				};
+				return mode === "guide" ? null : match;
 			}
 		}
 	}
 
-	// 常用外部应用：别名归一后直接交给系统启动器。
+	// 白名单内的外部应用：别名归一后直接交给系统启动器；任意应用名不在此层处理。
 	const externalApp = text.match(
 		/^(?:打开|启动|切到|open)\s*(微信|wechat|飞书|lark|dingtalk|钉钉|企业微信|telegram|slack|discord|spotify|网易云音乐|vscode|vs\s*code|visual\s*studio\s*code|访达|finder|备忘录|notes|终端|terminal|剪映|capcut|计算器|calculator|日历|calendar|邮件|mail|音乐|music|照片|photos|记事本|notepad|画图|paint|系统设置|system\s*settings)$/i,
 	);
@@ -260,17 +243,40 @@ function matchClause(
 		const key = externalApp[1]!.trim().toLowerCase().replace(/\s+/g, " ");
 		const appName = APP_NAME_ALIASES[key] ?? externalApp[1]!.trim();
 		const isSystemSettings = key === "系统设置" || key === "system settings";
+		if (mode === "guide") return null;
 		return {
-			commands: isSystemSettings && zh
-				? [{ verb: "ui_settings", raw: "ui_settings", label: "打开设置" }]
-				: [{ verb: "open_os", target: appName, raw: `open "${appName}"`, label: zh ? `打开 ${appName}` : `Open ${appName}` }],
+			commands:
+				isSystemSettings && zh
+					? [{ verb: "ui_settings", raw: "ui_settings", label: "打开设置" }]
+					: [{ verb: "open_os", target: appName, raw: `open "${appName}"`, label: zh ? `打开 ${appName}` : `Open ${appName}` }],
 			reply: zh ? `正在打开「${appName}」。` : `Opening ${appName}.`,
 		};
 	}
 
+	// 关闭应用只对白名单别名生效；任意外部名称交给模型确认。
+	const closeApp = text.match(/^(?:关闭|关掉|退出|关|结束|quit|close|exit)\s*(.+)$/i);
+	if (closeApp && mode !== "guide") {
+		const rawName = closeApp[1]!.trim().replace(/^[「『"'“]|[」』"'”]$/g, "").trim();
+		const key = rawName.toLowerCase().replace(/\s+/g, " ");
+		const appName = APP_NAME_ALIASES[key];
+		if (appName) {
+			return {
+				commands: [
+					{
+						verb: "close_os",
+						target: appName,
+						raw: `close "${appName}"`,
+						label: zh ? `关闭 ${appName}` : `Close ${appName}`,
+					},
+				],
+				reply: zh ? `正在关闭「${appName}」。` : `Closing ${appName}.`,
+			};
+		}
+	}
+
 	for (const rule of CLICK_RULES) {
 		if (!rule.pattern.test(text)) continue;
-		const element = findElement(elements, rule.names);
+		const element = findUniqueElement(elements, rule.names);
 		if (!element) return null;
 		return { commands: [clickElement(element, zh, mode)], reply: zh ? rule.replyZh : rule.replyEn };
 	}
@@ -278,7 +284,7 @@ function matchClause(
 	const genericClick = text.match(/^(?:点击|点一下|点开|按一下|click)\s*(.{1,24})$/i);
 	if (genericClick) {
 		const targetName = genericClick[1].trim().replace(/^[「『"'“]|[」』"'”]$/g, "");
-		const element = findElement(elements, [targetName]);
+		const element = findUniqueElement(elements, [targetName]);
 		if (element) {
 			return {
 				commands: [clickElement(element, zh, mode)],
@@ -289,7 +295,7 @@ function matchClause(
 
 	const typeIn = text.match(/^(?:在|往)(.+?)(?:里|中)?(?:输入|填写|写入)\s*(.+)$/);
 	if (typeIn) {
-		const target = findElement(elements, [typeIn[1].trim()]);
+		const target = findUniqueElement(elements, [typeIn[1].trim()]);
 		if (target) {
 			const label = zh ? `输入到「${target.name ?? target.role}」` : "Type";
 			const command: FarsightCommand =
@@ -300,51 +306,38 @@ function matchClause(
 		}
 	}
 
-	const focusedType = text.match(/^(?:输入|键入|type)\s+(.+)$/i);
-	if (focusedType && mode !== "guide") {
-		const content = focusedType[1].trim().replace(/^["“']|["”']$/g, "").trim();
-		if (content) {
-			return {
-				commands: [{ verb: "type", text: content, raw: `type "${content}"`, label: zh ? "输入文本" : "Type text" }],
-				reply: zh ? "已输入。" : "Typed.",
-			};
-		}
-	}
 	return null;
 }
 
+const FAST_PATH_VERBS = new Set<FarsightCommand["verb"]>([
+	"open_os",
+	"close_os",
+	"builtin_open",
+	"browser_open",
+	"el_click",
+	"el_type",
+	"guide_point",
+]);
+
 /**
- * 快速规则（0ms、正则）：把高频动作词汇映射到 Astravia 的自有元素。
- * 支持按连接词拆成顺序子句；Guide 模式只输出只读引导指令，不产生点击或滚动。
- * 单句找不到目标或任一子句无法匹配时返回 null 交给规划器。
+ * L1 候选执行前的统一校验：动作必须属于快捷白名单、目标元素在当前快照里存在且唯一命中，
+ * 且安全门未标记为 confirm；任一不满足都返回 false，由上层回退到模型规划器。
  */
-export function matchQuickRule(
-	rawText: string,
+export function isFastCandidateExecutable(
+	commands: readonly FarsightCommand[],
 	elements: readonly DesktopElement[],
-	locale: string,
-	mode: FarsightMode = "drive",
-): QuickRuleMatch | null {
-	const text = normalizeClause(rawText);
-	if (!text) return null;
-
-	const single = matchClause(text, elements, locale, mode);
-	if (single) {
-		if (mode !== "guide" || single.commands.every((command) => GUIDE_SAFE_VERBS.has(command.verb))) return single;
-		return null;
-	}
-
-	const clauses = splitQuickClauses(text);
-	if (clauses.length < 2) return null;
-
-	const commands: FarsightCommand[] = [];
-	const replies: string[] = [];
-	for (const clause of clauses) {
-		const instant = matchInstantCommand(clause, mode, locale);
-		const match = instant ? { commands: instant.commands, reply: instant.reply } : matchClause(clause, elements, locale, mode);
-		if (!match || match.commands.length === 0) return null;
-		commands.push(...match.commands);
-		replies.push(match.reply);
-	}
-	if (mode === "guide" && commands.some((command) => !GUIDE_SAFE_VERBS.has(command.verb))) return null;
-	return { commands, reply: replies.join(" ") };
+): boolean {
+	if (commands.length === 0) return false;
+	const map = new Map(elements.map((element) => [element.n, element]));
+	return commands.every((command) => {
+		if (!FAST_PATH_VERBS.has(command.verb)) return false;
+		if (command.verb === "el_click" || command.verb === "el_type") {
+			if (command.elementId === undefined || !map.has(command.elementId)) return false;
+		}
+		if (command.verb === "guide_point" && command.elementId !== undefined && !map.has(command.elementId)) {
+			return false;
+		}
+		if (assessCommandRisk(command, map).risk === "confirm") return false;
+		return true;
+	});
 }

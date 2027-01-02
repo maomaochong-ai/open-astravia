@@ -8,7 +8,6 @@ export default defineConfig({
 		astraviaPluginFederation({
 			name: "video_gen",
 			entry: "./src/index.tsx",
-			hostUi: true,
 		}),
 	],
 	esbuild: {

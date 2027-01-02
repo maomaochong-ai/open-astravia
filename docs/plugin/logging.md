@@ -34,7 +34,7 @@ logger 无需权限：它只能写宿主管理的诊断通道，不能选择路�
 
 使用该入口的插件需要：
 
-- `@astravia-org/plugin-sdk >= 0.3.7 < 0.4.0`
+- `@astravia-org/plugin-sdk >= 0.3.7 < 0.5.0`
 - `@astravia-org/plugin-vite >= 0.2.3 < 0.3.0`
 - `plugin.json#pluginApiVersion` 声明 `^2.5.0`
 

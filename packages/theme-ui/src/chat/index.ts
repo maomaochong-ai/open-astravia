@@ -185,12 +185,14 @@ export type {
 	CompactionBoundaryViewProps,
 	DelegationNoticeViewProps,
 	ForkOriginBannerViewProps,
+	GuideMessageBoundaryViewProps,
 	ModelSwitchBoundaryViewProps,
 } from "./MessageBoundaryViews";
 export {
 	CompactionBoundaryView,
 	DelegationNoticeView,
 	ForkOriginBannerView,
+	GuideMessageBoundaryView,
 	ModelSwitchBoundaryView,
 } from "./MessageBoundaryViews";
 export type {

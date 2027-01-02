@@ -361,7 +361,7 @@ describe("Desktop release workflow contracts", () => {
 		// 桶是共用的，安装包与插件就挂在同一个根目录下：清理候选只含站点独占的目录，
 		// 那三个前缀永不进候选；万一以后有人把白名单改宽了，断言会拦下来。
 		expect(upload.env.DOWNLOAD_BUCKET).toBeUndefined();
-		expect(upload.run).toContain("MANAGED_RE='^(assets/|community/|download/|fonts/|mascot/|scene/|[^/]+$)'");
+		expect(upload.run).toContain("MANAGED_RE='^(assets/|community/|download/|fonts/|icons/|images/|mascot/|scene/|[^/]+$)'");
 		expect(upload.run).toContain("PROTECTED_RE='^(app|client-mobile|plugins)/'");
 		expect(upload.run).toMatch(/grep -E "\$\{MANAGED_RE\}"/);
 		expect(upload.run).toMatch(/grep -Eq "\$\{PROTECTED_RE\}" \/tmp\/r2-stale\.txt/);

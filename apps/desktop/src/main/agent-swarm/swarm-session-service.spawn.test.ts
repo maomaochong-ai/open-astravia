@@ -482,6 +482,120 @@ describe("SwarmSessionService spawn", () => {
 		expect(service.listSessions()[0]?.tasks.every((task) => task.state === "completed")).toBe(true);
 	});
 
+	it("stops a paused resume from waking the remaining unfinished workers", async () => {
+		const spawn = service.toolRegistrations().find(({ tool }) => tool.name === "swarm_spawn")?.tool;
+		await spawn!.execute({
+			sessionId: "coordinator-session",
+			turnId: "turn-1",
+			toolCallId: "call-1",
+			input: {
+				goal: "Inspect the repo",
+				workspace: "shared",
+				workers: [
+					{ name: "alpha", brief: "Read the API module", kind: "readonly" },
+					{ name: "beta", brief: "Read the UI module", kind: "readonly" },
+				],
+			},
+			signal: new AbortController().signal,
+		});
+		await vi.waitFor(() => expect(fake.prompts).toHaveLength(2));
+		await vi.waitFor(() =>
+			expect(service.listSessions()[0]?.workers.every((worker) => worker.state === "running")).toBe(true),
+		);
+		const swarm = service.listSessions()[0]!;
+		const workerSessions = swarm.workers.map((worker) => worker.sessionId!);
+		for (const workerSessionId of workerSessions) fake.finish(workerSessionId);
+		await vi.waitFor(() => {
+			const current = service.listSessions()[0]!;
+			expect(current.tasks.every((task) => task.state === "completed")).toBe(true);
+			expect(current.workers.every((worker) => worker.state === "completed")).toBe(true);
+		});
+		const [alphaWorker, betaWorker] = service.listSessions()[0]!.workers;
+		const alphaSession = alphaWorker!.sessionId!;
+		const betaSession = betaWorker!.sessionId!;
+		const alphaPromptsBefore = fake.prompts.filter((prompt) => prompt.sessionId === alphaSession).length;
+		const betaPromptsBefore = fake.prompts.filter((prompt) => prompt.sessionId === betaSession).length;
+		await service.send(swarm.id, { requestId: "req-alpha", text: `@${alphaWorker!.handle} check alpha` });
+		await service.send(swarm.id, { requestId: "req-beta", text: `@${betaWorker!.handle} check beta` });
+		await vi.waitFor(() => {
+			expect(fake.prompts.filter((prompt) => prompt.sessionId === alphaSession).length).toBeGreaterThan(
+				alphaPromptsBefore,
+			);
+			expect(fake.prompts.filter((prompt) => prompt.sessionId === betaSession).length).toBeGreaterThan(
+				betaPromptsBefore,
+			);
+		});
+		await vi.waitFor(() =>
+			expect(service.listSessions()[0]?.workers.every((worker) => worker.state === "running")).toBe(true),
+		);
+		const paused = await service.pause(swarm.id);
+		expect(paused.workers.every((worker) => worker.state === "paused" && worker.unfinishedTurn === true)).toBe(true);
+		expect(paused.tasks.every((task) => task.state === "completed")).toBe(true);
+
+		const pool = (
+			service as unknown as {
+				getWorkerPool(session: SwarmSessionDocument): {
+					wake(session: SwarmSessionDocument, workerId: string, text: string): Promise<void>;
+				};
+			}
+		).getWorkerPool(swarm);
+		const originalWake = pool.wake.bind(pool);
+		let wakeCalls = 0;
+		let releaseFirstWake: (() => void) | undefined;
+		let markFirstWake: (() => void) | undefined;
+		const gate = new Promise<void>((resolve) => {
+			releaseFirstWake = resolve;
+		});
+		const firstWakeReached = new Promise<void>((resolve) => {
+			markFirstWake = resolve;
+		});
+		pool.wake = async (session, workerId, text) => {
+			await originalWake(session, workerId, text);
+			wakeCalls += 1;
+			if (wakeCalls === 1) {
+				markFirstWake?.();
+				await gate;
+			}
+		};
+
+		await service.resume(swarm.id);
+		await firstWakeReached;
+		await service.pause(swarm.id);
+		releaseFirstWake?.();
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		expect(wakeCalls).toBe(1);
+	});
+
+	it("measures a paused general worker's working copy in the background", async () => {
+		const project = join(root, "project");
+		await mkdir(project, { recursive: true });
+		await writeFile(join(project, "a.txt"), "A");
+		vi.mocked(fake.runtime.readSessionWorkingDirectory).mockReturnValue(project);
+		const spawn = service.toolRegistrations().find(({ tool }) => tool.name === "swarm_spawn")?.tool;
+		await spawn!.execute({
+			sessionId: "coordinator-session",
+			turnId: "turn-1",
+			toolCallId: "call-1",
+			input: {
+				goal: "Measure after pause",
+				workers: [{ name: "builder", brief: "Write the change", kind: "general" }],
+			},
+			signal: new AbortController().signal,
+		});
+		await vi.waitFor(() => expect(fake.prompts).toHaveLength(1));
+		await vi.waitFor(() => expect(service.listSessions()[0]?.workers[0]?.state).toBe("running"));
+		const swarmId = service.listSessions()[0]!.id;
+		const worker = service.listSessions()[0]!.workers[0]!;
+		expect(worker.workingCopyPath).toBeDefined();
+		await writeFile(join(worker.workingCopyPath!, "a.txt"), "A1");
+
+		const paused = await service.pause(swarmId);
+		expect(paused.status).toBe("paused");
+		expect(paused.workers[0]?.state).toBe("paused");
+		await vi.waitFor(() => expect(service.listSessions()[0]?.workers[0]?.unlandedFiles).toBe(1));
+		expect(service.listSessions()[0]?.status).toBe("paused");
+	});
+
 	it("reopens the persisted worker session when a restarted app resumes unfinished work", async () => {
 		const spawn = service.toolRegistrations().find(({ tool }) => tool.name === "swarm_spawn")?.tool;
 		const brief = "Read the API module";

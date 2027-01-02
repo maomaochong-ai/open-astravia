@@ -257,9 +257,29 @@ export function FileTreeView({
 			: -1;
 		if (index >= 0) virtuosoRef.current?.scrollIntoView({ index });
 	}, [focusedPath]);
+	// 鼠标点击/右键只改变选区，不应把被点的那行强行滚到顶部（展开目录时看起来像整棵树跳走）。
+	// 键盘移动、数据晚到与显式 revealNonce 仍会把目标行滚进视口。
+	const visibleRangeRef = useRef<{ startIndex: number; endIndex: number } | null>(null);
+	const suppressScrollPathRef = useRef<string | null>(null);
+	const lastRevealNonceRef = useRef(revealNonce);
+	const handleRangeChanged = useCallback((range: { startIndex: number; endIndex: number }) => {
+		visibleRangeRef.current = range;
+	}, []);
 	useEffect(() => {
-		if (focusedIndex >= 0) virtuosoRef.current?.scrollIntoView({ index: focusedIndex });
-	}, [focusedIndex, revealNonce]);
+		const revealChanged = revealNonce !== lastRevealNonceRef.current;
+		lastRevealNonceRef.current = revealNonce;
+		if (focusedIndex < 0) return;
+		if (!revealChanged) {
+			if (suppressScrollPathRef.current === focusedPath) {
+				suppressScrollPathRef.current = null;
+				return;
+			}
+			const range = visibleRangeRef.current;
+			if (range && focusedIndex >= range.startIndex && focusedIndex <= range.endIndex) return;
+		}
+		suppressScrollPathRef.current = null;
+		virtuosoRef.current?.scrollIntoView({ index: focusedIndex });
+	}, [focusedIndex, revealNonce, focusedPath]);
 
 	function handleTreeFocus(event: FocusEvent<HTMLDivElement>): void {
 		// Rename / create inputs manage their own visibility; only chrome focus reveals the active row.
@@ -352,8 +372,14 @@ export function FileTreeView({
 				decoration={getDecoration?.(row.entry)}
 				dragEntries={dragEntries}
 				onToggleDir={onToggleDir}
-				onSelectEntry={onSelectEntry}
-				onContextMenu={onContextMenu}
+				onSelectEntry={(entry, options) => {
+					suppressScrollPathRef.current = entry.path;
+					onSelectEntry(entry, options);
+				}}
+				onContextMenu={(entry, x, y) => {
+					suppressScrollPathRef.current = entry.path;
+					onContextMenu(entry, x, y);
+				}}
 				onRenameSubmit={handleRenameSubmit}
 				onRenameCancel={handleRenameCancel}
 				onFileMove={onFileMove}
@@ -424,6 +450,7 @@ export function FileTreeView({
 				overscan={FILE_TREE_OVERSCAN}
 				initialTopMostItemIndex={initialTopMostItemIndexRef.current}
 				computeItemKey={(_index, row) => row.key}
+				rangeChanged={handleRangeChanged}
 				scrollerRef={(ref) => {
 					scrollRef.current = toScrollerElement(ref);
 				}}

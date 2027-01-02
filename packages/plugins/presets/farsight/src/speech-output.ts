@@ -3,6 +3,17 @@ const VOICE_WAIT_MS = 500;
 
 let activeUtterance: SpeechSynthesisUtterance | null = null;
 let pendingTimer: number | undefined;
+let pendingVoiceWaitRemoval: (() => void) | undefined;
+
+function clearPendingVoiceWait(): void {
+	if (pendingTimer !== undefined && typeof window !== "undefined") {
+		window.clearTimeout(pendingTimer);
+	}
+	pendingTimer = undefined;
+	const remove = pendingVoiceWaitRemoval;
+	pendingVoiceWaitRemoval = undefined;
+	remove?.();
+}
 
 /** 去掉 Markdown 标记并截断过长回复，避免播报把整篇文档念完。 */
 export function prepareSpeechText(text: string): string {
@@ -57,16 +68,27 @@ function speakNow(text: string, synthesis: SpeechSynthesis): void {
  * 使用系统 Web Speech 播报短回复。Electron 首次启动时 `getVoices()` 可能为空，
  * 此时等待 `voiceschanged` 或短超时后再说，并保留 utterance 引用避免被提前回收导致无声。
  */
+/** 立即停止待播与正在播放的系统语音，并清掉延迟启动计时器。 */
+export function cancelWithSystemVoice(
+	synthesis: SpeechSynthesis | undefined = typeof window === "undefined" ? undefined : window.speechSynthesis,
+): void {
+	clearPendingVoiceWait();
+	activeUtterance = null;
+	if (!synthesis) return;
+	try {
+		if (synthesis.speaking || synthesis.pending || synthesis.paused) synthesis.cancel();
+	} catch {
+		// 忽略取消异常，停止播报失败不影响关闭偏好。
+	}
+}
+
 export function speakWithSystemVoice(
 	rawText: string,
 	synthesis: SpeechSynthesis | undefined = typeof window === "undefined" ? undefined : window.speechSynthesis,
 ): void {
 	const text = prepareSpeechText(rawText);
 	if (!text || !synthesis) return;
-	if (pendingTimer !== undefined) {
-		window.clearTimeout(pendingTimer);
-		pendingTimer = undefined;
-	}
+	clearPendingVoiceWait();
 	const speakText = (): void => {
 		const shouldInterrupt = synthesis.speaking || synthesis.pending;
 		if (shouldInterrupt) {
@@ -92,15 +114,12 @@ export function speakWithSystemVoice(
 	const start = (): void => {
 		if (spoken) return;
 		spoken = true;
-		synthesis.removeEventListener?.("voiceschanged", start);
-		if (pendingTimer !== undefined) {
-			window.clearTimeout(pendingTimer);
-			pendingTimer = undefined;
-		}
+		clearPendingVoiceWait();
 		speakText();
 	};
 	try {
 		synthesis.addEventListener("voiceschanged", start, { once: true });
+		pendingVoiceWaitRemoval = () => synthesis.removeEventListener?.("voiceschanged", start);
 	} catch {
 		// 旧环境不支持事件监听时直接依靠超时。
 	}

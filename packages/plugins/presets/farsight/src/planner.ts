@@ -8,9 +8,9 @@ import {
 	buildPlannerSystemPrompt,
 	formatElementTable,
 	formatPlannerRoundContext,
-	parseCommandLine,
 	type FarsightCommand,
 } from "./commands";
+import { parsePlannerCommandsText } from "./planner-protocol";
 import type { FarsightBrowserContext } from "./browser-session";
 import type { FarsightMode } from "./model";
 import type { FarsightScreenTextLine } from "./screen-text";
@@ -44,93 +44,6 @@ export interface PlannerInput {
 		previousObservations?: readonly string[];
 	};
 	signal?: AbortSignal;
-}
-
-/** 本地规划大脑：复用 Astravia 自己的 Agent 模型，把自由口语翻译为与参考同构的指令行。 */
-function parseToolMarkupCommands(text: string, mode: FarsightMode): FarsightCommand[] {
-	const commands: FarsightCommand[] = [];
-	const invokeRe = /<｜｜DSML｜｜\s*invoke\s+name="([^"]+)"[^>]*>([\s\S]*?)<\/｜｜DSML｜｜\s*invoke>/g;
-	const parameterRe = /<｜｜DSML｜｜\s*parameter\s+name="([^"]+)"[^>]*>([\s\S]*?)<\/｜｜DSML｜｜\s*parameter>/g;
-	const clean = (value: string): string => value.replace(/<[^>]+>/g, "").trim();
-	for (const match of text.matchAll(invokeRe)) {
-		const name = (match[1] ?? "").trim().toLowerCase();
-		const body = match[2] ?? "";
-		const params = new Map<string, string>();
-		for (const param of body.matchAll(parameterRe)) params.set((param[1] ?? "").toLowerCase(), clean(param[2] ?? ""));
-		const bodyText = clean(body.replace(parameterRe, " "));
-		const value = (...keys: string[]): string => keys.map((key) => params.get(key)).find((entry) => entry && entry.length > 0) ?? "";
-		let line = "";
-		switch (name) {
-			case "click":
-			case "double": {
-				const x = value("x", "hintx");
-				const y = value("y", "hinty");
-				const target = value("target", "element", "ref");
-				if (x && y) line = `${name} ${x} ${y}`;
-				else if (target) line = `press ${target}`;
-				break;
-			}
-			case "open": {
-				const target = value("target", "app", "name", "url") || bodyText;
-				if (target) line = `open "${target.replace(/"/g, '\\"')}"`;
-				break;
-			}
-			case "type":
-			case "write":
-			case "fill": {
-				const content = value("text", "value") || bodyText;
-				const target = value("target", "element", "ref");
-				if (target && /^#?\d+$/.test(target)) line = `type #${target.replace(/^#/, "")} "${content.replace(/"/g, '\\"')}"`;
-				else if (content) line = `type "${content.replace(/"/g, '\\"')}"`;
-				break;
-			}
-			case "press":
-			case "key":
-			case "hotkey": {
-				const combo = value("key", "keys", "combo") || bodyText;
-				if (combo) line = `press ${combo}`;
-				break;
-			}
-			case "scroll": {
-				const x = value("x");
-				const y = value("y");
-				const dx = value("dx");
-				const dy = value("dy");
-				if (x && y && dx && dy) line = `scroll ${x} ${y} ${dx} ${dy}`;
-				else {
-					const direction = value("direction");
-					const amount = value("amount");
-					if (direction) line = `browser_scroll ${direction} ${amount || 400}`;
-				}
-				break;
-			}
-			case "wait": {
-				const ms = value("ms", "milliseconds", "duration") || bodyText;
-				if (ms) line = `wait ${ms}`;
-				break;
-			}
-			case "say": {
-				const content = value("text", "message") || bodyText;
-				if (content) line = `say "${content.replace(/"/g, '\\"')}"`;
-				break;
-			}
-			case "done":
-			case "finish": {
-				const content = value("text", "summary", "message") || bodyText;
-				line = content ? `done "${content.replace(/"/g, '\\"')}"` : "done";
-				break;
-			}
-			case "next":
-			case "continue":
-				line = "next";
-				break;
-			default:
-				break;
-		}
-		const command = line ? parseCommandLine(line, mode) : null;
-		if (command) commands.push(command);
-	}
-	return commands;
 }
 
 export async function planWithAgent(ai: PluginAiApi, input: PlannerInput): Promise<FarsightCommand[] | null> {
@@ -201,7 +114,8 @@ export async function planWithAgent(ai: PluginAiApi, input: PlannerInput): Promi
 					...screenTextLines,
 				]
 			: [];
-	const observationLines = (input.observations ?? []).join("\n").slice(-6000).split(/\r?\n/);
+	const observationText = (input.observations ?? []).join("\n").trim();
+	const observationLines = observationText ? observationText.slice(-6000).split(/\r?\n/) : [];
 	const observationSection =
 		observationLines.length > 0
 			? [
@@ -224,6 +138,12 @@ export async function planWithAgent(ai: PluginAiApi, input: PlannerInput): Promi
 			...browserLines,
 		].join("\n");
 	const prompt = buildPrompt(hasScreenshot);
+	const textBaseRequest: PluginAiCompleteRequest = {
+		systemPrompt: elementOnlySystemPrompt,
+		prompt: buildPrompt(false),
+		temperature: 0.1,
+		maxTokens: 400,
+	};
 	try {
 		const baseRequest: PluginAiCompleteRequest = { systemPrompt, prompt, temperature: 0.1, maxTokens: 400 };
 		let result: PluginAiCompleteResult;
@@ -264,37 +184,24 @@ export async function planWithAgent(ai: PluginAiApi, input: PlannerInput): Promi
 				input.screenshotDataUrl ? { ...baseRequest, images: [input.screenshotDataUrl] } : baseRequest,
 			);
 		} catch (error) {
+			// 调用方已取消时不再重试，避免取消后仍发出纯文本回退请求。
+			if (input.signal?.aborted) throw error;
 			// 当前 Agent 模型可能是纯文本模型：保留元素表规划能力，退回无图请求与纯元素表提示词。
 			if (!input.screenshotDataUrl) throw error;
 			streamedText = false;
-			result = await runOnce({
-				...baseRequest,
-				systemPrompt: elementOnlySystemPrompt,
-				prompt: buildPrompt(false),
-			});
+			result = await runOnce(textBaseRequest);
 		}
 		if (!streamedText && result.text) input.onModelText?.(result.text);
-		const parseCommands = (text: string): FarsightCommand[] => {
-			const commands: FarsightCommand[] = [];
-			for (const line of text.split(/\r?\n/)) {
-				const command = parseCommandLine(line, input.mode);
-				if (command) commands.push(command);
-			}
-			return commands;
-		};
-		let commands = parseCommands(result.text);
+		let commands = parsePlannerCommandsText(result.text, input.mode);
 		if (commands.length === 0 && result.text.trim()) {
-			commands = parseToolMarkupCommands(result.text, input.mode);
-			if (commands.length > 0) return commands;
-		}
-		if (commands.length === 0 && result.text.trim()) {
-			// 有些模型偶发输出工具调用/DSML/JSON 而不是命令行；重试一次并明确要求纯文本命令行。
-			const retryPrompt = `${prompt}\n\nIMPORTANT: Your previous reply did not contain valid Farsight command lines. Reply again with plain-text command lines only, one per line (for example: open "AppName", click X Y, press KEY, wait MS, done "summary"). Do not use XML, JSON, DSML, or tool-call markup.`;
-			const retry = await runOnce({ ...baseRequest, prompt: retryPrompt, maxTokens: 500 });
+			// 模型偶发输出说明文字或其它格式：重试一次并要求只输出 JSON 数组。
+			// 统一使用纯文本元素表请求重试，避免带图失败回退后仍把图片或旧看屏 systemPrompt 再发一次。
+			const retryPrompt = `${textBaseRequest.prompt}\n\nIMPORTANT: Your previous reply did not contain valid Farsight action JSON. Reply again with a JSON array of action objects only (for example: [{"verb":"open","target":"AppName"},{"verb":"click","element":3},{"verb":"done","text":"summary"}]). Do not use plain-text command lines, XML, DSML, markdown or tool-call markup.`;
+			const retry = await runOnce({ ...textBaseRequest, prompt: retryPrompt, maxTokens: 500 });
 			if (retry.text) input.onModelText?.(retry.text);
-			commands = parseCommands(retry.text);
+			commands = parsePlannerCommandsText(retry.text, input.mode);
 		}
-		// 模型可能只回了说明文字而没有可执行指令行；此时按「规划不可用」处理，
+		// 模型可能只回了说明文字而没有可执行指令；此时按「规划不可用」处理，
 		// 让调用方回退到宿主 Agent，而不是假装执行完成却什么都没做。
 		return commands.length > 0 ? commands : null;
 	} catch {

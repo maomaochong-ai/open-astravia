@@ -37,8 +37,9 @@ describe("stripConsumedPrefix", () => {
 		expect(stripConsumedPrefix("打开设置 然后滚动向下。", "打开设置，")).toBe("然后滚动向下。");
 	});
 
-	it("returns the original text when the prefix cannot be matched", () => {
-		expect(stripConsumedPrefix("完全不同的话", "打开设置，")).toBe("完全不同的话");
+	it("returns an empty string when the consumed prefix was revised and cannot be matched", () => {
+		// 已执行的子句不能因为终稿修订了前缀就把整句再提交一次。
+		expect(stripConsumedPrefix("完全不同的话", "打开设置，")).toBe("");
 		expect(stripConsumedPrefix("打开设置，", "")).toBe("打开设置，");
 	});
 });

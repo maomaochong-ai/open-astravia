@@ -8,12 +8,184 @@ import { activeSessionAtom, mountedActivityWorkspacesAtom, openUrlInActivityWork
 import { getDefaultStore } from "jotai";
 import { normalizeBrowserOpenUrl } from "./browser-open-policy";
 
+type BuiltinInputModifier = "shift" | "control" | "alt" | "meta";
+
+interface BuiltinMouseInputEvent {
+	type: "mouseMove" | "mouseDown" | "mouseUp" | "mouseWheel";
+	x: number;
+	y: number;
+	button?: "left" | "middle" | "right";
+	clickCount?: number;
+	modifiers?: BuiltinInputModifier[];
+	deltaX?: number;
+	deltaY?: number;
+	canScroll?: boolean;
+}
+
+interface BuiltinKeyboardInputEvent {
+	type: "keyDown" | "keyUp" | "char" | "rawKeyDown";
+	keyCode: string;
+	modifiers?: BuiltinInputModifier[];
+}
+
+type BuiltinInputEvent = BuiltinMouseInputEvent | BuiltinKeyboardInputEvent;
+
+type SendInputEvent = (event: BuiltinInputEvent) => Promise<void> | void;
+
 interface BuiltinWebviewElement extends HTMLElement {
 	getURL(): string;
 	getWebContentsId(): number;
 	executeJavaScript<T = unknown>(code: string, userGesture?: boolean): Promise<T>;
 	reload(): void;
 	goBack(): void;
+	sendInputEvent?(event: BuiltinInputEvent): Promise<void> | void;
+}
+
+interface ParsedKeySpec {
+	keyCode: string;
+	char?: string;
+	modifiers: BuiltinInputModifier[];
+}
+
+const KEY_ALIASES: Record<string, string> = {
+	enter: "Enter",
+	return: "Enter",
+	tab: "Tab",
+	esc: "Escape",
+	escape: "Escape",
+	space: "Space",
+	spacebar: "Space",
+	backspace: "Backspace",
+	delete: "Delete",
+	del: "Delete",
+	insert: "Insert",
+	home: "Home",
+	end: "End",
+	pageup: "PageUp",
+	pagedown: "PageDown",
+	arrowup: "Up",
+	up: "Up",
+	arrowdown: "Down",
+	down: "Down",
+	arrowleft: "Left",
+	left: "Left",
+	arrowright: "Right",
+	right: "Right",
+	plus: "Plus",
+};
+
+const SHIFTED_SYMBOLS: Record<string, string> = {
+	"1": "!",
+	"2": "@",
+	"3": "#",
+	"4": "$",
+	"5": "%",
+	"6": "^",
+	"7": "&",
+	"8": "*",
+	"9": "(",
+	"0": ")",
+	"-": "_",
+	"=": "+",
+	"[": "{",
+	"]": "}",
+	"\\": "|",
+	";": ":",
+	"'": '"',
+	",": "<",
+	".": ">",
+	"/": "?",
+	"`": "~",
+};
+
+const MODIFIER_ALIASES: Record<string, BuiltinInputModifier> = {
+	ctrl: "control",
+	control: "control",
+	alt: "alt",
+	option: "alt",
+	opt: "alt",
+	shift: "shift",
+	meta: "meta",
+	cmd: "meta",
+	command: "meta",
+	win: "meta",
+	super: "meta",
+};
+
+function parseKeySpec(spec: string): ParsedKeySpec {
+	const trimmed = spec.trim();
+	if (!trimmed) throw new Error("内置浏览器action失败：按键不能为空");
+	const tokens =
+		trimmed === "+"
+			? ["+"]
+			: trimmed
+					.split("+")
+					.map((token) => token.trim())
+					.filter((token) => token.length > 0);
+	if (trimmed.endsWith("+") && trimmed !== "+") tokens.push("+");
+	if (tokens.length === 0) throw new Error("内置浏览器action失败：缺少按键");
+	const modifiers: BuiltinInputModifier[] = [];
+	let keyToken = "";
+	for (let index = 0; index < tokens.length; index += 1) {
+		const token = tokens[index]!;
+		const modifier = MODIFIER_ALIASES[token.toLowerCase()];
+		if (modifier && (index < tokens.length - 1 || keyToken.length > 0)) {
+			if (!modifiers.includes(modifier)) modifiers.push(modifier);
+			continue;
+		}
+		keyToken = keyToken ? `${keyToken}+${token}` : token;
+	}
+	if (!keyToken || MODIFIER_ALIASES[keyToken.toLowerCase()]) {
+		throw new Error("内置浏览器action失败：缺少按键");
+	}
+	const lower = keyToken.toLowerCase();
+	let keyCode: string;
+	let char: string | undefined;
+	const alias = KEY_ALIASES[lower];
+	if (alias) {
+		keyCode = alias;
+		if (alias === "Space") char = " ";
+	} else if (/^f([1-9]|1\d|2[0-4])$/.test(lower)) {
+		keyCode = lower.toUpperCase();
+	} else if (keyToken.length === 1) {
+		if (/[a-z]/i.test(keyToken)) {
+			keyCode = keyToken.toUpperCase();
+			char = modifiers.includes("shift") ? keyToken.toUpperCase() : keyToken.toLowerCase();
+		} else if (/[0-9]/.test(keyToken)) {
+			keyCode = keyToken;
+			char = modifiers.includes("shift") ? (SHIFTED_SYMBOLS[keyToken] ?? keyToken) : keyToken;
+		} else {
+			keyCode = keyToken;
+			char = modifiers.includes("shift") ? (SHIFTED_SYMBOLS[keyToken] ?? keyToken) : keyToken;
+		}
+	} else {
+		keyCode = keyToken;
+	}
+	if (modifiers.includes("control") || modifiers.includes("alt") || modifiers.includes("meta")) char = undefined;
+	return { keyCode, ...(char !== undefined ? { char } : {}), modifiers };
+}
+
+async function sendPointerClick(send: SendInputEvent, point: { x: number; y: number }): Promise<void> {
+	await send({ type: "mouseMove", x: point.x, y: point.y });
+	await send({ type: "mouseDown", x: point.x, y: point.y, button: "left", clickCount: 1 });
+	await send({ type: "mouseUp", x: point.x, y: point.y, button: "left", clickCount: 1 });
+}
+
+async function sendKeyPress(send: SendInputEvent, spec: ParsedKeySpec): Promise<void> {
+	const modifiers = spec.modifiers.length > 0 ? spec.modifiers : undefined;
+	await send({ type: "keyDown", keyCode: spec.keyCode, ...(modifiers ? { modifiers } : {}) });
+	if (spec.char !== undefined) {
+		await send({ type: "char", keyCode: spec.char, ...(modifiers ? { modifiers } : {}) });
+	}
+	await send({ type: "keyUp", keyCode: spec.keyCode, ...(modifiers ? { modifiers } : {}) });
+}
+
+function focusBuiltinWebview(webview: BuiltinWebviewElement): void {
+	try {
+		webview.focus?.();
+	} catch {
+		// Focusing the webview before it is attached can fail; input dispatch still proceeds.
+	}
 }
 
 const BUILTIN_SESSION_ID = "builtin";
@@ -120,42 +292,172 @@ async function waitForPageUrl(
 }
 
 const SNAPSHOT_SCRIPT = `(() => {
-  const selector = 'button, a[href], input:not([type="hidden"]), textarea, select, [contenteditable="true"], [role="button"], [role="tab"], [role="menuitem"], [role="link"], [role="textbox"], [role="checkbox"], [role="switch"], [role="option"]';
-  document.querySelectorAll('[data-astravia-browser-ref]').forEach((node) => node.removeAttribute('data-astravia-browser-ref'));
-  const vw = Math.max(1, window.innerWidth);
-  const vh = Math.max(1, window.innerHeight);
+  const selector = 'button, a[href], input:not([type="hidden"]), textarea, select, [contenteditable="true"], [contenteditable=""], [role="button"], [role="tab"], [role="menuitem"], [role="link"], [role="textbox"], [role="checkbox"], [role="switch"], [role="option"], [role="combobox"], [role="searchbox"], [role="radio"], [role="menuitemcheckbox"], [role="menuitemradio"], [role="slider"], [role="spinbutton"], [role="listbox"]';
+  const targetAttr = 'data-astravia-browser-ref';
+  const roots = [];
+  const visitedRoots = new Set();
+  const collectRoots = (root, depth) => {
+    if (!root || visitedRoots.has(root) || depth > 8) return;
+    visitedRoots.add(root);
+    roots.push(root);
+    let nodes = [];
+    try { nodes = root.querySelectorAll ? Array.from(root.querySelectorAll('*')) : []; } catch { nodes = []; }
+    for (const node of nodes) {
+      if (node.shadowRoot) collectRoots(node.shadowRoot, depth + 1);
+      const tag = node.tagName ? node.tagName.toLowerCase() : '';
+      if (tag === 'iframe' || tag === 'frame') {
+        try {
+          const doc = node.contentDocument;
+          if (doc) collectRoots(doc, depth + 1);
+        } catch {}
+      }
+    }
+  };
+  collectRoots(document, 0);
+  for (const root of roots) {
+    try { root.querySelectorAll('[' + targetAttr + ']').forEach((node) => node.removeAttribute(targetAttr)); } catch {}
+  }
+  const vw = Math.max(1, window.innerWidth || 1);
+  const vh = Math.max(1, window.innerHeight || 1);
   const seen = new Set();
   const lines = [];
   let n = 0;
-  for (const el of Array.from(document.querySelectorAll(selector))) {
-    if (n >= 80) break;
-    const rect = el.getBoundingClientRect();
-    if (rect.width < 4 || rect.height < 4) continue;
-    if (rect.right < 0 || rect.bottom < 0 || rect.left > vw || rect.top > vh) continue;
-    const style = window.getComputedStyle(el);
-    if (style.display === 'none' || style.visibility === 'hidden' || Number(style.opacity || '1') < 0.05) continue;
-    const tag = el.tagName.toLowerCase();
-    const role = (el.getAttribute('role') || (tag === 'a' ? 'link' : tag === 'button' ? 'button' : tag === 'select' ? 'combobox' : (tag === 'input' || tag === 'textarea' || el.isContentEditable) ? 'textbox' : tag)).toLowerCase();
-    const label = (el.getAttribute('aria-label') || el.getAttribute('title') || el.getAttribute('placeholder') || (el.innerText || el.textContent || '')).replace(/\\s+/g, ' ').trim().slice(0, 80);
-    const value = (tag === 'input' || tag === 'textarea' || tag === 'select') ? String(el.value || '').slice(0, 60) : (el.isContentEditable ? (el.innerText || '').trim().slice(0, 60) : '');
-    const disabled = el.disabled === true || el.getAttribute('aria-disabled') === 'true';
-    if (!label && !value && role !== 'textbox' && !el.isContentEditable) continue;
-    const key = Math.round((rect.left + rect.width / 2) / 12) + ':' + Math.round((rect.top + rect.height / 2) / 12) + ':' + label.slice(0, 16);
-    if (seen.has(key)) continue;
-    seen.add(key);
-    n += 1;
-    const ref = '@e' + n;
-    el.setAttribute('data-astravia-browser-ref', ref);
-    const x = Math.max(0, Math.min(1000, Math.round((rect.left / vw) * 1000)));
-    const y = Math.max(0, Math.min(1000, Math.round((rect.top / vh) * 1000)));
-    let line = ref + ' [' + role + '] "' + label.replace(/"/g, '\\\\"') + '" @' + x + ',' + y;
-    if (value) line += ' value="' + value.replace(/"/g, '\\\\"') + '"';
-    if (disabled) line += ' disabled';
-    if (tag === 'input' && (el.type === 'checkbox' || el.type === 'radio')) line += el.checked ? ' checked' : ' unchecked';
-    lines.push(line);
+  const frameOffsetOf = (el) => {
+    let x = 0;
+    let y = 0;
+    let win = el.ownerDocument && el.ownerDocument.defaultView;
+    let guard = 0;
+    while (win && win !== window && guard < 8) {
+      guard += 1;
+      let frame = null;
+      try { frame = win.frameElement; } catch { break; }
+      if (!frame) break;
+      const rect = frame.getBoundingClientRect();
+      x += rect.left + (frame.clientLeft || 0);
+      y += rect.top + (frame.clientTop || 0);
+      win = frame.ownerDocument && frame.ownerDocument.defaultView;
+    }
+    return { x: x, y: y };
+  };
+  const textByIds = (el, ids) => {
+    if (!ids) return '';
+    const rootNode = el.getRootNode ? el.getRootNode() : document;
+    const parts = [];
+    for (const id of String(ids).split(/\\s+/)) {
+      if (!id) continue;
+      let ref = null;
+      try {
+        if (rootNode && typeof rootNode.getElementById === 'function') ref = rootNode.getElementById(id);
+        if (!ref && el.ownerDocument) ref = el.ownerDocument.getElementById(id);
+      } catch {}
+      if (ref) parts.push(ref.innerText || ref.textContent || '');
+    }
+    return parts.join(' ');
+  };
+  scan: for (const root of roots) {
+    let elements = [];
+    try { elements = Array.from(root.querySelectorAll(selector)); } catch { elements = []; }
+    for (const el of elements) {
+      if (n >= 80) break scan;
+      let rect;
+      try { rect = el.getBoundingClientRect(); } catch { continue; }
+      if (rect.width < 4 || rect.height < 4) continue;
+      const view = el.ownerDocument && el.ownerDocument.defaultView ? el.ownerDocument.defaultView : window;
+      let style = null;
+      try { style = view.getComputedStyle(el); } catch {}
+      if (style && (style.display === 'none' || style.visibility === 'hidden' || Number(style.opacity || '1') < 0.05)) continue;
+      if (el.hidden) continue;
+      const offset = frameOffsetOf(el);
+      const left = rect.left + offset.x;
+      const top = rect.top + offset.y;
+      const right = rect.right + offset.x;
+      const bottom = rect.bottom + offset.y;
+      if (right < 0 || bottom < 0 || left > vw || top > vh) continue;
+      const tag = el.tagName.toLowerCase();
+      const inputType = tag === 'input' ? String(el.type || 'text').toLowerCase() : '';
+      const implicitRole = tag === 'a' ? 'link' : tag === 'button' ? 'button' : tag === 'select' ? 'combobox' :
+        tag === 'input' ? (inputType === 'checkbox' ? 'checkbox' : inputType === 'radio' ? 'radio' : inputType === 'search' ? 'searchbox' : 'textbox') :
+        (tag === 'textarea' || el.isContentEditable) ? 'textbox' : tag;
+      const role = (el.getAttribute('role') || implicitRole).toLowerCase();
+      const label = (
+        el.getAttribute('aria-label') ||
+        textByIds(el, el.getAttribute('aria-labelledby')) ||
+        (el.labels && el.labels.length ? Array.from(el.labels).map((node) => node.innerText || node.textContent || '').join(' ') : '') ||
+        el.getAttribute('title') ||
+        el.getAttribute('placeholder') ||
+        (el.innerText || el.textContent || '')
+      ).replace(/\\s+/g, ' ').trim().slice(0, 80);
+      const value = (tag === 'input' || tag === 'textarea' || tag === 'select') ? String(el.value || '').slice(0, 60) : (el.isContentEditable ? (el.innerText || '').trim().slice(0, 60) : '');
+      const disabled = el.disabled === true || el.getAttribute('aria-disabled') === 'true';
+      if (!label && !value && role !== 'textbox' && role !== 'searchbox' && role !== 'combobox' && !el.isContentEditable) continue;
+      const key = Math.round((left + rect.width / 2) / 12) + ':' + Math.round((top + rect.height / 2) / 12) + ':' + label.slice(0, 16);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      n += 1;
+      const ref = '@e' + n;
+      try { el.setAttribute(targetAttr, ref); } catch {}
+      const x = Math.max(0, Math.min(1000, Math.round((left / vw) * 1000)));
+      const y = Math.max(0, Math.min(1000, Math.round((top / vh) * 1000)));
+      let line = ref + ' [' + role + '] "' + label.replace(/"/g, '\\\\"') + '" @' + x + ',' + y;
+      if (value) line += ' value="' + value.replace(/"/g, '\\\\"') + '"';
+      if (disabled) line += ' disabled';
+      if (tag === 'input' && (inputType === 'checkbox' || inputType === 'radio')) line += el.checked ? ' checked' : ' unchecked';
+      else if (role === 'checkbox' || role === 'switch' || role === 'radio' || role === 'menuitemcheckbox' || role === 'menuitemradio') {
+        const ariaChecked = el.getAttribute('aria-checked');
+        if (ariaChecked === 'true') line += ' checked';
+        else if (ariaChecked === 'false') line += ' unchecked';
+        else if (ariaChecked === 'mixed') line += ' mixed';
+      }
+      if (tag === 'option' || role === 'option') {
+        if (el.selected === true || el.getAttribute('aria-selected') === 'true') line += ' selected';
+      } else if (el.getAttribute('aria-selected') === 'true') line += ' selected';
+      const ariaExpanded = el.getAttribute('aria-expanded');
+      if (ariaExpanded === 'true') line += ' expanded';
+      else if (ariaExpanded === 'false') line += ' collapsed';
+      lines.push(line);
+    }
   }
-  const pageText = ((document.body && document.body.innerText) || '')
+  const blockTags = new Set(['address','article','aside','blockquote','br','dd','div','dl','dt','fieldset','figcaption','figure','footer','form','h1','h2','h3','h4','h5','h6','header','hr','li','main','nav','ol','p','pre','section','table','tbody','td','tfoot','th','thead','tr','ul']);
+  const collectText = (node, win, depth) => {
+    if (!node || depth > 80) return '';
+    if (node.nodeType === 3) {
+      const text = node.nodeValue || '';
+      return text.trim() ? text : '';
+    }
+    if (node.nodeType !== 1 && node.nodeType !== 9 && node.nodeType !== 11) return '';
+    let tag = '';
+    let children = node.childNodes;
+    if (node.nodeType === 1) {
+      const el = node;
+      tag = el.tagName ? el.tagName.toLowerCase() : '';
+      if (tag === 'script' || tag === 'style' || tag === 'noscript' || tag === 'template' || tag === 'head') return '';
+      if (el.hidden) return '';
+      let style = null;
+      try { style = win && win.getComputedStyle ? win.getComputedStyle(el) : null; } catch {}
+      if (style && (style.display === 'none' || style.visibility === 'hidden')) return '';
+      if (tag === 'iframe' || tag === 'frame') {
+        try {
+          const doc = el.contentDocument;
+          if (doc) return collectText(doc, doc.defaultView || win, depth + 1);
+        } catch {}
+        return '';
+      }
+      children = el.childNodes;
+    } else if (node.nodeType === 9) {
+      children = node.body ? node.body.childNodes : node.childNodes;
+    }
+    let out = '';
+    if (node.nodeType === 1 && node.shadowRoot) out += collectText(node.shadowRoot, win, depth + 1);
+    if (children) {
+      for (const child of children) out += collectText(child, win, depth + 1);
+    }
+    if (tag && blockTags.has(tag)) out = '\\n' + out + '\\n';
+    return out;
+  };
+  const pageText = collectText(document, window, 0)
+    .replace(/\\r\\n?/g, '\\n')
     .replace(/[ \\t]+/g, ' ')
+    .replace(/ *\\n */g, '\\n')
     .replace(/\\n{3,}/g, '\\n\\n')
     .trim()
     .slice(0, 6000);
@@ -167,17 +469,75 @@ const SNAPSHOT_SCRIPT = `(() => {
   };
 })()`;
 
-function buildActionScript(action: PluginBrowserAction, cursorLabel: string | undefined): string {
+const VIEWPORT_POINT_SCRIPT = `(() => {
+  const vw = Math.max(1, window.innerWidth || 1);
+  const vh = Math.max(1, window.innerHeight || 1);
+  return { x: Math.round(vw / 2), y: Math.round(vh / 2) };
+})()`;
+
+function buildActionScript(
+	action: PluginBrowserAction,
+	cursorLabel: string | undefined,
+	mode: "default" | "locate" = "default",
+): string {
 	const actionJson = JSON.stringify(action);
 	const labelJson = JSON.stringify(cursorLabel ?? "");
+	const locateOnly = mode === "locate" ? "true" : "false";
 	return `(async () => {
   const action = ${actionJson};
   const cursorLabel = ${labelJson};
+  const locateOnly = ${locateOnly};
   const targetAttr = 'data-astravia-browser-ref';
+  const collectRoots = () => {
+    const roots = [];
+    const seen = new Set();
+    const visit = (root, depth) => {
+      if (!root || seen.has(root) || depth > 8) return;
+      seen.add(root);
+      roots.push(root);
+      let nodes = [];
+      try { nodes = root.querySelectorAll ? Array.from(root.querySelectorAll('*')) : []; } catch {}
+      for (const node of nodes) {
+        if (node.shadowRoot) visit(node.shadowRoot, depth + 1);
+        const tag = node.tagName ? node.tagName.toLowerCase() : '';
+        if (tag === 'iframe' || tag === 'frame') {
+          try {
+            const doc = node.contentDocument;
+            if (doc) visit(doc, depth + 1);
+          } catch {}
+        }
+      }
+    };
+    visit(document, 0);
+    return roots;
+  };
   const findTarget = (target) => {
     if (!target) return null;
-    if (target.startsWith('@')) return document.querySelector('[' + targetAttr + '="' + CSS.escape(target) + '"]');
-    try { return document.querySelector(target); } catch { return null; }
+    for (const root of collectRoots()) {
+      try {
+        const selector = target.startsWith('@') ? '[' + targetAttr + '="' + CSS.escape(target) + '"]' : target;
+        const found = root.querySelector(selector);
+        if (found) return found;
+      } catch {}
+    }
+    return null;
+  };
+  const frameOffsetOf = (el) => {
+    let x = 0;
+    let y = 0;
+    let win = el.ownerDocument && el.ownerDocument.defaultView;
+    let guard = 0;
+    while (win && win !== window && guard < 8) {
+      guard += 1;
+      let frame = null;
+      try { frame = win.frameElement; } catch { break; }
+      if (!frame) break;
+      const rect = frame.getBoundingClientRect();
+      x += rect.left + (frame.clientLeft || 0);
+      y += rect.top + (frame.clientTop || 0);
+      win = frame.ownerDocument && frame.ownerDocument.defaultView;
+    }
+    return { x: x, y: y };
   };
   const nativeSetter = (el, value) => {
     const proto = el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
@@ -185,9 +545,31 @@ function buildActionScript(action: PluginBrowserAction, cursorLabel: string | un
     if (descriptor && descriptor.set) descriptor.set.call(el, value);
     else el.value = value;
   };
-  const focusAndSelect = (el) => {
+  const scrollTargetIntoView = (el) => {
     try { el.scrollIntoView({ block: 'center', inline: 'center' }); } catch {}
+    let win = el.ownerDocument && el.ownerDocument.defaultView;
+    let guard = 0;
+    while (win && win !== window && guard < 8) {
+      guard += 1;
+      let frame = null;
+      try { frame = win.frameElement; } catch { break; }
+      if (!frame) break;
+      try { frame.scrollIntoView({ block: 'center', inline: 'center' }); } catch {}
+      win = frame.ownerDocument && frame.ownerDocument.defaultView;
+    }
+  };
+  const focusAndSelect = (el) => {
+    scrollTargetIntoView(el);
     try { el.focus({ preventScroll: true }); } catch {}
+  };
+  const elementCenter = (el) => {
+    const rect = el.getBoundingClientRect();
+    const offset = frameOffsetOf(el);
+    const vw = Math.max(1, window.innerWidth || 1);
+    const vh = Math.max(1, window.innerHeight || 1);
+    const x = Math.max(0, Math.min(vw - 1, Math.round(rect.left + offset.x + rect.width / 2)));
+    const y = Math.max(0, Math.min(vh - 1, Math.round(rect.top + offset.y + rect.height / 2)));
+    return { x: x, y: y };
   };
   const writeValue = (el, value) => {
     if (el.isContentEditable) {
@@ -202,9 +584,9 @@ function buildActionScript(action: PluginBrowserAction, cursorLabel: string | un
   };
   const showPointer = (el, click) => {
     try {
-      const rect = el.getBoundingClientRect();
-      const x = Math.max(0, Math.min(window.innerWidth, rect.left + rect.width / 2));
-      const y = Math.max(0, Math.min(window.innerHeight, rect.top + rect.height / 2));
+      const point = elementCenter(el);
+      const x = point.x;
+      const y = point.y;
       const id = '__astravia_browser_cursor__';
       document.getElementById(id)?.remove();
       const root = document.createElement('div');
@@ -254,7 +636,35 @@ function buildActionScript(action: PluginBrowserAction, cursorLabel: string | un
     el.click();
     return 'clicked ' + label;
   };
+  const deepActiveElement = () => {
+    let active = document.activeElement;
+    let guard = 0;
+    while (active && guard < 8) {
+      guard += 1;
+      if (active.shadowRoot && active.shadowRoot.activeElement) {
+        active = active.shadowRoot.activeElement;
+        continue;
+      }
+      if (active.tagName === 'IFRAME') {
+        try {
+          const doc = active.contentDocument;
+          if (doc && doc.activeElement) {
+            active = doc.activeElement;
+            continue;
+          }
+        } catch {}
+      }
+      break;
+    }
+    return active || document.body;
+  };
   const target = action.target ? findTarget(action.target) : null;
+  if (locateOnly) {
+    if (!target) throw new Error('Element not found: ' + action.target);
+    scrollTargetIntoView(target);
+    showPointer(target, action.type === 'click');
+    return elementCenter(target);
+  }
   switch (action.type) {
     case 'click':
       if (!target) throw new Error('Element not found: ' + action.target);
@@ -282,7 +692,7 @@ function buildActionScript(action: PluginBrowserAction, cursorLabel: string | un
       if (Boolean(target.checked) !== Boolean(action.checked)) target.click();
       return 'checked ' + action.target;
     case 'press': {
-      const el = document.activeElement || document.body;
+      const el = deepActiveElement();
       const key = action.key;
       const init = { key, bubbles: true, cancelable: true };
       el.dispatchEvent(new KeyboardEvent('keydown', init));
@@ -299,6 +709,20 @@ function buildActionScript(action: PluginBrowserAction, cursorLabel: string | un
       const amount = typeof action.amount === 'number' ? action.amount : 500;
       const x = action.direction === 'left' ? -amount : action.direction === 'right' ? amount : 0;
       const y = action.direction === 'up' ? -amount : action.direction === 'down' ? amount : 0;
+      const vw = Math.max(1, window.innerWidth || 1);
+      const vh = Math.max(1, window.innerHeight || 1);
+      let scroller = null;
+      try { scroller = document.elementFromPoint(vw / 2, vh / 2); } catch {}
+      while (scroller) {
+        const style = window.getComputedStyle(scroller);
+        const scrollableY = (style.overflowY === 'auto' || style.overflowY === 'scroll') && scroller.scrollHeight > scroller.clientHeight + 1;
+        const scrollableX = (style.overflowX === 'auto' || style.overflowX === 'scroll') && scroller.scrollWidth > scroller.clientWidth + 1;
+        if ((y !== 0 && scrollableY) || (x !== 0 && scrollableX)) {
+          scroller.scrollBy({ left: x, top: y, behavior: 'instant' });
+          return 'scrolled ' + action.direction;
+        }
+        scroller = scroller.parentElement;
+      }
       window.scrollBy({ left: x, top: y, behavior: 'instant' });
       return 'scrolled ' + action.direction;
     }
@@ -372,6 +796,11 @@ export class BuiltinBrowserAutomation {
 		action: PluginBrowserAction,
 		options?: { snapshotRevision?: number; cursorLabel?: string },
 	): Promise<PluginBrowserActionResult> {
+		if (options?.snapshotRevision !== undefined && options.snapshotRevision !== this.revision) {
+			throw new Error(
+				`页面快照已过期，请重新 snapshot（期望修订号 ${options.snapshotRevision}，当前为 ${this.revision}）`,
+			);
+		}
 		const webview = await waitForBuiltinWebview();
 		if (action.type === "back") {
 			webview.goBack();
@@ -383,7 +812,7 @@ export class BuiltinBrowserAutomation {
 			await sleep(Math.max(0, Math.min(8_000, action.milliseconds ?? 500)));
 		} else {
 			try {
-				await this.execute<string>(webview, buildActionScript(action, options?.cursorLabel), "action");
+				await this.runAction(webview, action, options?.cursorLabel);
 			} catch (error) {
 				// A click that navigates can destroy the execution context before the script resolves.
 				if (action.type !== "click" && action.type !== "press") throw error;
@@ -393,6 +822,90 @@ export class BuiltinBrowserAutomation {
 		this.revision += 1;
 		const page = await this.pageState(webview);
 		return { ...page, output: action.type };
+	}
+
+	private async runAction(
+		webview: BuiltinWebviewElement,
+		action: PluginBrowserAction,
+		cursorLabel: string | undefined,
+	): Promise<void> {
+		const sendInputEvent =
+			typeof webview.sendInputEvent === "function" ? webview.sendInputEvent.bind(webview) : undefined;
+		if (!sendInputEvent) {
+			await this.execute(webview, buildActionScript(action, cursorLabel), "action");
+			return;
+		}
+		switch (action.type) {
+			case "click": {
+				const point = await this.locateTarget(webview, action, cursorLabel);
+				focusBuiltinWebview(webview);
+				await sendPointerClick(sendInputEvent, point);
+				return;
+			}
+			case "fill":
+			case "type": {
+				try {
+					const point = await this.locateTarget(webview, action, cursorLabel);
+					focusBuiltinWebview(webview);
+					await sendPointerClick(sendInputEvent, point);
+				} catch {
+					// Real pointer focus is best effort; the DOM action below still focuses and writes the value.
+				}
+				await this.execute(webview, buildActionScript(action, cursorLabel), "action");
+				return;
+			}
+			case "press": {
+				focusBuiltinWebview(webview);
+				await sendKeyPress(sendInputEvent, parseKeySpec(action.key));
+				return;
+			}
+			case "scroll": {
+				const point = await this.viewportPoint(webview);
+				focusBuiltinWebview(webview);
+				const amount = typeof action.amount === "number" && Number.isFinite(action.amount) ? action.amount : 500;
+				const deltaX = action.direction === "left" ? amount : action.direction === "right" ? -amount : 0;
+				const deltaY = action.direction === "up" ? amount : action.direction === "down" ? -amount : 0;
+				await sendInputEvent({
+					type: "mouseWheel",
+					x: point.x,
+					y: point.y,
+					deltaX,
+					deltaY,
+					canScroll: true,
+				});
+				return;
+			}
+			default:
+				await this.execute(webview, buildActionScript(action, cursorLabel), "action");
+		}
+	}
+
+	private async locateTarget(
+		webview: BuiltinWebviewElement,
+		action: PluginBrowserAction,
+		cursorLabel: string | undefined,
+	): Promise<{ x: number; y: number }> {
+		const result = await this.execute<{ x?: unknown; y?: unknown }>(
+			webview,
+			buildActionScript(action, cursorLabel, "locate"),
+			"action",
+		);
+		const x = typeof result?.x === "number" && Number.isFinite(result.x) ? Math.round(result.x) : undefined;
+		const y = typeof result?.y === "number" && Number.isFinite(result.y) ? Math.round(result.y) : undefined;
+		if (x === undefined || y === undefined) {
+			throw new Error("内置浏览器action失败：未能定位目标坐标");
+		}
+		return { x, y };
+	}
+
+	private async viewportPoint(webview: BuiltinWebviewElement): Promise<{ x: number; y: number }> {
+		const result = await this.execute<{ x?: unknown; y?: unknown }>(webview, VIEWPORT_POINT_SCRIPT, "action");
+		const x = typeof result?.x === "number" && Number.isFinite(result.x) ? Math.round(result.x) : undefined;
+		const y = typeof result?.y === "number" && Number.isFinite(result.y) ? Math.round(result.y) : undefined;
+		if (x === undefined || y === undefined) {
+			throw new Error("内置浏览器action失败：未能获取页面视口位置");
+		}
+		return { x, y };
 	}
 
 	private normalizeUrl(value: string | undefined): string | undefined {

@@ -12,6 +12,7 @@ const LABELS: QueueCardViewLabels = {
 	edit: "edit",
 	delete: "delete",
 	guide: "guide",
+	guideActive: "guide-active",
 	blocked: "blocked",
 };
 
@@ -87,6 +88,15 @@ describe("QueueCardView", () => {
 		expect(buttonByLabel(LABELS.blocked).disabled).toBe(true);
 		expect(buttonByLabel(LABELS.edit).disabled).toBe(false);
 		expect(buttonByLabel(LABELS.delete).disabled).toBe(false);
+	});
+
+	it("marks an already-steering item as guided and disables guiding it twice", () => {
+		act(() => mount([{ id: "s1", displayText: "already steered", behavior: "steer" }]));
+
+		const guide = buttonByLabel(LABELS.guideActive);
+		expect(guide.disabled).toBe(true);
+		// 槽位仍在原位：条目的撤回 / 删除入口不应因为已引导而消失。
+		expect(guide.nextElementSibling).toBe(buttonByLabel(LABELS.edit));
 	});
 
 	it("keeps the three row actions on one spacing rhythm", () => {

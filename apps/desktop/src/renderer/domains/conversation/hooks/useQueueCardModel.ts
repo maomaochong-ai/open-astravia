@@ -1,9 +1,18 @@
 import type { QueueCardItem, QueueCardPausedBanner, QueueCardViewLabels } from "@astravia-org/theme-ui/chat";
-import { activeInputDraftKeyAtom, activeSessionAtom, confirmDialogAtom, isCompactingAtom } from "@shared/store/atoms";
+import { createConversationUserMessage } from "@shared/conversation";
+import {
+	activeInputDraftKeyAtom,
+	activeSessionAtom,
+	confirmDialogAtom,
+	conversationFeedAtom,
+	isCompactingAtom,
+} from "@shared/store/atoms";
 import {
 	getQueueForSession,
 	getStashedRecalledForSession,
+	guidedQueueItemIdsBySessionAtom,
 	isQueuePausedForSession,
+	markQueueItemGuidedForSessionAtom,
 	messageQueueBySessionAtom,
 	messageQueuePausedBySessionAtom,
 	type RecalledComposerDraft,
@@ -16,6 +25,7 @@ import {
 import { useAtomValue, useSetAtom, useStore } from "jotai";
 import { useCallback, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
+import { dispatchConversationFeed } from "../services/conversation-feed-store";
 import {
 	applyRecalledDraftToComposer,
 	buildRecalledComposerDraft,
@@ -85,8 +95,13 @@ export function useQueueCardModel(runtimeId: string, recallTarget?: QueueRecallT
 	const setQueue = useSetAtom(setQueueForSessionAtom);
 	const setStashedForSession = useSetAtom(setStashedRecalledForSessionAtom);
 	const removeQueueItem = useSetAtom(removeQueueItemForSessionAtom);
+	const markQueueItemGuided = useSetAtom(markQueueItemGuidedForSessionAtom);
 	const setConfirmDialog = useSetAtom(confirmDialogAtom);
-	const fullItems = getQueueForSession(queueMap, runtimeId);
+	const guidedIds = useAtomValue(guidedQueueItemIdsBySessionAtom).get(runtimeId);
+	const fullItems = useMemo(
+		() => getQueueForSession(queueMap, runtimeId).filter((item) => !guidedIds?.has(item.id)),
+		[guidedIds, queueMap, runtimeId],
+	);
 	const stashedItems = getStashedRecalledForSession(stashedMap, runtimeId);
 	const isCompacting = useAtomValue(isCompactingAtom);
 	// 单飞锁：同一会话一次只允许一条撤回在途，避免连续点两条不同消息互相覆盖。
@@ -115,6 +130,8 @@ export function useQueueCardModel(runtimeId: string, recallTarget?: QueueRecallT
 		const kernelRows: QueueCardItem[] = fullItems.map((item, index) => ({
 			id: item.id,
 			kind: item.kind,
+			behavior: item.behavior,
+			...(item.messageId ? { messageId: item.messageId } : {}),
 			displayText: item.kind === "context_compaction" ? t("inputBar.drawer.contextCompaction") : item.displayText,
 			canSendNow: item.kind === "message" && !isCompacting && (compactionIndex < 0 || index < compactionIndex),
 		}));
@@ -124,6 +141,7 @@ export function useQueueCardModel(runtimeId: string, recallTarget?: QueueRecallT
 			.map((item) => ({
 				id: item.id,
 				kind: "message",
+				behavior: "followUp",
 				displayText: item.displayText,
 				canSendNow: false,
 			}));
@@ -168,13 +186,28 @@ export function useQueueCardModel(runtimeId: string, recallTarget?: QueueRecallT
 		(id: string) => {
 			// 压缩屏障不是用户写的话，没有可引导的内容（按钮也不渲染，这是模型层的防御）。
 			const target = fullItems.find((item) => item.id === id);
-			if (!target || target.kind === "context_compaction") return;
+			if (!target || target.kind === "context_compaction" || target.behavior === "steer") return;
 			void window.astravia.session.guideQueuedMessage(runtimeId, id).then(
 				(status) => {
 					// 条目原样进 steering（空闲时直接开回合），没有出队再重发，附图与上下文不会丢。
 					// missing 表示条目已被本回合消费或正在取消：不做乐观移除，等 queue.changed 回流校正。
 					if (status === "missing") return;
-					// 按 id 从镜像里摘：等回执期间新入队的条目不能被这份渲染快照覆盖掉。
+					// 引导成功即视为发入当前对话：立即移出队列，用同一 messageId 在对话区乐观上屏；
+					// 内核在下一个工具间隙消费并追加真实消息时按 id 合并，不需要等消费才出现气泡。
+					const snapshot = target.messageId
+						? store.get(conversationFeedAtom).queuedUsers.find((user) => user.id === target.messageId)
+						: undefined;
+					const guidedMessage = snapshot
+						? { ...snapshot, deliveryPhase: "pending" as const, guidePending: true }
+						: createConversationUserMessage({
+								id: target.messageId ?? `guided:${target.id}`,
+								deliveryPhase: "pending",
+								guidePending: true,
+								text: target.displayText,
+								timestamp: Date.now(),
+							});
+					dispatchConversationFeed({ type: "user.guided", runtimeId, message: guidedMessage });
+					markQueueItemGuided({ runtimeId, id });
 					removeQueueItem({ runtimeId, id });
 				},
 				(error: unknown) => {
@@ -182,7 +215,7 @@ export function useQueueCardModel(runtimeId: string, recallTarget?: QueueRecallT
 				},
 			);
 		},
-		[fullItems, removeQueueItem, runtimeId],
+		[fullItems, markQueueItemGuided, removeQueueItem, runtimeId, store],
 	);
 
 	const stashRecalledDraft = useCallback(
@@ -337,6 +370,7 @@ export function useQueueCardModel(runtimeId: string, recallTarget?: QueueRecallT
 			edit: t("inputBar.drawer.queueEdit"),
 			delete: t("inputBar.drawer.queueDelete"),
 			guide: t("inputBar.drawer.queueGuide"),
+			guideActive: t("inputBar.drawer.queueGuideActive"),
 			blocked: t("inputBar.drawer.queueBlocked"),
 		}),
 		[t],

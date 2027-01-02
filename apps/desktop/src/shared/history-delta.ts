@@ -93,7 +93,17 @@ export interface HistoryPage {
 	readonly total: number;
 	readonly nextBefore: number | null;
 	readonly cursor: HistoryCursor;
+	/**
+	 * 页起点之前的回合已出现过的用户消息数（turnId → 数量）。
+	 *
+	 * 单页投影要用它续上回合段号，否则从回合中间开始的一页会得到与整份历史不一致的
+	 * 助手消息 id（`turn:0` vs `turn:1`），逐页 prepend 后同一回复被拆成两条甚至被去重吞掉。
+	 */
+	readonly turnSegments?: Readonly<Record<string, number>>;
 }
+
+/** 每页的目标条目数；真正发送的页最多再向前对齐一个页长。 */
+export const HISTORY_PAGE_SIZE = 160;
 
 function historyTurnId(entry: HistoryEntry | undefined): string | null {
 	const turnId = (entry as { turnId?: unknown } | undefined)?.turnId;
@@ -115,25 +125,65 @@ function isHistoryPageBoundary(history: readonly HistoryEntry[], index: number):
 	return turnId !== null && previousTurn !== null && turnId !== previousTurn;
 }
 
+function turnSegmentsBefore(
+	history: readonly HistoryEntry[],
+	start: number,
+	items: readonly HistoryEntry[],
+): Readonly<Record<string, number>> | undefined {
+	if (start <= 0) return undefined;
+	const turns = new Set<string>();
+	for (const entry of items) {
+		const turnId = historyTurnId(entry);
+		if (turnId !== null) turns.add(turnId);
+	}
+	if (turns.size === 0) return undefined;
+	const counts: Record<string, number> = {};
+	for (let index = 0; index < start; index++) {
+		const entry = history[index];
+		if (!entry || entry.type !== "message") continue;
+		if ((entry.message as { role?: unknown }).role !== "user") continue;
+		const turnId = historyTurnId(entry);
+		if (turnId !== null && turns.has(turnId)) counts[turnId] = (counts[turnId] ?? 0) + 1;
+	}
+	return Object.keys(counts).length > 0 ? counts : undefined;
+}
+
 /**
- * 从历史末尾按页读取，页起点对齐到回合边界，确保单独映射一页时不会把同一回合的
- * 用户消息、助手回复和工具结果拆开。渲染端从新到旧逐页 prepend 到已显示尾部。
+ * 从历史末尾按页读取，页起点尽量对齐到回合边界（单页仍保持有界）。
+ *
+ * 早期实现只向前找到真正的回合边界：某个超长回合（一次「继续」后连跑几十个工具调用）
+ * 会让页一直回退到该回合开头，单页退化成整份历史，IPC 结构化克隆与渲染线程映射又回到
+ * 一次性巨量提交。现在最多再回退一个页长，找不到边界就按页长切分；跨页的同一回合由
+ * `turnSegments` 续上段号，并能通过完整已加载窗口重新投影合并成一个回复。
  */
-export function historyPage(history: readonly HistoryEntry[], before?: number | null, limit = 160): HistoryPage {
+export function historyPage(
+	history: readonly HistoryEntry[],
+	before?: number | null,
+	limit = HISTORY_PAGE_SIZE,
+): HistoryPage {
 	const total = history.length;
 	const cursor = historyCursorOf(history);
 	const end =
 		typeof before === "number" && Number.isFinite(before) ? Math.max(0, Math.min(total, Math.floor(before))) : total;
 	if (end <= 0) return { items: [], start: 0, total, nextBefore: null, cursor };
-	const pageSize = Math.max(20, Math.min(500, Math.floor(Number.isFinite(limit) ? limit : 160)));
-	let start = Math.max(0, end - pageSize);
-	while (start > 0 && !isHistoryPageBoundary(history, start)) start -= 1;
+	const pageSize = Math.max(20, Math.min(500, Math.floor(Number.isFinite(limit) ? limit : HISTORY_PAGE_SIZE)));
+	const rawStart = Math.max(0, end - pageSize);
+	let start = rawStart;
+	let backtracked = 0;
+	while (start > 0 && !isHistoryPageBoundary(history, start) && backtracked < pageSize) {
+		start -= 1;
+		backtracked += 1;
+	}
+	if (start > 0 && !isHistoryPageBoundary(history, start)) start = rawStart;
+	const items = history.slice(start, end);
+	const turnSegments = turnSegmentsBefore(history, start, items);
 	return {
-		items: history.slice(start, end),
+		items,
 		start,
 		total,
 		nextBefore: start > 0 ? start : null,
 		cursor,
+		...(turnSegments ? { turnSegments } : {}),
 	};
 }
 

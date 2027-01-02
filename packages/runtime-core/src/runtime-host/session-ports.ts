@@ -178,6 +178,7 @@ export interface RuntimeSessionQueueEntryView {
 	readonly behavior: "steer" | "followUp";
 	readonly kind?: "message" | "context_compaction";
 	readonly displayText: string;
+	readonly messageId?: string;
 }
 
 export interface RuntimeSessionQueueStateView {

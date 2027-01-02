@@ -90,7 +90,7 @@ export function matchInstantCommand(
 			zh ? "已请求中止当前 Agent。" : "Asked the agent to stop.",
 		);
 	}
-	if (/^(?:再来一次|再来一下|再多一点|继续|again|once\s+more|more)$/i.test(text)) {
+	if (/^(?:再来一次|再来一下|再多一点|again|once\s+more|more)$/i.test(text)) {
 		if (lastInstant && now - lastInstant.at <= REPEAT_WINDOW_MS) {
 			return {
 				commands: lastInstant.cmds.map((cmd) => ({ ...cmd })),

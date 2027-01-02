@@ -249,15 +249,22 @@ export function SwarmActivityTabPanel(): JSX.Element | null {
 				}
 				onResumeSwarm={
 					paused && !ending && !busy
-						? () => void act((id) => window.astravia.agentSwarm.resumeAfterRestart(id, "continue"))
+						? () => void act((id) => window.astravia.agentSwarm.resume(id))
 						: undefined
 				}
 				onEndSwarm={
 					(running || paused) && !ending && !busy
 						? () =>
-							setEndRequest({
-								coordinatorSessionId: shown.coordinator.sessionId,
-								swarmId: shown.id,
+							void act(async (id) => {
+								// 与上游一致：先直接请求结束，没有未落地改动就立即结束；
+								// 后端进入 ending（有改动待决定）时才弹出结束舞台，不再每次都先弹。
+								const next = await window.astravia.agentSwarm.end(id);
+								if (next?.status === "ending") {
+									setEndRequest({
+										coordinatorSessionId: shown.coordinator.sessionId,
+										swarmId: shown.id,
+									});
+								}
 							})
 						: undefined
 				}

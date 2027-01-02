@@ -426,9 +426,9 @@ export function createDocumentEntryReference(
 	};
 }
 
-const OVERSIZED_LEGACY_LINE_BYTES = 1024 * 1024;
-const LEGACY_SWARM_STATE_MARKER = '"customType":"agent-swarm.session-state.v1"';
-const LEGACY_SNAPSHOT_KEYS = new Set(["baseSnapshot", "undoSnapshot", "discardSnapshot"]);
+const OVERSIZED_SNAPSHOT_LINE_BYTES = 1024 * 1024;
+const INLINE_SNAPSHOT_KEYS = new Set(["baseSnapshot", "undoSnapshot", "discardSnapshot"]);
+const INLINE_SNAPSHOT_MARKERS = [...INLINE_SNAPSHOT_KEYS].map((key) => `"${key}"`);
 
 function skipJsonString(text: string, quote: number): number {
 	for (let index = quote + 1; index < text.length; index += 1) {
@@ -475,14 +475,13 @@ function skipJsonValue(text: string, start: number): number {
 }
 
 /**
- * 旧版本把蜂群工作树快照直接写进 custom.append 的一行 JSON，单行可达数百 MB。
- * JSON.parse 这种行会瞬间放大出上 GB 的对象图；这里先用字符串扫描器删掉三个快照字段，
- * 保留蜂群状态、任务、留言板与落地记录，再交给 JSON.parse。
+ * 旧版本把蜂群工作树快照直接写进会话 JSONL：既可能是 custom.append 的蜂群状态记录，
+ * 也可能是 swarm_* 工具结果消息的 details。单行可达数百 MB，JSON.parse 会瞬间放大出
+ * 上 GB 的对象图。这里先用字符串扫描器删掉三个快照字段，保留其余字段，再交给 JSON.parse。
  */
 export function stripLegacySwarmSnapshots(line: string): string {
-	if (line.length <= OVERSIZED_LEGACY_LINE_BYTES || !line.slice(0, 2048).includes(LEGACY_SWARM_STATE_MARKER)) {
-		return line;
-	}
+	if (line.length <= OVERSIZED_SNAPSHOT_LINE_BYTES) return line;
+	if (!INLINE_SNAPSHOT_MARKERS.some((marker) => line.includes(marker))) return line;
 	const chunks: string[] = [];
 	let lastCopy = 0;
 	let index = 0;
@@ -502,7 +501,7 @@ export function stripLegacySwarmSnapshots(line: string): string {
 			continue;
 		}
 		const key = line.slice(quote + 1, stringEnd - 1);
-		if (!LEGACY_SNAPSHOT_KEYS.has(key)) {
+		if (!INLINE_SNAPSHOT_KEYS.has(key)) {
 			index = stringEnd;
 			continue;
 		}

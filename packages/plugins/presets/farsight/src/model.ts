@@ -6,6 +6,9 @@ export type FarsightMode = "drive" | "guide" | "dry-run";
 
 export type FarsightSttEngine = "stream" | "local" | "duplex" | "browser";
 
+/** 指令提交来源，随活动执行状态与落盘记录保留。 */
+export type FarsightSubmissionKind = "voice" | "text" | "suggestion";
+
 /** 操控目标：自有窗口（免权限）或其他应用（跨应用，需要辅助功能/屏幕录制）。 */
 export type FarsightControlTarget = "own-window" | "frontmost";
 
@@ -80,6 +83,10 @@ export interface FarsightExecutionRecord {
 	agentSessionPath?: string;
 	/** 所属宿主会话 id；无活动会话时产生的新会话任务在发布后再回填。 */
 	sessionId?: string | null;
+	/** 本次执行产生的活动事件审计；旧记录没有该字段时按空处理。 */
+	events?: FarsightActivityEvent[];
+	/** 提交来源（语音/文字/建议卡）；旧记录可能缺失。 */
+	submissionKind?: FarsightSubmissionKind;
 }
 
 export type FarsightActivityEvent =
@@ -131,4 +138,6 @@ export interface ActiveExecution {
 	trace?: FarsightTraceEntry[];
 	/** 所属宿主会话 id（新会话页尚未建立会话时为 null）。 */
 	sessionId?: string | null;
+	/** 本次执行对应的落盘记录 id，创建 run 时生成，供记录页识别实时执行。 */
+	recordId?: string;
 }

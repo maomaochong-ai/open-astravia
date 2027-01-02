@@ -289,22 +289,47 @@ describe("SwarmActivityTabPanel landing log", () => {
 });
 
 describe("SwarmActivityTabPanel ending", () => {
-	it("asks the end stage for a decision instead of forcing the swarm into ending", async () => {
+	beforeEach(() => {
 		const store = getDefaultStore();
 		store.set(swarmEndRequestAtom, null);
 		store.set(swarmPanelModeAtom, "overview");
 		store.set(swarmPickedIdAtom, null);
 		store.set(swarmFocusRequestAtom, null);
+	});
+
+	it("ends directly when there is nothing waiting and opens the stage only for ending", async () => {
+		const store = getDefaultStore();
 		const end = vi.fn(async () => swarm());
 		Object.assign(window.astravia.agentSwarm, { end });
 		render(<SwarmActivityTabPanel />);
 		fireEvent.click(await screen.findByText("endSwarm"));
+		await waitFor(() => expect(end).toHaveBeenCalledWith("swarm-1"));
+		expect(store.get(swarmEndRequestAtom)).toBeNull();
+
+		end.mockResolvedValueOnce({ ...swarm(), status: "ending" });
+		fireEvent.click(screen.getByText("endSwarm"));
 		await waitFor(() =>
 			expect(store.get(swarmEndRequestAtom)).toEqual({
 				coordinatorSessionId: "runtime-1",
 				swarmId: "swarm-1",
 			}),
 		);
-		expect(end).not.toHaveBeenCalled();
+	});
+
+	it("continues a paused swarm through the resume endpoint", async () => {
+		captured.session = {
+			...swarm(),
+			status: "paused",
+			pauseReason: "user-stop",
+			pausedAt: 5,
+			workers: swarm().workers.map((worker) => ({ ...worker, state: "paused" as const })),
+		};
+		const resume = vi.fn(async () => swarm());
+		const resumeAfterRestart = vi.fn(async () => swarm());
+		Object.assign(window.astravia.agentSwarm, { resume, resumeAfterRestart });
+		render(<SwarmActivityTabPanel />);
+		fireEvent.click(await screen.findByText("resumeSwarm"));
+		await waitFor(() => expect(resume).toHaveBeenCalledWith("swarm-1"));
+		expect(resumeAfterRestart).not.toHaveBeenCalled();
 	});
 });

@@ -18,6 +18,11 @@ export interface ConversationViewportModel extends MessageListModel {
 	readonly feedKey: string | null;
 	/** Non-critical derivations (timeline, full usage totals) are ready. */
 	readonly deferredContentReady: boolean;
+	/** Virtuoso index of the first loaded row (decreases when older pages are prepended). */
+	readonly firstItemIndex?: number;
+	/** Older history beyond the loaded window can be requested on demand. */
+	readonly hasEarlierHistory?: boolean;
+	readonly loadEarlierHistory?: () => void;
 }
 
 interface ConversationViewportState {
@@ -48,6 +53,7 @@ export function ConversationViewportFrame({
 }) {
 	const scrollerElement = model.scroll.scrollerElement;
 	const diagnosticsEnabled = perfMessageScrollEnabled();
+	const indexOffset = model.firstItemIndex ?? 0;
 	const activeItem = useMessageFeedActiveItem<ChatConversationItem>({
 		scrollerElement,
 		resetKey: model.feedKey,
@@ -59,10 +65,14 @@ export function ConversationViewportFrame({
 	}, [diagnosticsEnabled, scrollerElement]);
 	const onItemsRendered = useCallback(
 		(items: ListItem<ChatConversationItem>[]) => {
-			activeItem.onItemsRendered(items);
+			// Virtuoso 渲染回调给的是带 firstItemIndex 的绝对索引；活动项统一换算回 0 基数组位置，
+			// 与 initialIndex、消息目录和时间线跳转保持同一索引空间。
+			activeItem.onItemsRendered(
+				indexOffset === 0 ? items : items.map((item) => ({ ...item, index: item.index - indexOffset })),
+			);
 			if (diagnosticsEnabled) perfMessageScrollRecordRenderedItems(items);
 		},
-		[activeItem.onItemsRendered, diagnosticsEnabled],
+		[activeItem.onItemsRendered, diagnosticsEnabled, indexOffset],
 	);
 	const state = useMemo(
 		() => ({ model, activeIndex: activeItem.activeIndex, onItemsRendered }),

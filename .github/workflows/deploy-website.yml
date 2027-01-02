@@ -4,17 +4,19 @@ description: |
   构建官网（Vite + TypeScript 静态站），同时投递到两个目标：
   1. Cloudflare Pages 的 `astravia-website` 项目，绑定 www.astravia.dev / astravia.dev，
      当前对外域名由它提供；
-  2. R2 桶的站点根目录，作为可挂自定义域名的静态镜像。桶名按 `r2_bucket` 输入 →
-     仓库变量 ASTRAVIA_WEBSITE_R2_BUCKET → secret ASTRAVIA_R2_BUCKET 依次取值，都没有就
+  2. R2 桶的站点根目录，作为可挂自定义域名的静态镜像。仓库变量
+     ASTRAVIA_R2_MIRROR_ENABLED 设为 true 且桶名可解析时才执行；桶名按 `r2_bucket` 输入 →
+     仓库变量 ASTRAVIA_WEBSITE_R2_BUCKET → secret ASTRAVIA_R2_BUCKET 依次取值，否则
      跳过这一步。R2 对象按类型分组缓存：`assets/**` 一年不可变，`*.html` 不缓存，其余一小时。
 
   R2 凭据优先用官网镜像专用的 ASTRAVIA_WEBSITE_R2_*，没配就回落到下载桶那套
   ASTRAVIA_R2_*（账号 ID 两种情形都复用 ASTRAVIA_R2_ACCOUNT_ID）。这套回落在本仓库
   只能写下载桶自己：那套令牌是单桶授权的，`rclone lsd r2:` 列桶会直接 403。
 
-  下载桶根目录同时挂着 `app/`、`client-mobile/`、`plugins/`，所以上传与陈旧对象清理
-  都只处理镜像自己拥有的命名空间（根目录文件和 `assets/` 下），三个安装包前缀永不碰。
-  桶上没有自定义域名时上传成功也访问不到。SPA 深链接（/features、/download、/about）
+  下载桶根目录同时挂着 `app/`、`client-mobile/`、`plugins/`（安装包与插件包），官网产物
+  全部写入同一根目录；陈旧对象清理只覆盖站点独占目录（根目录文件及 `assets/`、`community/`、
+  `download/`、`fonts/`、`icons/`、`images/`、`mascot/`、`scene/`），这三个前缀永不进入清理候选。
+  桶上没有自定义域名时上传成功也访问不到。SPA 深链接（/download、/about）
   需要托管方回落到 index.html，纯 R2 自定义域名不做回落——切换对外域名前要先补这层规则。
   触发时机：
   1. push 到 main 分支（任何 main 变更都重建官网）
@@ -127,8 +129,14 @@ jobs:
       - name: Skip R2 mirror (not configured)
         if: ${{ vars.ASTRAVIA_R2_MIRROR_ENABLED != 'true' || (vars.ASTRAVIA_WEBSITE_R2_BUCKET == '' && inputs.r2_bucket == '' && env.R2_SHARED_BUCKET == '') }}
         shell: bash
+        env:
+          R2_MIRROR_ENABLED: ${{ vars.ASTRAVIA_R2_MIRROR_ENABLED }}
         run: |
-          echo "::notice::没有可用的 R2 桶：给仓库变量 ASTRAVIA_WEBSITE_R2_BUCKET 赋值，或配好 ASTRAVIA_R2_BUCKET，官网才会同步一份到 R2。"
+          if [[ "${R2_MIRROR_ENABLED}" != "true" ]]; then
+            echo "::notice::ASTRAVIA_R2_MIRROR_ENABLED 未设为 true，跳过官网 R2 镜像。"
+          else
+            echo "::notice::没有可用的 R2 桶：给仓库变量 ASTRAVIA_WEBSITE_R2_BUCKET 赋值，或配好 ASTRAVIA_R2_BUCKET，官网才会同步一份到 R2。"
+          fi
 
       - name: Install rclone
         if: ${{ vars.ASTRAVIA_R2_MIRROR_ENABLED == 'true' && (vars.ASTRAVIA_WEBSITE_R2_BUCKET != '' || inputs.r2_bucket != '' || env.R2_SHARED_BUCKET != '') }}
@@ -221,10 +229,10 @@ jobs:
             echo "::error::没有指定 R2 桶：给仓库变量 ASTRAVIA_WEBSITE_R2_BUCKET 赋值，或用 workflow_dispatch 的 r2_bucket 输入。" >&2
             exit 1
           fi
-          # 站点的静态资源分布是公开的，用目录白名单而不是黑名单：安装包与插件挂在
-          # app/、client-mobile/、plugins/ 下，这三个前缀干脆不进清理候选（代价是站点
-          # 在那里的旧图不会被清掉）。下面每一行都对应 dist 里真实存在的目录。
-          MANAGED_RE='^(assets/|community/|download/|fonts/|mascot/|scene/|[^/]+$)'
+          # 站点的静态资源分布是公开的，用目录白名单而不是黑名单：安装包挂在
+          # app/、client-mobile/ 下，插件包挂在 plugins/ 下，这三个前缀干脆不进清理候选。
+          # 下面每一行都对应 dist 里真实存在的目录。
+          MANAGED_RE='^(assets/|community/|download/|fonts/|icons/|images/|mascot/|scene/|[^/]+$)'
           PROTECTED_RE='^(app|client-mobile|plugins)/'
           if [[ ! -f "${DIST}/index.html" ]]; then
             echo "::error::${DIST}/index.html 不存在，构建没有产出可上传的站点。" >&2
@@ -236,8 +244,8 @@ jobs:
             exit 1
           }
           echo "Uploading ${DIST} → r2:${BUCKET}/"
-          # 上传不过滤任何前缀：镜像要能自己渲染，而 dist 里本来就有 app/ 和 plugins/
-          # 各一张图，它们的键与安装包不在同一层，写上去不会覆盖任何东西。
+          # 上传不过滤任何前缀：镜像要能自己渲染。当前站点产物不再包含 app/ 或 plugins/
+          # 下的文件，写上去不会覆盖安装包或插件包的任何对象。
 
           # 分三档缓存：Vite 产出的 assets/ 带内容哈希可以长缓存，入口 HTML 必须
           # 每次回源，其余资源（图片、字体、robots/sitemap）折中一小时。

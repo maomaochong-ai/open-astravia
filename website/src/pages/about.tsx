@@ -113,10 +113,8 @@ export function AboutPage() {
 							<span>{zh ? "下载客户端" : "Download"}</span>
 						</Link>
 						<ExternalLink href="https://github.com/maomaochong-ai/open-astravia" className="link-arrow">
-							{zh ? "在 GitHub 上探索" : "Explore on GitHub"}
-							<span>
-								<Icon.Arrow />
-							</span>
+							<Icon.GitHub size={16} />
+							<span>{zh ? "在 GitHub 上探索" : "Explore on GitHub"}</span>
 						</ExternalLink>
 					</div>
 				</div>
@@ -163,7 +161,8 @@ export function AboutPage() {
 					</p>
 					<div className="close-band__actions reveal">
 						<Link to="/download" className="btn btn--solid btn--lg">
-							{zh ? "下载客户端" : "Download"}
+							<Icon.Download />
+							<span>{zh ? "下载客户端" : "Download"}</span>
 						</Link>
 						<ExternalLink href="https://github.com/maomaochong-ai/astravia/issues/new" className="link-arrow">
 							{zh ? "联系我们" : "Contact us"}

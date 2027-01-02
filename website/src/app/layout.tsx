@@ -1,66 +1,33 @@
 import { useEffect, useRef, useState } from "react";
 import { type RoutePath, useRoutePath } from "./router";
+import { formatStars, useGitHubStars } from "./github-stars";
 import { useTheme } from "./theme";
 import { useLang } from "./lang";
-import { formatStars, useGitHubStars } from "./github-stars";
 import { ExternalLink, Icon, Link, useReveal } from "./ui";
 
 type NavItem = {
 	path: RoutePath;
 	label: { zh: string; en: string };
-	icon: "grid" | "spark" | "download" | "info";
 };
 
 const NAV_ITEMS: NavItem[] = [
-	{ path: "/", label: { zh: "产品", en: "Product" }, icon: "grid" },
-	{ path: "/features", label: { zh: "功能", en: "Features" }, icon: "spark" },
-	{ path: "/download", label: { zh: "下载", en: "Download" }, icon: "download" },
-	{ path: "/about", label: { zh: "关于", en: "About" }, icon: "info" },
+	{ path: "/", label: { zh: "产品", en: "Product" } },
+	{ path: "/download", label: { zh: "下载", en: "Download" } },
+	{ path: "/about", label: { zh: "关于", en: "About" } },
 ];
 
-const NAV_ICONS = {
-	grid: (
-		<>
-			<rect x="3" y="3" width="7" height="7" rx="1.6" />
-			<rect x="14" y="3" width="7" height="7" rx="1.6" />
-			<rect x="3" y="14" width="7" height="7" rx="1.6" />
-			<rect x="14" y="14" width="7" height="7" rx="1.6" />
-		</>
-	),
-	spark: (
-		<>
-			<path d="m12 3 1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9Z" />
-			<path d="m18.5 16 .9 2.1 2.1.9-2.1.9-.9 2.1-.9-2.1-2.1-.9 2.1-.9Z" />
-		</>
-	),
-	download: (
-		<>
-			<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-			<path d="m7 10 5 5 5-5" />
-			<path d="M12 15V3" />
-		</>
-	),
-	info: (
-		<>
-			<circle cx="12" cy="12" r="9" />
-			<path d="M12 11v5" />
-			<path d="M12 8h.01" />
-		</>
-	),
-};
-
 /**
- * GitHub 入口：左侧 GitHub 徽标，右侧星星数。
- * 数字在拿到前只显示星形占位，不用「0」冒充——「0 颗星」是错误信息。
+ * GitHub 入口：GitHub 徽标 + 星形 + 星标数。
+ * 数字未拿到前显示「—」占位，不用 0 冒充；`formatStars` 负责 1.2k 压缩。
  */
 function GitHubBadge({ count, label }: { count: number | null; label: string }) {
 	return (
 		<>
-			<svg className="nav__gh-logo" aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="currentColor">
+			<svg className="nav__gh-logo" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
 				<path d="M12 .3a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2c-3.3.7-4-1.6-4-1.6-.6-1.4-1.4-1.8-1.4-1.8-1.1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1.1 1.8 2.8 1.3 3.5 1 .1-.8.4-1.3.8-1.6-2.7-.3-5.5-1.3-5.5-5.9 0-1.3.5-2.4 1.2-3.2-.1-.3-.5-1.5.1-3.2 0 0 1-.3 3.3 1.2a11.5 11.5 0 0 1 6 0C17.3 4.7 18.3 5 18.3 5c.6 1.7.2 2.9.1 3.2.8.8 1.2 1.9 1.2 3.2 0 4.6-2.8 5.6-5.5 5.9.4.4.8 1.1.8 2.2v3.3c0 .3.2.7.8.6A12 12 0 0 0 12 .3Z" />
 			</svg>
 			<span className="nav__gh-star" aria-hidden="true">
-				<svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor">
+				<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
 					<path d="m12 3 2.6 5.6 6.1.8-4.5 4.2 1.1 6-5.3-3-5.3 3 1.1-6L3.3 9.4l6.1-.8Z" />
 				</svg>
 			</span>
@@ -79,16 +46,6 @@ export function SiteHeader() {
 	const [open, setOpen] = useState(false);
 
 	useEffect(() => {
-		const onScroll = () => {
-			const nav = document.querySelector(".nav");
-			nav?.classList.toggle("is-scrolled", window.scrollY > 8);
-		};
-		onScroll();
-		window.addEventListener("scroll", onScroll, { passive: true });
-		return () => window.removeEventListener("scroll", onScroll);
-	}, []);
-
-	useEffect(() => {
 		const onKey = (event: KeyboardEvent) => {
 			if (event.key !== "Escape" || !open) return;
 			setOpen(false);
@@ -102,11 +59,11 @@ export function SiteHeader() {
 		<header className={open ? "nav open" : "nav"}>
 			<div className="nav__inner">
 				<Link to="/" className="nav__brand" ariaLabel={lang === "zh" ? "Astravia 首页" : "Astravia home"}>
-					<img className="nav__mark" src="/banner-rounded.png" width="26" height="26" alt="" />
+					<img className="nav__mark" src="/logo-m.png" width="28" height="28" alt="" />
 					<span className="nav__name">Astravia</span>
 				</Link>
 
-				<nav className="nav__pill" id="navLinks" aria-label={lang === "zh" ? "主导航" : "Main navigation"}>
+				<nav className="nav__links" id="navLinks" aria-label={lang === "zh" ? "主导航" : "Main navigation"}>
 					{NAV_ITEMS.map((item) => (
 						<Link
 							key={item.path}
@@ -115,32 +72,12 @@ export function SiteHeader() {
 							ariaCurrent={path === item.path}
 							onClick={() => setOpen(false)}
 						>
-							<svg
-								aria-hidden="true"
-								width="14"
-								height="14"
-								viewBox="0 0 24 24"
-								fill="none"
-								stroke="currentColor"
-								strokeWidth="1.7"
-								strokeLinecap="round"
-								strokeLinejoin="round"
-							>
-								{NAV_ICONS[item.icon]}
-							</svg>
 							<span>{lang === "zh" ? item.label.zh : item.label.en}</span>
 						</Link>
 					))}
 				</nav>
 
 				<div className="nav__actions">
-					<ExternalLink
-						href="https://github.com/maomaochong-ai/open-astravia"
-						className="nav__gh"
-						ariaLabel={lang === "zh" ? "在 GitHub 上查看源码与 Star 数" : "View source and stars on GitHub"}
-					>
-						<GitHubBadge count={stars} label={lang === "zh" ? "GitHub 星标数" : "GitHub stars"} />
-					</ExternalLink>
 					<button
 						className="nav__lang"
 						type="button"
@@ -148,8 +85,7 @@ export function SiteHeader() {
 						title={lang === "zh" ? "EN" : "中文"}
 						onClick={toggleLang}
 					>
-						{/* 纯图标：地球。当前语言靠 title / aria-label 说明，不再用「中 / EN」文字占位 */}
-						<svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+						<svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
 							<circle cx="12" cy="12" r="9" />
 							<path d="M3 12h18" />
 							<path d="M12 3a15 15 0 0 1 0 18a15 15 0 0 1 0-18" />
@@ -162,20 +98,24 @@ export function SiteHeader() {
 						aria-label={theme === "dark" ? (lang === "zh" ? "切换到浅色模式" : "Switch to light mode") : lang === "zh" ? "切换到深色模式" : "Switch to dark mode"}
 						onClick={toggle}
 					>
-						<svg
-							aria-hidden="true"
-							width="15"
-							height="15"
-							viewBox="0 0 24 24"
-							fill="none"
-							stroke="currentColor"
-							strokeWidth="1.6"
-							strokeLinecap="round"
-							strokeLinejoin="round"
-						>
+						<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
 							<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z" />
 						</svg>
 					</button>
+					<ExternalLink
+						href="https://github.com/maomaochong-ai/open-astravia"
+						className="nav__gh"
+						ariaLabel={
+							lang === "zh"
+								? "在 GitHub 上查看源码与 Star 数"
+								: "View source and stars on GitHub"
+						}
+					>
+						<GitHubBadge count={stars} label={lang === "zh" ? "GitHub 星标数" : "GitHub stars"} />
+					</ExternalLink>
+					<Link to="/download" className="nav__cta" onClick={() => setOpen(false)}>
+						{lang === "zh" ? "下载" : "Download"}
+					</Link>
 					<button
 						className="nav__toggle"
 						ref={toggleRef}
@@ -208,7 +148,7 @@ export function SiteFooter() {
 				<div className="footer__grid">
 					<div className="footer__brand-col">
 						<Link to="/" className="footer__brand">
-							<img src="/banner-rounded.png" width="26" height="26" alt="" />
+						<img src="/logo-m.png" width="26" height="26" alt="" />
 							<span>Astravia</span>
 						</Link>
 						<p className="footer__brand-desc">
@@ -228,7 +168,7 @@ export function SiteFooter() {
 								</ExternalLink>
 							</li>
 							<li>
-								<a href="mailto:hello@astravia.dev" aria-label={zh ? "邮件联系" : "Email us"}>
+<a href="mailto:perfectyork@163.com" aria-label={zh ? "邮件联系" : "Email us"}>
 									<Icon.Mail />
 								</a>
 							</li>
@@ -241,9 +181,6 @@ export function SiteFooter() {
 							<ul>
 								<li>
 									<Link to="/">{zh ? "产品" : "Product"}</Link>
-								</li>
-								<li>
-									<Link to="/features">{zh ? "功能" : "Features"}</Link>
 								</li>
 								<li>
 									<Link to="/download">{zh ? "下载" : "Download"}</Link>

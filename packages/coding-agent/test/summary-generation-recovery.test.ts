@@ -59,6 +59,21 @@ describe("compaction summary generation recovery", () => {
 		await expect(generateCompactionSummaryWithRecovery(candidates, generate)).rejects.toThrow("invalid API key");
 		expect(generate).toHaveBeenCalledOnce();
 	});
+
+	it("skips serializing the source messages when the summary passed the quality gate", async () => {
+		const unserializable: AgentMessage = user("full");
+		Object.defineProperty(unserializable, "toJSON", {
+			value: () => {
+				throw new Error("source messages should not be serialized for a normal summary");
+			},
+		});
+		const result = await generateCompactionSummaryWithRecovery(
+			[{ level: "full", messages: [unserializable] }],
+			async () =>
+				"## Primary Goal\nPreserve the requested architecture and continue the implementation safely while keeping the compacted summary well above the short-summary gate.",
+		);
+		expect(result).toContain("## Primary Goal");
+	});
 });
 
 function user(content: string): AgentMessage {

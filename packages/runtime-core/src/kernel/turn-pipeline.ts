@@ -793,16 +793,10 @@ export class TurnPipeline {
 				signal,
 			});
 			state.version = result.version;
-			if (record.reason !== "manual") {
-				await this.publishObservation(state.sessionId, turnId, {
-					type: "compaction.end",
-					success: true,
-					reason: record.reason,
-					tokensBefore: record.tokensBefore,
-					summary: record.summary,
-					source: "runtime-core",
-				});
-			}
+			// 成功不再发 session.observation：committer 落的 `context.compacted` 会被映射成
+			// `compaction.end`，那是「压缩真的写进了会话」的唯一时点；这里再发一次会让
+			// UI 收到两条同名结束事件，对话区出现两行重复的「上下文已压缩」。
+			// 失败仍由下面播报——提交没发生，就没有可映射的持久事件。
 			return result.document;
 		} catch (error) {
 			if (record.reason !== "manual") {

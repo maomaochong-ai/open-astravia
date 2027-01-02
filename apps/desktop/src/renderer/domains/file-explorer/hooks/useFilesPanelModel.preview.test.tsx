@@ -225,6 +225,17 @@ describe("点开文件时的预览落点", () => {
 		expect([...tree.selectedPaths]).toEqual([`${SRC}/main.ts`]);
 	});
 
+	it("根目录已有缓存时，新开的预览标签仍选中并聚焦目标文件", async () => {
+		// 从已加载的文件树右键新开预览标签：共享缓存里已经有所在目录，首帧 flatPaths 就包含目标。
+		// 挂载时的选区重置不能把 layout 阶段刚定位好的选区清掉。
+		const store = getDefaultStore();
+		store.set(fileTreeCacheAtom, new Map([[ROOT, directories[ROOT] ?? []]]));
+		const { result } = renderHook(() => useFilesPanelModel(ROOT, { focusPath: BETA }));
+		await waitFor(() => expect(treeProps(result.current.tree).focusedPath).toBe(BETA));
+		const tree = treeProps(result.current.tree);
+		expect([...tree.selectedPaths]).toEqual([BETA]);
+	});
+
 	it("点开之后目录重新读取（watch/刷新），预览不会被换回第一个文件", async () => {
 		const { tree } = await mountPanel();
 		clickEntry(tree(), entry("beta.md", BETA));

@@ -1,12 +1,6 @@
 import type {
 	PluginAiApi,
 	PluginBrowserApi,
-	PluginConversationTurn,
-	PluginConversationTurnAction,
-	PluginConversationTurnArtifact,
-	PluginConversationTurnPhase,
-	PluginConversationTurnSource,
-	PluginConversationTurnStatus,
 	PluginDesktopAction as DesktopAction,
 	PluginDesktopControlApi,
 	PluginDesktopElement as DesktopElement,
@@ -14,7 +8,7 @@ import type {
 	PluginDesktopTarget as DesktopTarget,
 	PluginTranslate,
 } from "@astravia-org/plugin-sdk";
-import type { FarsightActivityStore } from "./activity-store";
+import type { FarsightActivityStore, FarsightSubmissionKind } from "./activity-store";
 import {
 	browserGoalUrl,
 	type FarsightBrowserContext,
@@ -37,6 +31,7 @@ import { type DexterPointerInput, type DexterPointerResult, resolvePointerWithDe
 import { translateFarsight } from "./i18n";
 import { matchInstantCommand } from "./instant-commands";
 import type {
+	FarsightActivityEvent,
 	FarsightExecutionRecord,
 	FarsightMode,
 	FarsightPrefs,
@@ -46,7 +41,7 @@ import type {
 import { planWithAgent } from "./planner";
 import { estimateRoundBudget, progressScore } from "./round-budget";
 import { readFarsightPrefs, writeFarsightPrefs } from "./preferences";
-import { matchQuickRule } from "./quick-rules";
+import { isFastCandidateExecutable, matchControlRule, matchFastCandidate } from "./quick-rules";
 import { buildRecoveryPrompt, canAutoRecover, classifyStepFailure } from "./recovery";
 import type { FarsightRepository } from "./repository";
 import {
@@ -67,6 +62,17 @@ export interface FarsightTranscriptRefineContext {
 	readonly mode: FarsightMode;
 	readonly locale: string;
 	readonly recent?: readonly { readonly role: "user" | "assistant"; readonly text: string }[];
+}
+
+export interface FarsightHostReply {
+	readonly reply: string;
+	readonly stopReason?: string;
+	readonly sessionId?: string | null;
+}
+
+export interface FarsightHostReplyWatch {
+	readonly promise: Promise<FarsightHostReply | null>;
+	dispose(): void;
 }
 
 export interface FarsightCompanionDeps {
@@ -97,12 +103,9 @@ export interface FarsightCompanionDeps {
 	};
 	/** 把最终 Markdown 总结写入当前工作区（宿主只允许写入项目目录内）。 */
 	saveMarkdown?: (fileName: string, content: string) => Promise<{ path: string } | null>;
-	/** 向宿主会话时间线发布 UI-only Turn（仅任务结束后的最终结果卡片）。 */
-	presentTurn?: (
-		turn: PluginConversationTurn,
-		options?: { sessionId?: string; workspaceCwd?: string; persist?: boolean },
-	) => Promise<void>;
-	/** 当前工作区路径，用于无活跃会话时绑定一个会话承载 Turn。 */
+	/** 监听当前宿主对话的下一轮结束并返回助手最终回复（用于把 Agent 结果回流到语音、记录与播报）。 */
+	watchHostReply?: (timeoutMs?: number) => FarsightHostReplyWatch;
+	/** 当前工作区路径，用于无活跃会话时绑定任务落点。 */
 	getWorkspaceCwd?: () => string | null;
 	/** 当前已打开会话的 runtimeId；任务开始时捕获，最终卡片仍回到该会话。 */
 	getActiveConversationId?: () => string | null;
@@ -126,6 +129,8 @@ interface PendingConfirm {
 interface ActiveRun {
 	goal: string;
 	source: "voice" | "text";
+	/** 提交来源（语音/文字/建议卡），随执行状态与记录保留。 */
+	submissionKind?: FarsightSubmissionKind;
 	mode: FarsightMode;
 	target: DesktopTarget;
 	/** 本次执行是否附带浏览器页面快照并允许 browser_* / builtin_* 指令。 */
@@ -155,8 +160,12 @@ interface ActiveRun {
 	trace: FarsightTraceEntry[];
 	/** 复杂任务交给宿主 Agent 后创建的独立会话路径。 */
 	agentSessionPath?: string;
-	/** 已落盘记录的 id；重试同一轮时覆盖该记录而不是追加重复历史。 */
-	recordId?: string;
+	/** 创建 run 时生成的记录 id；活动状态与记录页据此关联实时执行，重试同一轮复用该记录。 */
+	recordId: string;
+	/** run 开始时 store 中已有事件 id，收尾时据此提取本次运行产生的审计事件。 */
+	eventBaseline: ReadonlySet<string>;
+	/** finalize 时快照的本次审计事件，供后续宿主回复/超时保存时合并而不丢失。 */
+	recordEvents?: FarsightActivityEvent[];
 	/** 已通过 say 指令即时播报的文本，收尾时避免重复播放。 */
 	lastSpokenReply?: string;
 	/** 跨轮次累积的屏幕/页面可见文字，供文本模型在无法看全屏时也能完成总结。 */
@@ -168,16 +177,19 @@ interface ActiveRun {
 	roundHardCap: number;
 	/** 连续没有新增观测或新动作的轮数；达到阈值提前收尾。 */
 	stalledRounds: number;
-	/** 结束后写入会话时间线的最终结果卡片 id。 */
-	turnId?: string;
-	/** 任务开始时已经打开的会话；有值时最终卡片仍回到该会话。 */
+	/** 任务开始时已经打开的会话；有值时结果与记录仍归属该会话。 */
 	conversationSessionId?: string | null;
 	/** 规划失败或已转交对话时，收尾后释放活动状态，避免阻塞下一条指令。 */
 	releaseOnFailure?: boolean;
 	/** 任务开始时解析出的工作区（已打开会话 cwd 或新会话页所选项目/普通会话目录）。 */
 	workspaceCwd?: string | null;
-	submissionKind?: PluginConversationTurnSource;
-	phase?: PluginConversationTurnPhase;
+	/** 本次任务已交给宿主对话（「让 Agent …」/转交兜底），不在对话区再发占位结果卡。 */
+	hostDelegated?: boolean;
+	/** 宿主正忙，指令已进入队列：仍然等待宿主回复，但占位回复不能宣称已开始执行。 */
+	hostQueued?: boolean;
+	/** 宿主对话本轮结束的等待句柄，结果回流在收尾后异步完成。 */
+	hostReplyWatch?: FarsightHostReplyWatch;
+	hostReplyPromise?: Promise<FarsightHostReply | null>;
 	/** 总结后的后续指令继承的上一轮目标、答案和观测。 */
 	previousContext?: {
 		goal: string;
@@ -197,11 +209,40 @@ interface LastRunContext {
 	status: FarsightExecutionRecord["status"];
 }
 
+interface LocalActionSummary {
+	goal: string;
+	result: string;
+	run: ActiveRun;
+	/** 同一 run 内为后续转交提前完成的局部动作（如浏览器预处理），允许随本轮一起发送。 */
+	partial: boolean;
+}
+
 const MAX_COMMANDS = 12;
 const APP_LAUNCH_SETTLE_MS = 600;
+const MAX_LOCAL_SUMMARY_TEXT = 240;
 
 function errorMessage(error: unknown): string {
 	return error instanceof Error ? error.message : String(error);
+}
+
+function createExecutionRecordId(now: number): string {
+	return `exec-${now.toString(36)}-${Math.floor(Math.random() * 1e6).toString(36)}`;
+}
+
+/** 合并多组活动事件（按 id 去重），保证重复保存不会覆盖或复制已有审计事件。 */
+function mergeActivityEvents(
+	...groups: ReadonlyArray<readonly FarsightActivityEvent[] | undefined>
+): FarsightActivityEvent[] {
+	const seen = new Set<string>();
+	const merged: FarsightActivityEvent[] = [];
+	for (const group of groups) {
+		for (const event of group ?? []) {
+			if (!event || seen.has(event.id)) continue;
+			seen.add(event.id);
+			merged.push({ ...event });
+		}
+	}
+	return merged;
 }
 
 export type FollowUpKind = "none" | "text" | "ui";
@@ -280,7 +321,7 @@ function stopReasonText(mode: FarsightMode, locale: string): string {
 export class FarsightCompanion {
 	private run: ActiveRun | null = null;
 	private lastContext: LastRunContext | null = null;
-	private turnPublishChain: Promise<void> = Promise.resolve();
+	private lastLocalSummary: LocalActionSummary | null = null;
 	private stepCounter = 0;
 	private history: PlannerHistoryMessage[] = [];
 	private frontmostOverlayVisible = false;
@@ -296,29 +337,65 @@ export class FarsightCompanion {
 		this.history = [...this.history, message].slice(-6);
 	}
 
-	/**
-	 * 把发给宿主 Agent 的指令落到正确的会话：有 createTaskSession 时由它判断续接当前会话或
-	 * 在无活动会话时新建；旧测试/旧宿主只提供 sendPrompt 时退回直接发送。
-	 */
+	private async browserPageSummary(run: ActiveRun): Promise<string | null> {
+		if (!run.useBrowser || !this.deps.browser) return null;
+		const context =
+			run.browserKind === "builtin"
+				? await this.builtinBrowser.snapshot().catch(() => null)
+				: await this.browser.snapshot().catch(() => null);
+		if (!context) return null;
+		const snapshot = (context.snapshot ?? "").trim().slice(0, 4000);
+		const page = [
+			`${context.title ? `${context.title} · ` : ""}${context.url}`,
+			...(snapshot ? [snapshot] : []),
+		].join("\n");
+		return this.t("companion.prompt.browserPage", { page });
+	}
+
 	/**
 	 * 规划失败时优先交给当前活动对话继续处理；宿主没有活动会话时再退回创建任务会话。
 	 * 失败不会抛出，调用方负责清理活动状态，确保下一条语音/文字指令立即可用。
 	 */
 	private async handOffToCurrentConversation(run: ActiveRun): Promise<boolean> {
-		if (!this.deps.conversation) return false;
+		const conversation = this.deps.conversation;
+		if (!conversation) return false;
+		// 浏览器任务兜底转交时附带当前页面摘要，避免宿主 Agent 不知道浏览器停在哪一页。
+		const browserPage = await this.browserPageSummary(run);
+		const goal = browserPage ? `${run.goal}\n\n${browserPage}` : run.goal;
 		try {
-			const outcome = await this.sendToHostAgent(run.goal);
+			const outcome = await this.sendToHostAgent(goal, run);
 			if (outcome?.status !== "failed") {
 				if (outcome?.sessionPath) run.agentSessionPath = outcome.sessionPath;
+				run.hostDelegated = true;
+				if (outcome?.replySessionId) run.conversationSessionId = outcome.replySessionId;
 				return true;
 			}
 		} catch {
 			// 继续尝试直接发送到当前对话。
 		}
+		const watch = this.deps.watchHostReply?.();
+		if (run && watch) run.hostReplyWatch = watch;
 		try {
-			const outcome = await this.deps.conversation.sendPrompt(run.goal);
-			return outcome?.status !== "failed";
-		} catch {
+			const outcome = await conversation.sendPrompt(this.promptWithLocalSummary(goal, run));
+			if (outcome?.status === "failed") {
+				watch?.dispose();
+				if (run && run.hostReplyWatch === watch) run.hostReplyWatch = undefined;
+				return false;
+			}
+			const queued = outcome?.status === "queued";
+			if (run) {
+				run.hostQueued = queued;
+				if (watch) run.hostReplyPromise = watch.promise;
+			}
+			if (queued) {
+				this.deps.store.pushEvent({ type: "service", text: this.t("companion.service.hostQueued") });
+			}
+			run.hostDelegated = true;
+			run.conversationSessionId = this.deps.getActiveConversationId?.() ?? run.conversationSessionId ?? null;
+			return true;
+		} catch (error) {
+			watch?.dispose();
+			if (run && run.hostReplyWatch === watch) run.hostReplyWatch = undefined;
 			return false;
 		}
 	}
@@ -336,12 +413,42 @@ export class FarsightCompanion {
 
 	private async sendToHostAgent(
 		prompt: string,
-	): Promise<{ status: string; error?: { message?: string }; sessionPath?: string | null }> {
+		run?: ActiveRun,
+	): Promise<{
+		status: string;
+		error?: { message?: string };
+		sessionPath?: string | null;
+		replySessionId?: string | null;
+	}> {
 		const conversation = this.deps.conversation;
 		if (!conversation) throw new Error(this.t("companion.error.noConversation"));
-		return conversation.createTaskSession
-			? conversation.createTaskSession(prompt)
-			: conversation.sendPrompt(prompt);
+		const outgoing = this.promptWithLocalSummary(prompt, run);
+		// 在发送前开始监听，避免错过本轮 turn-start/turn-end。
+		const watch = this.deps.watchHostReply?.();
+		if (run && watch) run.hostReplyWatch = watch;
+		try {
+			const outcome = conversation.createTaskSession
+				? await conversation.createTaskSession(outgoing)
+				: await conversation.sendPrompt(outgoing);
+			if (outcome?.status === "failed") {
+				watch?.dispose();
+				if (run && run.hostReplyWatch === watch) run.hostReplyWatch = undefined;
+				return outcome;
+			}
+			const queued = outcome?.status === "queued";
+			if (run) run.hostQueued = queued;
+			if (queued) {
+				// 排队不是已开始执行：写本地化服务事件，同时保持 watchHostReply 继续等待本轮之后的结果。
+				this.deps.store.pushEvent({ type: "service", text: this.t("companion.service.hostQueued") });
+			}
+			const replySessionId = this.deps.getActiveConversationId?.() ?? null;
+			if (run && watch) run.hostReplyPromise = watch.promise;
+			return { ...outcome, ...(replySessionId ? { replySessionId } : {}) };
+		} catch (error) {
+			watch?.dispose();
+			if (run && run.hostReplyWatch === watch) run.hostReplyWatch = undefined;
+			throw error;
+		}
 	}
 
 	private buildFrontmostAnnotations(run: ActiveRun): PluginDesktopOverlayAnnotation[] {
@@ -410,6 +517,42 @@ export class FarsightCompanion {
 		return this.run === run;
 	}
 
+	private compactSummary(value: string, max: number): string {
+		const clean = value.replace(/\s+/g, " ").trim();
+		return clean.length > max ? `${clean.slice(0, max)}…` : clean;
+	}
+
+	private rememberLocalSummary(run: ActiveRun, options: { partial?: boolean; result?: string } = {}): void {
+		const steps = run.steps
+			.filter((step) => step.status === "done")
+			.map((step) => step.text)
+			.filter(Boolean)
+			.slice(-4);
+		const reply = (run.agentReply ?? "").trim();
+		const parts = [...steps];
+		if (reply && !parts.includes(reply)) parts.push(reply);
+		const result = options.result ?? (parts.join(" · ") || this.t("companion.note.done"));
+		this.lastLocalSummary = {
+			goal: this.compactSummary(run.goal, 160),
+			result: this.compactSummary(result, MAX_LOCAL_SUMMARY_TEXT),
+			run,
+			partial: options.partial === true,
+		};
+	}
+
+	private promptWithLocalSummary(prompt: string, run?: ActiveRun): string {
+		const summary = this.lastLocalSummary;
+		if (!summary) return prompt;
+		if (run && summary.run === run && !summary.partial) return prompt;
+		return [
+			this.t("companion.prompt.recentLocal"),
+			this.t("companion.prompt.recentLocalGoal", { goal: summary.goal }),
+			this.t("companion.prompt.recentLocalResult", { result: summary.result }),
+			"",
+			prompt,
+		].join("\n");
+	}
+
 	isBusy(): boolean {
 		return this.run?.active === true;
 	}
@@ -420,7 +563,7 @@ export class FarsightCompanion {
 
 	/** 用户手动接管（Esc / 点击页面 / 停止按钮）：立即中止当前执行并释放标注。 */
 	pauseForHuman(): boolean {
-		if (!this.run?.active) return false;
+		if (!this.run?.active || (this.run.hostDelegated && this.run.hostReplyPromise)) return false;
 		this.cancel();
 		this.deps.store.pushEvent({ type: "service", text: this.t("companion.service.pausedByHuman") });
 		return true;
@@ -503,18 +646,18 @@ export class FarsightCompanion {
 	async handleTranscript(
 		text: string,
 		source: "stream" | "local" | "duplex" | "browser" | "text" = "stream",
-		options?: { submissionKind?: PluginConversationTurnSource },
+		options?: { submissionKind?: FarsightSubmissionKind },
 	): Promise<FarsightExecutionRecord | null> {
 		// 语音来源先做确定性清洗（去幻听、压缩中文词间空格、修正高频同音词），
 		// 清理后只剩噪声的输入直接丢弃，不生成空任务。
 		let goal = source === "text" ? text.trim() : sanitizeVoiceTranscript(text);
 		if (!goal) return null;
 		const prefs = readFarsightPrefs();
-		// 即时指令和确定性浏览器/搜索口令不先过模型校对，既保留原词也避免离线模型拖慢首响应。
+		// 即时指令、安全控制原语和确定性浏览器/搜索口令不先过模型校对，保留原词且不拖慢首响应。
 		const skipRefine =
 			Boolean(matchInstantCommand(goal, prefs.mode, this.locale)) ||
 			Boolean(parseBrowserGoal(goal)) ||
-			Boolean(matchQuickRule(goal, [], this.locale, prefs.mode));
+			Boolean(matchControlRule(goal, this.locale, prefs.mode));
 		if (!skipRefine && (source === "stream" || source === "duplex" || source === "browser") && this.deps.refineTranscript) {
 			try {
 				const refined = (
@@ -531,8 +674,8 @@ export class FarsightCompanion {
 			}
 		}
 		const inputSource = source === "text" ? "text" : "voice";
-		const submissionKind: PluginConversationTurnSource =
-			options?.submissionKind ?? (inputSource === "text" ? "text" : "voice");
+		const submissionKind = options?.submissionKind ?? (inputSource === "text" ? "text" : "voice");
+		const eventBaseline = new Set(this.deps.store.getState().events.map((event) => event.id));
 		this.deps.store.pushEvent({ type: "transcript", source, text: goal });
 		this.rememberHistory({ role: "user", text: goal });
 
@@ -559,15 +702,20 @@ export class FarsightCompanion {
 			hasBrowser: useBrowser,
 			hasContinuation: Boolean(continuation),
 		});
+		const startedAt = this.deps.now?.() ?? Date.now();
+		const recordId = createExecutionRecordId(startedAt);
 		const run: ActiveRun = {
+			recordId,
+			eventBaseline,
 			goal,
 			source: inputSource,
+			...(submissionKind ? { submissionKind } : {}),
 			mode: prefs.mode,
 			target: continuation?.target ?? prefs.controlTarget,
 			useBrowser,
 			browserKind,
 			round: 1,
-			startedAt: this.deps.now?.() ?? Date.now(),
+			startedAt,
 			steps: [],
 			trace: [],
 			commands: [],
@@ -580,8 +728,6 @@ export class FarsightCompanion {
 			plannerInvoked: false,
 			observationLog: continuation ? [...continuation.observations] : [],
 			sawDone: false,
-			submissionKind,
-			phase: "observing",
 			conversationSessionId: this.deps.getActiveConversationId?.() ?? null,
 			workspaceCwd: this.deps.getWorkspaceCwd?.() ?? null,
 			roundBudget: budget.initial,
@@ -605,7 +751,7 @@ export class FarsightCompanion {
 		}
 		this.run = run;
 		this.clearFrontmostOverlay();
-		const activeExecution = this.deps.store.beginExecution({
+		this.deps.store.beginExecution({
 			goal,
 			source: inputSource,
 			mode: run.mode,
@@ -613,8 +759,9 @@ export class FarsightCompanion {
 			steps: [],
 			trace: [],
 			sessionId: run.conversationSessionId,
+			recordId,
+			...(submissionKind ? { submissionKind } : {}),
 		});
-		run.turnId = activeExecution.id;
 
 		// 总结后的纯文本后续指令：直接从继承的答复和观测里继续，不重新操作界面。
 		if (followUpKind === "text" && continuation) {
@@ -630,6 +777,17 @@ export class FarsightCompanion {
 			this.deps.store.pushEvent({ type: "command", via: "instant", text: instant.reply });
 			run.agentReply = instant.reply;
 			await this.runCommands(run, instant.commands, "instant");
+			this.rememberLocalSummary(run);
+			return this.finalize(run);
+		}
+
+		// 1.5 L0 安全控制原语：停止/重启 Agent、交给 Agent、打开宿主内部页；不依赖元素快照。
+		const control = matchControlRule(goal, this.locale, run.mode);
+		if (control) {
+			this.deps.store.pushEvent({ type: "command", via: "quick", text: control.reply });
+			run.agentReply = control.reply;
+			await this.runCommands(run, control.commands, "control");
+			this.rememberLocalSummary(run);
 			return this.finalize(run);
 		}
 
@@ -708,14 +866,20 @@ export class FarsightCompanion {
 		}
 		if (!this.isCurrent(run)) return null;
 
-		// 3. 快速规则（正则）
-		const quick = matchQuickRule(goal, elements, this.locale, run.mode);
-		if (quick) {
-			this.deps.store.pushEvent({ type: "command", via: "quick", text: quick.reply });
-			run.agentReply = quick.reply;
-			// open_os 步骤本身会调用 openExternal；这里不重复打开链接。
-			await this.runCommands(run, quick.commands, "quick");
-			return this.finalize(run);
+		// 3. L1 高精度快捷候选：只产出单步候选，校验（唯一目标 / 非高风险）不过就回退给模型。
+		const candidate = matchFastCandidate(goal, elements, this.locale, run.mode);
+		if (candidate) {
+			if (isFastCandidateExecutable(candidate.commands, elements)) {
+				this.deps.store.pushEvent({ type: "command", via: "quick", text: candidate.reply });
+				run.agentReply = candidate.reply;
+				await this.runCommands(run, candidate.commands, "fast");
+				this.rememberLocalSummary(run);
+				return this.finalize(run);
+			}
+			this.deps.store.pushEvent({
+				type: "service",
+				text: this.t("companion.service.fastCandidateRejected"),
+			});
 		}
 
 		// 3.5 浏览器任务：准备对应浏览器并自动导航语句中的 URL，后续轮次附带页面快照。
@@ -763,6 +927,9 @@ export class FarsightCompanion {
 					await this.executeStep(run, step, command, null);
 					if (!this.isCurrent(run)) return null;
 					if (step.status === "failed") return this.finalize(run);
+					this.rememberLocalSummary(run, { partial: true, result: `${step.text} · ${url}` });
+				} else {
+					this.rememberLocalSummary(run, { partial: true, result: this.t("companion.browser.prepareStep") });
 				}
 			} catch (error) {
 				if (!this.isCurrent(run)) return null;
@@ -784,7 +951,35 @@ export class FarsightCompanion {
 			}
 		}
 
-		// 4. 本地规划器（Agent 模型）；屏幕操控关闭时降级为快捷直控
+		// 4. L2 自然语言：非浏览器任务优先交给宿主 Agent（它可调用 farsight_observe/act/guide 工具），
+		// 语音转写作为宿主用户消息进入对话，Agent 的回复再回流到记录/上下文/播报；
+		// 浏览器任务留在本地多轮规划器闭环，只有规划失败时才兜底转交宿主。
+		const browserLocalPlanner = run.useBrowser && Boolean(this.deps.browser);
+		if (!browserLocalPlanner && this.deps.conversation && this.deps.watchHostReply) {
+			const handedOff = await this.handOffToCurrentConversation(run);
+			if (!this.isCurrent(run)) return null;
+			if (handedOff) {
+				if (!run.hostQueued) {
+					this.deps.store.pushEvent({ type: "service", text: this.t("companion.service.voiceHandedToAgent") });
+				}
+				run.steps.push({
+					id: this.nextStepId(),
+					text: this.t("companion.step.handToAgent"),
+					target: "-",
+					status: "done",
+					kind: "agent",
+					note: this.t("companion.note.handedToAgent"),
+					round: run.round,
+				});
+				run.agentReply = this.t(
+					run.hostQueued ? "companion.reply.hostQueued" : "companion.reply.handedToAgent",
+				);
+				this.deps.store.updateExecution({ steps: [...run.steps] });
+				return this.finalize(run);
+			}
+		}
+
+		// 5. 本地规划器（Agent 模型）降级路径；屏幕操控关闭时降级为快捷直控
 		if (!prefs.screenControl) {
 			this.deps.store.pushEvent({ type: "service", text: this.t("companion.screenControl.skipped") });
 			run.agentReply = this.t("companion.reply.screenControlOff");
@@ -792,9 +987,15 @@ export class FarsightCompanion {
 		}
 		const outcome = await this.runPlannerRounds(run, prefs);
 		if (!this.isCurrent(run)) return null;
-		if (outcome === "unavailable" && run.steps.length === 0) {
+		const browserPlannerFailed =
+			browserLocalPlanner &&
+			(outcome === "unavailable" ||
+				run.steps.some((step) => step.kind === "plan" && step.status === "failed"));
+		const shouldFallbackToHost =
+			(outcome === "unavailable" && run.steps.length === 0) || browserPlannerFailed;
+		if (shouldFallbackToHost) {
 			run.releaseOnFailure = true;
-			if (run.planError) {
+			if (outcome === "unavailable" && run.steps.length === 0 && run.planError) {
 				run.steps.push({
 					id: this.nextStepId(),
 					text: this.t("companion.step.screenPermission"),
@@ -813,7 +1014,9 @@ export class FarsightCompanion {
 			const handedOff = await this.handOffToCurrentConversation(run);
 			if (!this.isCurrent(run)) return null;
 			if (handedOff) {
-				this.deps.store.pushEvent({ type: "service", text: this.t("companion.service.localPlannerHanded") });
+				if (!run.hostQueued) {
+					this.deps.store.pushEvent({ type: "service", text: this.t("companion.service.localPlannerHanded") });
+				}
 				run.steps.push({
 					id: this.nextStepId(),
 					text: this.t("companion.step.handToAgent"),
@@ -823,21 +1026,25 @@ export class FarsightCompanion {
 					note: this.t("companion.note.handedToAgent"),
 					round: 1,
 				});
-				run.agentReply = this.t("companion.reply.handedToAgent");
+				run.agentReply = this.t(
+					run.hostQueued ? "companion.reply.hostQueued" : "companion.reply.handedToAgent",
+				);
 				this.deps.store.updateExecution({ steps: [...run.steps] });
 				return this.finalize(run);
 			}
-			this.deps.store.pushEvent({ type: "service", text: this.t("companion.service.localPlannerUnavailable") });
-			run.steps.push({
-				text: this.t("companion.step.callLocalPlanner"),
-				target: "-",
-				status: "failed",
-				kind: "plan",
-				note: this.t("companion.note.serviceFailed"),
-				round: 1,
-			});
-			run.agentReply = this.t("companion.reply.plannerFailed");
-			return this.finalize(run);
+			if (outcome === "unavailable" && run.steps.length === 0) {
+				this.deps.store.pushEvent({ type: "service", text: this.t("companion.service.localPlannerUnavailable") });
+				run.steps.push({
+					text: this.t("companion.step.callLocalPlanner"),
+					target: "-",
+					status: "failed",
+					kind: "plan",
+					note: this.t("companion.note.serviceFailed"),
+					round: 1,
+				});
+				run.agentReply = this.t("companion.reply.plannerFailed");
+				return this.finalize(run);
+			}
 		}
 		if (outcome === "pending") return null;
 		return this.finalize(run);
@@ -898,67 +1105,6 @@ export class FarsightCompanion {
 		}
 	}
 
-	private buildConversationTurn(run: ActiveRun, statusOverride?: PluginConversationTurnStatus): PluginConversationTurn {
-		const status: PluginConversationTurnStatus = statusOverride ?? (run.active ? "running" : "done");
-		const actions: PluginConversationTurnAction[] = run.steps.map((step) => ({
-			...(step.id ? { id: step.id } : {}),
-			text: step.text,
-			status: step.status as PluginConversationTurnAction["status"],
-			...(step.kind ? { kind: step.kind } : {}),
-			...(step.note ? { note: step.note } : {}),
-		}));
-		const artifacts: PluginConversationTurnArtifact[] = [];
-		for (const step of run.steps) {
-			if (step.kind !== "file" || step.status !== "done" || !step.target) continue;
-			const name = step.target.split(/[\\/]/).pop() ?? step.target;
-			artifacts.push({
-				kind: /\.md$/i.test(name) ? "markdown" : "file",
-				name,
-				path: step.target,
-			});
-		}
-		if (run.agentSessionPath) {
-			artifacts.push({ kind: "agentSession", name: run.agentSessionPath.split(/[\\/]/).pop(), path: run.agentSessionPath });
-		}
-		const phase = status === "running" ? (run.phase ?? "observing") : undefined;
-		return {
-			...(run.turnId ? { id: run.turnId } : { id: `farsight-${run.startedAt}` }),
-			pluginId: "farsight",
-			source: run.submissionKind ?? (run.source === "text" ? "text" : "voice"),
-			goal: run.goal,
-			...(phase ? { phase } : {}),
-			actions,
-			reply: run.agentReply ?? "",
-			status,
-			startedAt: run.startedAt,
-			...(status !== "running" ? { endedAt: this.deps.now?.() ?? Date.now() } : {}),
-			...(artifacts.length > 0 ? { artifacts } : {}),
-			...(run.recordId
-				? { recordRef: { recordType: "execution", recordId: run.recordId, title: run.goal } }
-				: {}),
-			...(run.planError ? { error: run.planError } : {}),
-		};
-	}
-
-	private publishConversationTurn(
-		run: ActiveRun,
-		status?: PluginConversationTurnStatus,
-	): Promise<void> {
-		const present = this.deps.presentTurn;
-		if (!present || !run.turnId) return Promise.resolve();
-		const turn = this.buildConversationTurn(run, status);
-		const workspaceCwd = run.workspaceCwd ?? this.deps.getWorkspaceCwd?.() ?? undefined;
-		this.turnPublishChain = this.turnPublishChain
-			.then(() =>
-				present(turn, {
-					...(run.conversationSessionId ? { sessionId: run.conversationSessionId } : {}),
-					...(workspaceCwd ? { workspaceCwd } : {}),
-					persist: true,
-				}),
-			)
-			.catch(() => undefined);
-		return this.turnPublishChain;
-	}
 	private async completeText(
 		systemPrompt: string,
 		prompt: string,
@@ -1039,7 +1185,6 @@ export class FarsightCompanion {
 			"",
 			"Answer only from the earlier answer and observations. Choose your own clear structure for the follow-up; if more detail or Markdown is requested, reorganize or expand what was actually observed and do not invent missing content. If something was not observed, say so.",
 		].join("\n");
-		run.phase = "summarizing";
 		const reply = await this.completeText(
 			"You are Farsight's follow-up assistant. Continue the user's earlier task using only the inherited answer and observations. Follow the user's language and requested output format without fabricating unseen content.",
 			prompt,
@@ -1089,7 +1234,6 @@ export class FarsightCompanion {
 				? "Write the final answer in Markdown based ONLY on the collected text. Choose the sections, headings and structure that fit the actual findings; do not use a fixed template. If something could not be observed, say so explicitly. Do not invent data."
 				: "Write a concise, accurate final answer in the user's language based ONLY on the collected text. If something could not be observed, say so explicitly. Do not invent data.",
 		].join("\n");
-		run.phase = "summarizing";
 		const reply = await this.completeText(
 			"You are Farsight's final answer synthesizer. Summarize the user's goal using only the executed steps and collected screen/page text. Never fabricate unseen content. Follow the user's language and let the model choose a clear structure from the findings.",
 			prompt,
@@ -1230,6 +1374,17 @@ export class FarsightCompanion {
 						history,
 						round: run.round,
 						previousSteps,
+						...(screenText.length > 0 ? { screenText } : {}),
+						...(run.observationLog.length > 0 ? { observations: run.observationLog } : {}),
+						...(run.previousContext
+							? {
+									continuation: {
+										previousGoal: run.previousContext.goal,
+										...(run.previousContext.reply ? { previousReply: run.previousContext.reply } : {}),
+										previousObservations: run.previousContext.observations,
+									},
+								}
+							: {}),
 						onText: onModelText,
 						...(streamHook ? { onCommand: streamHook } : {}),
 					});
@@ -1291,8 +1446,7 @@ export class FarsightCompanion {
 			if (!this.isCurrent(run)) return "ok";
 			const progressBefore = progressScore(run);
 			this.deps.store.updateExecution({ round: run.round });
-			run.phase = "planning";
-				run.needsNextRound = false;
+			run.needsNextRound = false;
 			// 流式规划：每解析出一行指令就入队并串行执行，不必等整轮输出结束。
 			let queuedInRound = 0;
 			let streamChain: Promise<void> = Promise.resolve();
@@ -1459,8 +1613,9 @@ export class FarsightCompanion {
 		}
 
 		const assessed = assessCommandRisk(command, run.elements);
-		// 自动执行模式下指令直接执行，不再二次弹确认；仅预演模式需要逐步确认。
-		const needsConfirm = run.mode === "dry-run" && MUTATING_VERBS.has(command.verb);
+		// 预演模式对所有可变操作确认；自动/指引模式也不能绕过安全门标记的高风险动作。
+		const needsConfirm =
+			MUTATING_VERBS.has(command.verb) && (run.mode === "dry-run" || assessed.risk === "confirm");
 		if (needsConfirm) {
 			step.status = "confirm";
 			step.note = assessed.riskReason ?? this.t("companion.note.dryRunConfirm");
@@ -1494,7 +1649,6 @@ export class FarsightCompanion {
 		const stepId = step.id ?? this.nextStepId();
 		step.id = stepId;
 		step.status = "running";
-		run.phase = "acting";
 		this.deps.store.updateExecution({ steps: [...run.steps] });
 		if (run.target === "frontmost") this.syncFrontmostOverlay(run);
 
@@ -1540,15 +1694,19 @@ export class FarsightCompanion {
 				const conversation = this.deps.conversation;
 				if (!conversation) throw new Error(this.t("companion.error.noConversation"));
 				await conversation.abort();
-				const outcome = await this.sendToHostAgent(prompt);
-				if (!this.isCurrent(run)) return;
-				if (outcome?.status === "failed") {
-					throw new Error(outcome.error?.message ?? this.t("companion.error.sendFailed"));
-				}
-				run.failedActions.delete(stepId);
-				step.status = "done";
-				step.note = this.t("companion.note.resent");
-				run.agentReply = this.t("companion.reply.resent");
+			const outcome = await this.sendToHostAgent(prompt, run);
+			if (!this.isCurrent(run)) return;
+			if (outcome?.status === "failed") {
+				throw new Error(outcome.error?.message ?? this.t("companion.error.sendFailed"));
+			}
+			run.failedActions.delete(stepId);
+			step.status = "done";
+			step.note = this.t("companion.note.resent");
+			run.agentReply = this.t(
+				outcome?.status === "queued" ? "companion.reply.hostQueued" : "companion.reply.resent",
+			);
+			run.hostDelegated = true;
+			if (outcome?.replySessionId) run.conversationSessionId = outcome.replySessionId;
 				this.deps.store.updateExecution({ steps: [...run.steps] });
 				return;
 			}
@@ -1557,18 +1715,22 @@ export class FarsightCompanion {
 				if (!prompt) throw new Error(this.t("companion.error.emptyPrompt"));
 				const conversation = this.deps.conversation;
 				if (!conversation) throw new Error(this.t("companion.error.noConversation"));
-				const outcome = await this.sendToHostAgent(prompt);
-				if (!this.isCurrent(run)) return;
-				if (outcome?.status === "failed") {
-					throw new Error(outcome.error?.message ?? this.t("companion.error.sendFailed"));
-				}
-				run.failedActions.delete(stepId);
-				step.status = "done";
-				step.note =
-					outcome?.status === "queued"
-						? this.t("companion.note.queued")
-						: this.t("companion.note.sent");
-				run.agentReply = this.t("companion.reply.sent");
+			const outcome = await this.sendToHostAgent(prompt, run);
+			if (!this.isCurrent(run)) return;
+			if (outcome?.status === "failed") {
+				throw new Error(outcome.error?.message ?? this.t("companion.error.sendFailed"));
+			}
+			run.failedActions.delete(stepId);
+			step.status = "done";
+			step.note =
+				outcome?.status === "queued"
+					? this.t("companion.note.queued")
+					: this.t("companion.note.sent");
+			run.agentReply = this.t(
+				outcome?.status === "queued" ? "companion.reply.hostQueued" : "companion.reply.sent",
+			);
+			run.hostDelegated = true;
+			if (outcome?.replySessionId) run.conversationSessionId = outcome.replySessionId;
 				this.deps.store.updateExecution({ steps: [...run.steps] });
 				return;
 			}
@@ -1578,7 +1740,7 @@ export class FarsightCompanion {
 				const conversation = this.deps.conversation;
 				if (!conversation?.createTaskSession) throw new Error(this.t("companion.error.noConversation"));
 				const prompt = `${task}\n\n${this.t("companion.agentTaskContext", { goal: run.goal })}`;
-				const outcome = await conversation.createTaskSession(prompt);
+				const outcome = await this.sendToHostAgent(prompt, run);
 				if (!this.isCurrent(run)) return;
 				if (outcome.status === "failed") {
 					throw new Error(outcome.error?.message ?? this.t("companion.error.sendFailed"));
@@ -1588,7 +1750,11 @@ export class FarsightCompanion {
 				step.status = "done";
 				step.note = this.t("companion.note.delegated");
 				if (outcome.sessionPath) run.agentSessionPath = outcome.sessionPath;
-				run.agentReply = this.t("companion.reply.delegated");
+				run.agentReply = this.t(
+					outcome.status === "queued" ? "companion.reply.hostQueued" : "companion.reply.delegated",
+				);
+				run.hostDelegated = true;
+				if (outcome.replySessionId) run.conversationSessionId = outcome.replySessionId;
 				this.deps.store.updateExecution({ steps: [...run.steps] });
 				return;
 			}
@@ -1891,6 +2057,14 @@ export class FarsightCompanion {
 		await this.finalize(run);
 	}
 
+	private collectRunEvents(run: ActiveRun): FarsightActivityEvent[] {
+		const baseline = run.eventBaseline;
+		return this.deps.store
+			.getState()
+			.events.filter((event) => !baseline.has(event.id))
+			.map((event) => ({ ...event }));
+	}
+
 	private summarizeSteps(steps: readonly OperationStep[]): string {
 		const done = steps.filter((step) => step.status === "done").length;
 		const failed = steps.filter((step) => step.status === "failed").length;
@@ -1913,12 +2087,6 @@ export class FarsightCompanion {
 		return `${header}\n${lines.join("\n")}`;
 	}
 
-	private shouldPublishConversationTurn(run: ActiveRun): boolean {
-		if (run.steps.length === 0) return Boolean(run.agentReply?.trim());
-		const utilityKinds = new Set(["agent_stop", "ui_settings", "ui_activity"]);
-		return !run.steps.every((step) => step.kind !== undefined && utilityKinds.has(step.kind));
-	}
-
 	private async finalize(run: ActiveRun): Promise<FarsightExecutionRecord | null> {
 		if (!this.isCurrent(run)) return null;
 		if (run.pending.size > 0 || run.queue.length > 0) return null;
@@ -1931,10 +2099,17 @@ export class FarsightCompanion {
 			run.agentReply ??
 			(run.steps.length === 0 ? stopReasonText(run.mode, this.locale) : this.summarizeSteps(run.steps));
 		this.finishTrace(run, reply);
-		const recordId = run.recordId ?? `exec-${now.toString(36)}-${Math.floor(Math.random() * 1e6).toString(36)}`;
-		run.recordId = recordId;
+		// 转交宿主对话时新会话是运行中才创建的：收尾时回填，避免结果卡落到陈旧/错误的会话。
+		if (!run.conversationSessionId) run.conversationSessionId = this.deps.getActiveConversationId?.() ?? null;
+		const keepActiveForRetry = failed > 0 && !run.releaseOnFailure;
+		if (keepActiveForRetry) {
+			const text = this.t("companion.service.failedSteps", { count: failed });
+			this.deps.store.pushEvent({ type: "service", text });
+		}
+		const events = this.collectRunEvents(run);
+		run.recordEvents = events;
 		const record: FarsightExecutionRecord = {
-			id: recordId,
+			id: run.recordId,
 			goal: run.goal,
 			source: run.source,
 			startedAt: new Date(run.startedAt).toISOString(),
@@ -1944,7 +2119,9 @@ export class FarsightCompanion {
 			steps: run.steps.map((step) => ({ ...step })),
 			agentReply: reply,
 			trace: run.trace.map((entry) => ({ ...entry })),
+			events,
 			...(run.agentSessionPath ? { agentSessionPath: run.agentSessionPath } : {}),
+			...(run.submissionKind ? { submissionKind: run.submissionKind } : {}),
 			sessionId: run.conversationSessionId ?? this.deps.getActiveConversationId?.() ?? null,
 		};
 		await this.deps.repository.save(record).catch(() => undefined);
@@ -1959,11 +2136,10 @@ export class FarsightCompanion {
 			useBrowser: run.useBrowser,
 			status,
 		};
+		const contextRef = this.lastContext;
 		run.needsNextRound = false;
-		if (this.shouldPublishConversationTurn(run)) {
-			await this.publishConversationTurn(run, status);
-		}
-		// presentTurn 可能刚刚为这次执行自动打开了一个新会话：回填会话 id，避免记录被当前会话过滤掉。
+		// 结果只写执行记录与活动面板：对话区只保留宿主标准消息流，不再发插件结果卡片。
+		// 任务过程中新开的会话在收尾时回填会话 id，避免记录被当前会话过滤掉。
 		const resolvedSessionId = this.deps.getActiveConversationId?.() ?? null;
 		if (resolvedSessionId && resolvedSessionId !== record.sessionId) {
 			record.sessionId = resolvedSessionId;
@@ -1978,9 +2154,7 @@ export class FarsightCompanion {
 				this.clearFrontmostOverlay();
 			}
 		}
-		if (failed > 0 && !run.releaseOnFailure) {
-			const text = this.t("companion.service.failedSteps", { count: failed });
-			this.deps.store.pushEvent({ type: "service", text });
+		if (keepActiveForRetry) {
 			// 保留失败运行，活动面板可直接重试失败步骤或交给 Agent 修复。
 		} else {
 			this.deps.store.clearActive();
@@ -1991,12 +2165,72 @@ export class FarsightCompanion {
 			if (run.mode === "guide" && run.target === "own-window") {
 				this.deps.store.setAnswer(record.agentReply);
 			}
-			if (readFarsightPrefs().ttsOn && record.agentReply !== run.lastSpokenReply) {
+			// 宿主对话的真实回复稍后才到：不在收尾时播报占位文案，等回复回流后再播报。
+			const waitingHostReply = Boolean(run.hostDelegated && run.hostReplyPromise);
+			if (!waitingHostReply && readFarsightPrefs().ttsOn && record.agentReply !== run.lastSpokenReply) {
 				const spoken = this.responseSpeechText(run, record.agentReply);
 				if (spoken) this.deps.speak?.(spoken);
 			}
+			if (waitingHostReply && run.hostReplyPromise) {
+				const pendingReply = run.hostReplyPromise;
+				run.hostReplyPromise = undefined;
+				run.hostReplyWatch = undefined;
+				void this.resolveHostReply(run, record, pendingReply, contextRef);
+			}
 		}
 		return record;
+	}
+
+	/** 宿主对话本轮结束后的回流：写回记录、lastContext、活动流与语音播报。 */
+	private async resolveHostReply(
+		run: ActiveRun,
+		record: FarsightExecutionRecord,
+		pending: Promise<FarsightHostReply | null>,
+		contextRef: LastRunContext | null,
+	): Promise<void> {
+		const awaited = await pending.catch(() => null);
+		const reply = awaited?.reply?.trim();
+		if (!reply) {
+			if (awaited?.stopReason === "aborted") return;
+			const timeoutEvent = this.deps.store.pushEvent({
+				type: "service",
+				text: this.t("companion.service.hostReplyTimeout"),
+			});
+			const stored = await this.deps.repository.read?.(record.id).catch(() => null);
+			const base = stored ?? record;
+			const events = mergeActivityEvents(base.events, record.events, run.recordEvents, [timeoutEvent]);
+			record.events = events;
+			await this.deps.repository.save({ ...base, events }).catch(() => undefined);
+			return;
+		}
+		this.rememberHistory({ role: "assistant", text: reply });
+		const excerpt = reply.length > 160 ? `${reply.slice(0, 160)}…` : reply;
+		const receivedEvent = this.deps.store.pushEvent({
+			type: "service",
+			text: this.t("companion.service.hostReplyReceived", { reply: excerpt }),
+		});
+		const stored = await this.deps.repository.read?.(record.id).catch(() => null);
+		const base = stored ?? record;
+		const trace = (base.trace ?? []).map((entry) => ({ ...entry }));
+		const replyEntry = trace.find((entry) => entry.kind === "reply");
+		if (replyEntry) {
+			replyEntry.text = reply;
+			replyEntry.status = "done";
+		} else {
+			trace.push({ id: `trace-${trace.length + 1}-reply`, kind: "reply", text: reply, status: "done" });
+		}
+		const events = mergeActivityEvents(base.events, record.events, run.recordEvents, [receivedEvent]);
+		record.agentReply = reply;
+		record.trace = trace;
+		record.events = events;
+		await this.deps.repository.save({ ...base, agentReply: reply, trace, events }).catch(() => undefined);
+		if (this.lastContext === contextRef && contextRef) {
+			this.lastContext = { ...contextRef, reply, status: "done" };
+		}
+		if (readFarsightPrefs().ttsOn && reply !== run.lastSpokenReply) {
+			const spoken = this.responseSpeechText(run, reply);
+			if (spoken) this.deps.speak?.(spoken);
+		}
 	}
 
 	/** 自愈：把失败步骤的上下文发回宿主活动会话，由 Agent 检查窗口并修复。 */
@@ -2013,7 +2247,7 @@ export class FarsightCompanion {
 			locale: this.locale,
 		});
 		try {
-			const outcome = await this.sendToHostAgent(prompt);
+			const outcome = await this.sendToHostAgent(prompt, run);
 			if (!this.isCurrent(run)) return;
 			if (outcome?.status === "failed") {
 				throw new Error(outcome.error?.message ?? this.t("companion.error.sendFailed"));
@@ -2023,6 +2257,27 @@ export class FarsightCompanion {
 				type: "service",
 				text: this.t("companion.service.handedStepToAgent", { step: step.text }),
 			});
+			if (run.hostReplyPromise) {
+				const pending = run.hostReplyPromise;
+				run.hostReplyPromise = undefined;
+				run.hostReplyWatch = undefined;
+				const existing = run.recordId ? await this.deps.repository.read?.(run.recordId).catch(() => null) : null;
+				const fallback: FarsightExecutionRecord = existing ?? {
+					id: run.recordId ?? `exec-${Date.now().toString(36)}`,
+					goal: run.goal,
+					source: run.source,
+					startedAt: new Date(run.startedAt).toISOString(),
+					durationMs: 0,
+					rounds: run.round,
+					status: "partial",
+					steps: run.steps.map((item) => ({ ...item })),
+					agentReply: run.agentReply ?? "",
+					trace: run.trace.map((entry) => ({ ...entry })),
+					events: run.recordEvents ?? this.collectRunEvents(run),
+					sessionId: run.conversationSessionId ?? null,
+				};
+				void this.resolveHostReply(run, fallback, pending, this.lastContext);
+			}
 		} catch (error) {
 			if (!this.isCurrent(run)) return;
 			step.note = errorMessage(error);

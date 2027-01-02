@@ -561,6 +561,48 @@ describe("SwarmRuntimePortImpl", () => {
 		expect(h.latest.board.at(-1)?.system).toMatchObject({ kind: "landed", worker: "builder" });
 	});
 
+	it("ends directly with a choice from a paused swarm without a prior ending pass", async () => {
+		const trees = new Map<string, TreeSnapshot>([
+			["/work", { files: { "a.txt": "A" } }],
+			["/.copy-w1", { files: { "a.txt": "A1" } }],
+			["/.copy-w2", { files: { "a.txt": "A" } }],
+		]);
+		const h = harness(
+			session({
+				status: "paused",
+				pauseReason: "app-restart",
+				pausedAt: 5,
+				workers: [
+					{
+						id: "w1",
+						handle: "builder",
+						sessionId: "w1-session",
+						state: "completed",
+						workingCopyPath: "/.copy-w1",
+						baseSnapshot: { files: { "a.txt": "A" } },
+					},
+					{
+						id: "w2",
+						handle: "clean",
+						sessionId: "w2-session",
+						state: "completed",
+						workingCopyPath: "/.copy-w2",
+						baseSnapshot: { files: { "a.txt": "A" } },
+					},
+				],
+			}),
+			trees,
+		);
+		const ended = await h.port.endSwarm({
+			sourceRuntimeSessionId: "coordinator-session",
+			summary: "done",
+			choice: { kind: "land-all" },
+		});
+		expect(ended.session.status).toBe("completed");
+		expect(ended.session.workers.every((worker) => worker.state === "retired")).toBe(true);
+		expect(trees.get("/work")?.files["a.txt"]).toBe("A1");
+	});
+
 	it("snapshots discarded changes and restores them for a later landing", async () => {
 		const trees = new Map<string, TreeSnapshot>([
 			["/work", { files: { "a.txt": "A" } }],

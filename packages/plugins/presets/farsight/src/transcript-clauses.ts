@@ -47,7 +47,11 @@ export function takeFinishedClauses(
 	return { clauses, consumed: trimmed.slice(0, start) };
 }
 
-/** 去掉已提前执行的前缀：优先精确匹配，其次忽略空白与标点匹配。 */
+/**
+ * 去掉已提前执行的前缀：优先精确匹配，其次忽略空白与标点匹配。
+ * 前缀已被终稿修订、无法完整匹配时返回空串：已执行的子句不能再次提交，
+ * 宁可丢弃修订后的残留文本，也不能把整句重放成第二次指令。
+ */
 export function stripConsumedPrefix(text: string, consumed: string): string {
 	const trimmed = text.trimStart();
 	const prefix = consumed.trim();
@@ -62,11 +66,11 @@ export function stripConsumedPrefix(text: string, consumed: string): string {
 		const chunk = (trimmed[i] ?? "").replace(PUNCTUATION_RE, "");
 		if (!chunk) continue;
 		for (const ch of chunk) {
-			if (ch !== target[matched]) return trimmed;
+			if (ch !== target[matched]) return "";
 			matched += 1;
 		}
 		lastIndex = i;
 	}
-	if (matched < target.length) return trimmed;
+	if (matched < target.length) return "";
 	return trimmed.slice(lastIndex + 1).trimStart();
 }

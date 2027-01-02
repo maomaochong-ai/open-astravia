@@ -5,14 +5,12 @@ import { createElement } from "react";
 import { Layout } from "../src/app/layout";
 import { AboutPage } from "../src/pages/about";
 import { DownloadPage } from "../src/pages/download";
-import { FeaturesPage } from "../src/pages/features";
 import { HomePage } from "../src/pages/home";
 
-export type PageName = "home" | "features" | "download" | "about";
+export type PageName = "home" | "download" | "about";
 
 const PAGES: Record<PageName, () => React.ReactElement> = {
 	home: HomePage,
-	features: FeaturesPage,
 	download: DownloadPage,
 	about: AboutPage,
 };

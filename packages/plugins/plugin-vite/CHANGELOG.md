@@ -10,6 +10,10 @@ All notable changes to `@astravia-org/plugin-vite` are documented in this file.
 
 - Bind `@astravia-org/plugin-sdk/logger` to the current plugin's validated manifest identity in both production builds and the development server. The generated facade keeps plugin code free from `ctx` plumbing without using a mutable shared-SDK identity; this release requires `@astravia-org/plugin-sdk >=0.3.7`.
 
+### Changed
+
+- Widen the `@astravia-org/plugin-sdk` peer range to `>=0.3.7 <0.5.0` (version `0.2.5`) so plugins built against SDK `0.4.x` (which removes the `presentTurn` conversation-card API) keep resolving the builder; the build contract itself is unchanged.
+
 ### Fixed
 
 - Make the host design-system primitives explicitly opt-in through `hostUi: true`, so plugins that do not import `@astravia-org/ui` no longer need to install it. The uninstalled legacy names `@astravia/ui` and `@astravia/theme-ui/plugin-ui` are no longer default build-time shared dependencies; opted-in legacy UI source imports remain externalized to the Desktop host, and Desktop continues serving both legacy share keys for already-built plugins.

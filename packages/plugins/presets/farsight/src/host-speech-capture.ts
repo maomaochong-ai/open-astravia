@@ -23,7 +23,10 @@ function resolveAudioContextCtor(): AudioContextCtor | undefined {
 	return scope.AudioContext ?? scope.webkitAudioContext;
 }
 
-export async function startHostSpeechCapture(onSamples: (samples: Float32Array) => void): Promise<HostSpeechCapture> {
+export async function startHostSpeechCapture(
+	onSamples: (samples: Float32Array) => void,
+	onRawLevel?: (rms: number) => void,
+): Promise<HostSpeechCapture> {
 	const media = navigator.mediaDevices;
 	const ContextCtor = resolveAudioContextCtor();
 	if (!media?.getUserMedia || !ContextCtor) throw new Error("Microphone capture is unavailable");
@@ -76,6 +79,14 @@ export async function startHostSpeechCapture(onSamples: (samples: Float32Array) 
 		processor.onaudioprocess = (event) => {
 			const input = event.inputBuffer.getChannelData(0);
 			if (!input || input.length === 0) return;
+			if (onRawLevel) {
+				let sumSq = 0;
+				for (let index = 0; index < input.length; index += 1) {
+					const value = input[index] ?? 0;
+					sumSq += value * value;
+				}
+				onRawLevel(Math.sqrt(sumSq / input.length));
+			}
 			for (const frame of gate.process(input)) processFrame(frame);
 		};
 		source.connect(processor);

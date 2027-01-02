@@ -1,3 +1,4 @@
+import { Buffer } from "node:buffer";
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { extname } from "node:path";
@@ -67,7 +68,69 @@ export function createUserMessageClipboardHtml(text: string, imageDataUrls: read
 	const images = imageDataUrls
 		.map((dataUrl) => `<img ${USER_MESSAGE_CLIPBOARD_IMAGE_ATTRIBUTE}="" src="${escapeHtml(dataUrl)}" alt="">`)
 		.join("");
-	return `<div ${USER_MESSAGE_CLIPBOARD_ATTRIBUTE}="${USER_MESSAGE_CLIPBOARD_VERSION}"><pre>${escapeHtml(text)}</pre>${images}</div>`;
+	return `<div ${USER_MESSAGE_CLIPBOARD_ATTRIBUTE}="${USER_MESSAGE_CLIPBOARD_VERSION}"><div style="white-space: pre-wrap; font-family: inherit;">${escapeHtml(text)}</div>${images}</div>`;
+}
+
+function escapeRtfText(value: string): string {
+	const normalized = value.replace(/\r\n?/g, "\n");
+	let escaped = "";
+	for (let index = 0; index < normalized.length; index += 1) {
+		const code = normalized.charCodeAt(index);
+		if (code === 0x0a) {
+			escaped += "\\par\n";
+		} else if (code === 0x09) {
+			escaped += "\\tab ";
+		} else if (code === 0x5c || code === 0x7b || code === 0x7d) {
+			escaped += `\\${normalized[index]}`;
+		} else if (code >= 0x20 && code < 0x7f) {
+			escaped += normalized[index];
+		} else {
+			const signed = code > 0x7fff ? code - 0x10000 : code;
+			escaped += `\\u${signed}?`;
+		}
+	}
+	return escaped;
+}
+
+function rtfImagePayload(
+	dataUrl: string,
+	image: NativeImage,
+): { readonly kind: "pngblip" | "jpegblip"; readonly hex: string; readonly size: string } | null {
+	const raster = /^data:image\/(png|jpeg);base64,([a-z0-9+/=\r\n]+)$/i.exec(dataUrl);
+	let kind: "pngblip" | "jpegblip";
+	let hex: string;
+	if (raster) {
+		kind = raster[1].toLowerCase() === "jpeg" ? "jpegblip" : "pngblip";
+		// RTF \pict 载荷要求十六进制字节串，不是 data URL 里的 base64 文本。
+		hex = Buffer.from(raster[2].replace(/[\r\n]/g, ""), "base64").toString("hex");
+	} else {
+		const png = typeof image.toPNG === "function" ? image.toPNG() : Buffer.alloc(0);
+		if (png.length === 0) return null;
+		kind = "pngblip";
+		hex = png.toString("hex");
+	}
+	let size = "";
+	if (typeof image.getSize === "function") {
+		const { width, height } = image.getSize();
+		if (width > 0 && height > 0) {
+			size = `\\picw${width}\\pich${height}\\picwgoal${Math.round(width * 15)}\\pichgoal${Math.round(height * 15)}`;
+		}
+	}
+	return { kind, hex, size };
+}
+
+export function createUserMessageClipboardRtf(
+	text: string,
+	images: readonly { readonly dataUrl: string; readonly image: NativeImage }[],
+): string {
+	const parts = ["{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}}\\f0\\fs22 ", escapeRtfText(text)];
+	for (const { dataUrl, image } of images) {
+		const payload = rtfImagePayload(dataUrl, image);
+		if (!payload) continue;
+		parts.push(`\\par\\par{\\pict\\${payload.kind}${payload.size} ${payload.hex}}`);
+	}
+	parts.push("}");
+	return parts.join("");
 }
 
 function decodeImageDataUrl(
@@ -104,13 +167,21 @@ export async function writeUserMessageClipboard(
 	dependencies: UserMessageClipboardDependencies = DEFAULT_DEPENDENCIES,
 ): Promise<void> {
 	const decodedImages = await Promise.all(request.images.map((source) => resolveImageSource(source, dependencies)));
+	const hasText = request.text.length > 0;
 	dependencies.clipboard.write({
 		text: request.text,
 		html: createUserMessageClipboardHtml(
 			request.text,
 			decodedImages.map(({ dataUrl }) => dataUrl),
 		),
-		...(decodedImages[0] ? { image: decodedImages[0].image } : {}),
+		// 有正文时不要把原生位图作为独立格式一起写入：多数目标程序会优先取 image，
+		// 结果只粘贴出第一张图片而丢掉正文。正文 + 图片交给 HTML/RTF 富文本格式承载；
+		// 纯图片消息仍保留原生 image，方便直接粘贴到图片输入框。
+		...(hasText
+			? { rtf: createUserMessageClipboardRtf(request.text, decodedImages) }
+			: decodedImages[0]
+				? { image: decodedImages[0].image }
+				: {}),
 	});
 }
 

@@ -178,6 +178,22 @@ describe("useSpeechInput", () => {
 		expect(speechInput.pushAudio).toHaveBeenCalledTimes(1);
 	});
 
+	it("stops only its own session and resets state even when another consumer keeps listening", async () => {
+		const { result } = renderHook(() => useSpeechInput(true));
+		await waitFor(() => expect(result.current.title).toBe("inputBar.speech.actions.start"));
+
+		act(() => result.current.onToggle());
+		await waitFor(() => expect(speechInput.start).toHaveBeenCalledOnce());
+		await waitFor(() => expect(result.current.active).toBe(true));
+
+		// 其他消费者（千里眼）会话仍在，聚合状态不回到 ready；本输入框点停后应自己复位。
+		act(() => emit({ type: "status", status: { ...READY_STATUS, phase: "listening" } }));
+		act(() => result.current.onToggle());
+		await waitFor(() => expect(speechInput.stop).toHaveBeenCalledWith("session-1"));
+		await waitFor(() => expect(result.current.active).toBe(false));
+		expect(result.current.title).toBe("inputBar.speech.actions.start");
+	});
+
 	it("有声音时不报静音错误", async () => {
 		const { result } = renderHook(() => useSpeechInput(true));
 		await waitFor(() => expect(result.current.title).toBe("inputBar.speech.actions.start"));

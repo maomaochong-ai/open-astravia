@@ -16,6 +16,7 @@ import { isSubPath, pathJoin } from "@shared/lib/utils";
 import { useAtomValue, useSetAtom } from "jotai";
 import { type ComponentType, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useActivityTabActivation } from "../registry/activation-context";
+import { useActivityPanelCwd } from "../registry/context";
 import type { ActivityTabDefinition } from "../registry/types";
 
 const TREE_DEFAULT_WIDTH = 220;
@@ -126,11 +127,17 @@ function FilePreviewTabBody({ workspaceId, cwd, path }: FilePreviewTabBodyProps)
 
 const componentCache = new Map<string, ComponentType>();
 
-function getFilePreviewTabComponent(workspaceId: string, cwd: string | null, path: string): ComponentType {
-	const cacheKey = `${workspaceId}\u0000${cwd ?? ""}\u0000${path}`;
+/**
+ * 工作空间 cwd 在渲染时从面板上下文读取，不能在造 definition 时捕获：
+ * `useActivityTabDefinitions` 运行在 ActivityPanelContextProvider 之外，那时读到的只是默认值 null，
+ * 预览标签的文件树会退回 activeSession cwd（新会话页为 null，树直接空掉）。
+ */
+function getFilePreviewTabComponent(workspaceId: string, path: string): ComponentType {
+	const cacheKey = `${workspaceId}\u0000${path}`;
 	let Component = componentCache.get(cacheKey);
 	if (!Component) {
 		Component = function FilePreviewTabSlot(): JSX.Element {
+			const cwd = useActivityPanelCwd();
 			return <FilePreviewTabBody workspaceId={workspaceId} cwd={cwd} path={path} />;
 		};
 		componentCache.set(cacheKey, Component);
@@ -142,7 +149,6 @@ export function createFilePreviewTabDefinition(
 	workspaceId: string,
 	tab: FilePreviewTab,
 	index: number,
-	cwd: string | null = null,
 ): ActivityTabDefinition {
 	return {
 		id: filePreviewTabId(tab.path),
@@ -154,6 +160,6 @@ export function createFilePreviewTabDefinition(
 			label: tab.name,
 			icon: "icon-[solar--document-text-linear]",
 		}),
-		component: getFilePreviewTabComponent(workspaceId, cwd, tab.path),
+		component: getFilePreviewTabComponent(workspaceId, tab.path),
 	};
 }

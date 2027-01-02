@@ -2,13 +2,18 @@ import type {
 	ActiveExecution,
 	FarsightActivityEvent,
 	FarsightActivityEventInput,
+	FarsightSubmissionKind,
 	OperationStep,
 } from "./model";
 
+export type { FarsightSubmissionKind } from "./model";
+
 const MAX_EVENTS = 200;
 
+export type FarsightActiveExecution = ActiveExecution & { submissionKind?: FarsightSubmissionKind };
+
 export interface FarsightActivityState {
-	active: ActiveExecution | null;
+	active: FarsightActiveExecution | null;
 	events: readonly FarsightActivityEvent[];
 	/** 当前保留在屏幕上的引导标注（新一轮指令或 clear 时清空）。 */
 	annotations: readonly OperationStep[];
@@ -60,8 +65,10 @@ export class FarsightActivityStore {
 		for (const listener of this.listeners) listener(next);
 	}
 
-	beginExecution(execution: Omit<ActiveExecution, "id" | "startedAt" | "round">): ActiveExecution {
-		const active: ActiveExecution = {
+	beginExecution(
+		execution: Omit<ActiveExecution, "id" | "startedAt" | "round"> & { submissionKind?: FarsightSubmissionKind },
+	): FarsightActiveExecution {
+		const active: FarsightActiveExecution = {
 			...execution,
 			id: createId("exec"),
 			startedAt: Date.now(),
@@ -73,7 +80,7 @@ export class FarsightActivityStore {
 		return active;
 	}
 
-	updateExecution(patch: Partial<ActiveExecution>): void {
+	updateExecution(patch: Partial<FarsightActiveExecution>): void {
 		if (!this.state.active) return;
 		this.set({ ...this.state, active: { ...this.state.active, ...patch } });
 	}
@@ -128,10 +135,23 @@ export class FarsightActivityStore {
 		this.set({ ...this.state, levels: [...levels] });
 	}
 
-	/** 会话切换或会话被删除：清掉只属于旧会话的进行中任务、事件与标注。 */
+	/**
+	 * 会话切换或会话被删除：只有从非空旧会话切到不同会话（或显式删除）时才清掉旧会话的
+	 * 进行中任务、事件与标注；新会话页由插件新建会话时（旧 id 为 null）把 active 绑定到新 id 并保留现场。
+	 */
 	setConversationId(conversationId: string | null): void {
 		const current = this.state.conversationId;
 		if (current === conversationId) return;
+		if (current === null && conversationId !== null) {
+			this.set({
+				...this.state,
+				conversationId,
+				...(this.state.active
+					? { active: { ...this.state.active, sessionId: conversationId } }
+					: {}),
+			});
+			return;
+		}
 		this.set({
 			...this.state,
 			conversationId,
@@ -162,4 +182,24 @@ export function getFarsightActivityStore(): FarsightActivityStore | null {
 
 export function releaseFarsightActivityStore(store: FarsightActivityStore): void {
 	if (currentStore === store) currentStore = null;
+}
+
+const noop = (): void => undefined;
+
+/** 跟随当前全局活动 store；插件热重载替换 store 后自动重新订阅，供 useSyncExternalStore 使用。 */
+export function subscribeFarsightActivityStore(onChange: () => void): () => void {
+	let store = getFarsightActivityStore();
+	let unsubscribe = store?.subscribe(onChange) ?? noop;
+	const timer = window.setInterval(() => {
+		const next = getFarsightActivityStore();
+		if (next === store) return;
+		unsubscribe();
+		store = next;
+		unsubscribe = store?.subscribe(onChange) ?? noop;
+		onChange();
+	}, 500);
+	return () => {
+		window.clearInterval(timer);
+		unsubscribe();
+	};
 }

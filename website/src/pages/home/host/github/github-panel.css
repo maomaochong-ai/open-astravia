@@ -1,0 +1,849 @@
+/* GitHub 工作台：宿主高保真样式，独立模块，不依赖 cover.css 同名规则。 */
+
+.host-hive__view.host-gh {
+	--gh-pass: #2f9e44;
+	--gh-pass-bg: color-mix(in srgb, #2f9e44 13%, transparent);
+	--gh-review-bg: color-mix(in srgb, var(--host-fg, #dce0ea) 7%, transparent);
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	gap: 10px;
+	min-height: 0;
+	padding: 12px 14px 16px;
+	overflow-y: auto;
+	box-sizing: border-box;
+	color: var(--host-fg, #dce0ea);
+	font-size: 12px;
+	line-height: 1.45;
+}
+
+[data-theme="dark"] .host-hive__view.host-gh {
+	--gh-pass: #46c46a;
+	--gh-pass-bg: color-mix(in srgb, #46c46a 16%, transparent);
+}
+
+/* ---------- 顶部仓库栏 ---------- */
+
+.host-gh .host-gh__bar {
+	display: flex;
+	align-items: center;
+	gap: 9px;
+	flex: none;
+	min-width: 0;
+	padding: 8px 10px;
+	border: 1px solid var(--host-border, rgba(128, 128, 128, 0.24));
+	border-radius: 10px;
+	background: var(--host-card, rgba(128, 128, 128, 0.08));
+}
+
+.host-gh .host-gh__mark {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	flex: none;
+	width: 26px;
+	height: 26px;
+	border-radius: 8px;
+	background: color-mix(in srgb, var(--host-fg) 8%, transparent);
+	color: var(--host-fg);
+}
+
+.host-gh .host-gh__repo-head {
+	display: flex;
+	flex-direction: column;
+	gap: 1px;
+	flex: 1;
+	min-width: 0;
+}
+
+.host-gh .host-gh__repo-name {
+	overflow: hidden;
+	font-size: 13px;
+	line-height: 18px;
+	font-weight: 600;
+	color: var(--host-fg);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.host-gh .host-gh__sync {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	min-width: 0;
+	overflow: hidden;
+	font-family: var(--mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+	font-size: 10.5px;
+	line-height: 14px;
+	color: var(--host-faint, #6c7280);
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+.host-gh .host-gh__tools {
+	display: inline-flex;
+	align-items: center;
+	gap: 2px;
+	flex: none;
+}
+
+.host-gh .host-gh__tool {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 26px;
+	height: 26px;
+	padding: 0;
+	border: 0;
+	border-radius: 7px;
+	background: transparent;
+	color: var(--host-muted, #8a90a0);
+	text-decoration: none;
+	cursor: pointer;
+	transition: background-color 0.16s ease, color 0.16s ease;
+}
+
+.host-gh .host-gh__tool:hover,
+.host-gh .host-gh__tool.is-on {
+	background: var(--host-hover);
+	color: var(--host-fg);
+}
+
+.host-gh .host-gh__tool:focus-visible {
+	outline: 2px solid color-mix(in oklab, var(--host-primary) 70%, transparent);
+	outline-offset: 1px;
+}
+
+.host-gh .host-gh__spin {
+	animation: host-gh-spin 0.7s linear infinite;
+}
+
+@keyframes host-gh-spin {
+	from {
+		transform: rotate(0deg);
+	}
+	to {
+		transform: rotate(360deg);
+	}
+}
+
+/* ---------- 搜索 ---------- */
+
+.host-gh .host-gh__search {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	flex: none;
+	height: 30px;
+	padding: 0 8px;
+	border: 1px solid var(--host-border);
+	border-radius: 8px;
+	background: var(--host-input-bg, var(--host-card));
+	color: var(--host-muted);
+}
+
+.host-gh .host-gh__search-input {
+	flex: 1;
+	min-width: 0;
+	padding: 0;
+	border: 0;
+	background: transparent;
+	color: var(--host-fg);
+	font: inherit;
+	font-size: 12px;
+	outline: none;
+}
+
+.host-gh .host-gh__search-input::-webkit-search-cancel-button {
+	display: none;
+}
+
+.host-gh .host-gh__search-clear {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	flex: none;
+	width: 20px;
+	height: 20px;
+	padding: 0;
+	border: 0;
+	border-radius: 50%;
+	background: transparent;
+	color: var(--host-muted);
+	cursor: pointer;
+}
+
+.host-gh .host-gh__search-clear:hover {
+	background: var(--host-hover);
+	color: var(--host-fg);
+}
+
+.host-gh .host-gh__search-clear:focus-visible {
+	outline: 2px solid color-mix(in oklab, var(--host-primary) 60%, transparent);
+	outline-offset: 1px;
+}
+
+/* ---------- 扁平胶囊队列筛选 ---------- */
+
+.host-gh .host-gh__filters {
+	display: flex;
+	align-items: center;
+	gap: 2px;
+	flex: none;
+	padding: 2px;
+	border-radius: 999px;
+	background: color-mix(in srgb, var(--host-fg) 6%, transparent);
+}
+
+[data-theme="dark"] .host-gh .host-gh__filters {
+	background: rgba(255, 255, 255, 0.08);
+}
+
+.host-gh .host-gh__filter {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 4px;
+	flex: 1 1 0;
+	min-width: 0;
+	height: 28px;
+	padding: 0 4px;
+	border: 0;
+	border-radius: 999px;
+	background: transparent;
+	color: var(--host-muted);
+	font: inherit;
+	font-size: 11px;
+	font-weight: 500;
+	line-height: 1;
+	white-space: nowrap;
+	cursor: pointer;
+	outline: none;
+	transition: background-color 0.16s ease, color 0.16s ease;
+}
+
+.host-gh .host-gh__filter:hover {
+	color: var(--host-fg);
+}
+
+.host-gh .host-gh__filter:focus-visible {
+	box-shadow: 0 0 0 2px color-mix(in oklab, var(--host-primary) 60%, transparent);
+}
+
+.host-gh .host-gh__filter.is-active {
+	background: color-mix(in srgb, var(--host-fg) 11%, transparent);
+	color: var(--host-fg);
+	font-weight: 600;
+}
+
+.host-gh .host-gh__filter-label {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.host-gh .host-gh__count {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	flex: none;
+	min-width: 15px;
+	height: 15px;
+	padding: 0 3px;
+	border-radius: 999px;
+	background: color-mix(in srgb, var(--host-fg) 10%, transparent);
+	color: var(--host-muted);
+	font-size: 9.5px;
+	line-height: 1;
+	font-variant-numeric: tabular-nums;
+}
+
+.host-gh .host-gh__filter.is-active .host-gh__count {
+	background: var(--host-primary);
+	color: var(--host-primary-fg);
+}
+
+/* ---------- 队列列表 ---------- */
+
+.host-gh .host-gh__list {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	flex: none;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.host-gh .host-gh__row {
+	display: flex;
+	align-items: flex-start;
+	gap: 8px;
+	width: 100%;
+	box-sizing: border-box;
+	padding: 8px;
+	border: 1px solid transparent;
+	border-radius: 9px;
+	background: transparent;
+	color: var(--host-fg);
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+	outline: none;
+	transition: background-color 0.16s ease, border-color 0.16s ease;
+}
+
+.host-gh .host-gh__row:hover {
+	background: var(--host-hover);
+}
+
+.host-gh .host-gh__row:focus-visible {
+	border-color: color-mix(in oklab, var(--host-primary) 60%, transparent);
+}
+
+.host-gh .host-gh__row.is-active {
+	background: color-mix(in oklab, var(--host-primary) 12%, transparent);
+	border-color: color-mix(in oklab, var(--host-primary) 34%, transparent);
+}
+
+.host-gh .host-gh__status {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	flex: none;
+	width: 16px;
+	height: 18px;
+	margin-top: 1px;
+}
+
+.host-gh .host-gh__status.is-fail {
+	color: var(--host-primary);
+}
+
+.host-gh .host-gh__status.is-pass {
+	color: var(--gh-pass);
+}
+
+.host-gh .host-gh__status.is-review {
+	color: var(--host-muted);
+}
+
+.host-gh .host-gh__text {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	flex: 1;
+	min-width: 0;
+}
+
+.host-gh .host-gh__title {
+	font-size: 12.5px;
+	line-height: 1.4;
+	font-weight: 500;
+	color: var(--host-fg);
+	overflow-wrap: anywhere;
+}
+
+.host-gh .host-gh__row.is-active .host-gh__title {
+	font-weight: 600;
+}
+
+.host-gh .host-gh__id {
+	display: inline-block;
+	margin-right: 5px;
+	padding: 0 4px;
+	border-radius: 5px;
+	background: color-mix(in srgb, var(--host-fg) 8%, transparent);
+	color: var(--host-muted);
+	font-family: var(--mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+	font-size: 10px;
+	line-height: 16px;
+	font-weight: 600;
+	vertical-align: 1px;
+}
+
+.host-gh .host-gh__repo {
+	font-family: var(--mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+	font-size: 10px;
+	line-height: 14px;
+	color: var(--host-faint);
+	overflow-wrap: anywhere;
+}
+
+.host-gh .host-gh__row-note {
+	font-size: 10px;
+	line-height: 14px;
+	color: var(--gh-pass);
+}
+
+.host-gh .host-gh__tag {
+	flex: none;
+	margin-top: 1px;
+	padding: 2px 7px;
+	border-radius: 999px;
+	font-size: 10px;
+	line-height: 14px;
+	font-weight: 600;
+	white-space: nowrap;
+}
+
+.host-gh .host-gh__tag.is-fail {
+	background: color-mix(in srgb, var(--host-primary) 16%, transparent);
+	color: color-mix(in oklab, var(--host-primary) 82%, var(--host-fg));
+}
+
+.host-gh .host-gh__tag.is-review {
+	background: var(--gh-review-bg);
+	color: var(--host-muted);
+}
+
+.host-gh .host-gh__tag.is-pass {
+	background: var(--gh-pass-bg);
+	color: color-mix(in oklab, var(--gh-pass) 78%, var(--host-fg));
+}
+
+.host-gh .host-gh__empty {
+	flex: none;
+	margin: 0;
+	padding: 18px 8px;
+	border: 1px dashed var(--host-border);
+	border-radius: 9px;
+	color: var(--host-muted);
+	font-size: 12px;
+	text-align: center;
+}
+
+/* ---------- 详情面板 ---------- */
+
+.host-gh .host-gh__detail {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	flex: none;
+	min-width: 0;
+	padding: 12px;
+	border: 1px solid var(--host-border);
+	border-radius: 12px;
+	background: var(--host-card);
+}
+
+.host-gh .host-gh__detail-head {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	min-width: 0;
+}
+
+.host-gh .host-gh__detail-top {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 6px;
+	min-width: 0;
+}
+
+.host-gh .host-gh__detail-id {
+	font-family: var(--mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+	font-size: 11px;
+	font-weight: 600;
+	color: var(--host-muted);
+}
+
+.host-gh .host-gh__detail-repo {
+	min-width: 0;
+	font-family: var(--mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+	font-size: 10.5px;
+	line-height: 15px;
+	color: var(--host-faint);
+	overflow-wrap: anywhere;
+}
+
+.host-gh .host-gh__detail-title {
+	margin: 0;
+	font-size: 15px;
+	line-height: 1.35;
+	font-weight: 600;
+	letter-spacing: -0.01em;
+	color: var(--host-fg);
+	overflow-wrap: anywhere;
+}
+
+.host-gh .host-gh__meta {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 4px 10px;
+	font-size: 11px;
+	color: var(--host-muted);
+}
+
+.host-gh .host-gh__meta-item {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	white-space: nowrap;
+}
+
+.host-gh .host-gh__meta-add {
+	font-family: var(--mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+	font-size: 11px;
+	font-weight: 600;
+	color: var(--gh-pass);
+}
+
+.host-gh .host-gh__meta-del {
+	font-family: var(--mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+	font-size: 11px;
+	font-weight: 600;
+	color: color-mix(in oklab, var(--host-primary) 82%, var(--host-fg));
+}
+
+.host-gh .host-gh__tabs {
+	align-self: flex-start;
+	max-width: 100%;
+	overflow-x: auto;
+}
+
+.host-gh .host-gh__tabs .host-btn-group__item {
+	height: 26px;
+	padding: 0 11px;
+	font-size: 12px;
+}
+
+/* ---------- 概览 ---------- */
+
+.host-gh .host-gh__panel {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	min-width: 0;
+}
+
+.host-gh .host-gh__alert {
+	display: flex;
+	align-items: flex-start;
+	gap: 8px;
+	padding: 8px 10px;
+	border: 1px solid color-mix(in srgb, var(--host-primary) 34%, transparent);
+	border-radius: 9px;
+	background: color-mix(in srgb, var(--host-primary) 10%, transparent);
+	color: color-mix(in oklab, var(--host-primary) 82%, var(--host-fg));
+}
+
+.host-gh .host-gh__alert svg {
+	flex: none;
+	margin-top: 1px;
+}
+
+.host-gh .host-gh__alert-text {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	min-width: 0;
+}
+
+.host-gh .host-gh__alert-title {
+	font-size: 11.5px;
+	line-height: 16px;
+	font-weight: 600;
+}
+
+.host-gh .host-gh__alert-body {
+	font-size: 11px;
+	line-height: 1.45;
+	color: var(--host-fg);
+	overflow-wrap: anywhere;
+}
+
+.host-gh .host-gh__copy {
+	margin: 0;
+	font-size: 12.5px;
+	line-height: 1.55;
+	font-weight: 400;
+	color: var(--host-fg);
+	overflow-wrap: anywhere;
+}
+
+.host-gh .host-gh__thread {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	padding-top: 8px;
+	border-top: 1px solid color-mix(in srgb, var(--host-fg) 8%, transparent);
+}
+
+.host-gh .host-gh__section-head {
+	display: flex;
+	align-items: center;
+	gap: 5px;
+	font-size: 11px;
+	font-weight: 600;
+	color: var(--host-muted);
+}
+
+.host-gh .host-gh__comment {
+	display: flex;
+	flex-direction: column;
+	gap: 5px;
+	padding: 8px 9px;
+	border-radius: 9px;
+	background: color-mix(in srgb, var(--host-fg) 4%, transparent);
+}
+
+.host-gh .host-gh__comment-head {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
+}
+
+.host-gh .host-gh__avatar {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	flex: none;
+	width: 18px;
+	height: 18px;
+	border-radius: 50%;
+	background: color-mix(in srgb, var(--host-primary) 22%, transparent);
+	color: color-mix(in oklab, var(--host-primary) 82%, var(--host-fg));
+	font-size: 10px;
+	font-weight: 700;
+}
+
+.host-gh .host-gh__comment-author {
+	min-width: 0;
+	overflow: hidden;
+	font-size: 11px;
+	font-weight: 600;
+	color: var(--host-fg);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.host-gh .host-gh__comment-when {
+	flex: none;
+	margin-left: auto;
+	font-size: 10px;
+	color: var(--host-faint);
+	white-space: nowrap;
+}
+
+.host-gh .host-gh__comment-body {
+	margin: 0;
+	font-size: 11.5px;
+	line-height: 1.5;
+	font-weight: 400;
+	color: var(--host-muted);
+	overflow-wrap: anywhere;
+}
+
+/* ---------- 文件 ---------- */
+
+.host-gh .host-gh__files {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.host-gh .host-gh__file {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	padding: 5px 6px;
+	border-radius: 7px;
+	font-size: 11px;
+	color: var(--host-muted);
+}
+
+.host-gh .host-gh__file:hover {
+	background: var(--host-hover);
+}
+
+.host-gh .host-gh__file svg {
+	flex: none;
+	color: var(--host-faint);
+}
+
+.host-gh .host-gh__file-name {
+	flex: 1;
+	min-width: 0;
+	font-family: var(--mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+	font-size: 10.5px;
+	line-height: 1.4;
+	color: var(--host-fg);
+	overflow-wrap: anywhere;
+}
+
+.host-gh .host-gh__file-add {
+	flex: none;
+	font-family: var(--mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+	font-size: 10.5px;
+	color: var(--gh-pass);
+	font-variant-numeric: tabular-nums;
+}
+
+.host-gh .host-gh__file-del {
+	flex: none;
+	font-family: var(--mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+	font-size: 10.5px;
+	color: color-mix(in oklab, var(--host-primary) 82%, var(--host-fg));
+	font-variant-numeric: tabular-nums;
+}
+
+/* ---------- CI 检查 ---------- */
+
+.host-gh .host-gh__checks {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.host-gh .host-gh__check {
+	display: flex;
+	align-items: flex-start;
+	gap: 8px;
+	padding: 7px 8px;
+	border-radius: 8px;
+	background: color-mix(in srgb, var(--host-fg) 4%, transparent);
+}
+
+.host-gh .host-gh__check-icon {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	flex: none;
+	width: 16px;
+	height: 16px;
+	margin-top: 1px;
+	border-radius: 50%;
+}
+
+.host-gh .host-gh__check-icon.is-pass {
+	background: var(--gh-pass-bg);
+	color: var(--gh-pass);
+}
+
+.host-gh .host-gh__check-icon.is-fail {
+	background: color-mix(in srgb, var(--host-primary) 16%, transparent);
+	color: var(--host-primary);
+}
+
+.host-gh .host-gh__check-icon.is-skip {
+	background: var(--gh-review-bg);
+	color: var(--host-muted);
+}
+
+.host-gh .host-gh__check-text {
+	display: flex;
+	flex-direction: column;
+	gap: 1px;
+	flex: 1;
+	min-width: 0;
+}
+
+.host-gh .host-gh__check-name {
+	font-family: var(--mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+	font-size: 11px;
+	font-weight: 600;
+	color: var(--host-fg);
+	overflow-wrap: anywhere;
+}
+
+.host-gh .host-gh__check-note {
+	font-size: 10.5px;
+	line-height: 1.45;
+	color: var(--host-muted);
+	overflow-wrap: anywhere;
+}
+
+.host-gh .host-gh__check-state {
+	flex: none;
+	font-family: var(--mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+	font-size: 9.5px;
+	font-weight: 700;
+	letter-spacing: 0.04em;
+	color: var(--host-faint);
+	white-space: nowrap;
+}
+
+/* ---------- 底部操作 ---------- */
+
+.host-gh .host-gh__actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+	padding-top: 10px;
+	border-top: 1px solid color-mix(in srgb, var(--host-fg) 8%, transparent);
+}
+
+.host-gh .host-gh__action {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	flex: 0 1 auto;
+	max-width: 100%;
+	min-height: 30px;
+	padding: 6px 12px;
+	border: 0;
+	border-radius: 8px;
+	background: var(--host-primary);
+	color: var(--host-primary-fg);
+	font: inherit;
+	font-size: 12px;
+	font-weight: 600;
+	line-height: 1.2;
+	cursor: pointer;
+	outline: none;
+	transition: background-color 0.16s ease, opacity 0.16s ease;
+}
+
+.host-gh .host-gh__action:hover:not(:disabled) {
+	background: color-mix(in oklab, var(--host-primary) 88%, var(--host-fg));
+}
+
+.host-gh .host-gh__action:focus-visible {
+	box-shadow: 0 0 0 2px color-mix(in oklab, var(--host-primary) 45%, transparent);
+}
+
+.host-gh .host-gh__action:disabled {
+	cursor: default;
+	opacity: 0.62;
+}
+
+.host-gh .host-gh__secondary {
+	flex: 0 1 auto;
+	min-height: 30px;
+	padding: 6px 12px;
+	border: 1px solid var(--host-border);
+	border-radius: 8px;
+	background: transparent;
+	color: var(--host-fg);
+	font: inherit;
+	font-size: 12px;
+	font-weight: 600;
+	line-height: 1.2;
+	cursor: pointer;
+	outline: none;
+	transition: background-color 0.16s ease, opacity 0.16s ease;
+}
+
+.host-gh .host-gh__secondary:hover:not(:disabled) {
+	background: var(--host-hover);
+}
+
+.host-gh .host-gh__secondary:focus-visible {
+	box-shadow: 0 0 0 2px color-mix(in oklab, var(--host-primary) 50%, transparent);
+}
+
+.host-gh .host-gh__secondary:disabled {
+	cursor: default;
+	opacity: 0.55;
+}

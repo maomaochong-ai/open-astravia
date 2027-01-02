@@ -1,7 +1,7 @@
-import { Button } from "@astravia-org/ui/button";
-import { MotionSelect, SegmentedControl } from "@astravia-org/theme-ui/plugin-ui";
+import { Button } from "@astravia-org/ui";
+import { MotionSelect } from "@astravia-org/theme-ui/plugin-ui";
 import { useFarsightTranslation } from "./i18n";
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { JSX } from "react";
 import { clampCapsulePosition, parseCapsulePosition, type CapsulePoint } from "./capsule-position";
 import { copyTextToClipboard } from "./clipboard";
@@ -23,10 +23,14 @@ import {
 	FARSIGHT_SUGGESTION_CATALOG,
 	FARSIGHT_SUGGESTIONS,
 	filterSuggestionsForMode,
+	groupSuggestionsByCategory,
 	isSuggestionCompatible,
 	pickSuggestionDeck,
+	readCachedSuggestionDeck,
+	suggestionContextKey,
 	suggestionGridLayout,
 	suggestionLabel,
+	writeCachedSuggestionDeck,
 } from "./suggestions";
 import type { FarsightSuggestion } from "./suggestions";
 import { stripConsumedPrefix, takeFinishedClauses } from "./transcript-clauses";
@@ -40,6 +44,8 @@ const DRAG_THRESHOLD_PX = 5;
 /** 拖动结束后短暂忽略随后的 click，避免拖拽松手被当成点击展开/切换。 */
 const DRAG_CLICK_GUARD_MS = 60;
 const FALLBACK_CAPSULE_SIZE = { width: 280, height: 56 };
+/** EOU/启发式判为未说完后，若长时间没有新的语音事件，就提交已积累的待定文本。 */
+const PENDING_TRANSCRIPT_FLUSH_MS = 1800;
 
 interface BrowserSpeechResult {
 	readonly isFinal?: boolean;
@@ -85,13 +91,14 @@ function subscribeActivityStore(onChange: () => void): () => void {
 	let store = getFarsightRuntime()?.store ?? null;
 	let unsubscribe = store?.subscribe(onChange) ?? noop;
 	const timer = window.setInterval(() => {
+		if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
 		const next = getFarsightRuntime()?.store ?? null;
 		if (next === store) return;
 		unsubscribe();
 		store = next;
 		unsubscribe = store?.subscribe(onChange) ?? noop;
 		onChange();
-	}, 500);
+	}, 2000);
 	return () => {
 		window.clearInterval(timer);
 		unsubscribe();
@@ -171,7 +178,7 @@ function friendlySpeechError(error: unknown, t: (key: string) => string): string
 }
 
 export function FarsightCapsule(): JSX.Element | null {
-	const { t } = useFarsightTranslation();
+	const { t, locale } = useFarsightTranslation();
 	const prefs = usePrefs();
 	const runtime = getFarsightRuntime();
 	const activity = useActivityStatus();
@@ -184,8 +191,13 @@ export function FarsightCapsule(): JSX.Element | null {
 	const [draft, setDraft] = useState("");
 	const [drawerOpen, setDrawerOpen] = useState(false);
 	const [suggestionDeck, setSuggestionDeck] = useState<readonly FarsightSuggestion[]>(() => {
-		const mode = readFarsightPrefs().mode;
-		if (mode === "guide") return pickSuggestionDeck(FARSIGHT_SUGGESTION_CATALOG, Math.random, [], 6, mode);
+		const initial = readFarsightPrefs();
+		const cached = readCachedSuggestionDeck(suggestionContextKey(initial.mode, initial.controlTarget, locale));
+		if (cached) {
+			const filtered = filterSuggestionsForMode(cached, initial.mode, t);
+			if (filtered.length > 0) return filtered;
+		}
+		if (initial.mode === "guide") return pickSuggestionDeck(FARSIGHT_SUGGESTION_CATALOG, Math.random, [], 6, initial.mode);
 		return FARSIGHT_SUGGESTIONS;
 	});
 	const [suggestionsLoading, setSuggestionsLoading] = useState(false);
@@ -208,6 +220,11 @@ export function FarsightCapsule(): JSX.Element | null {
 			);
 			if (compatible.length === current.length && compatible.length > 0) return current;
 			if (compatible.length > 0) return compatible;
+			const cached = readCachedSuggestionDeck(suggestionContextKey(prefs.mode, prefs.controlTarget, locale));
+			if (cached) {
+				const filtered = filterSuggestionsForMode(cached, prefs.mode, translateRef.current);
+				if (filtered.length > 0) return filtered;
+			}
 			return pickSuggestionDeck(
 				FARSIGHT_SUGGESTION_CATALOG,
 				Math.random,
@@ -216,7 +233,7 @@ export function FarsightCapsule(): JSX.Element | null {
 				prefs.mode,
 			);
 		});
-	}, [prefs.mode]);
+	}, [prefs.mode, prefs.controlTarget, locale]);
 	const positionRef = useRef<CapsulePoint | null>(position);
 	positionRef.current = position;
 	const dragMovedRef = useRef(false);
@@ -228,7 +245,14 @@ export function FarsightCapsule(): JSX.Element | null {
 	const currentSegmentRef = useRef("");
 	const visibleTranscriptRef = useRef("");
 	const consumedPartialRef = useRef("");
+	const pendingFlushTimerRef = useRef<number | undefined>(undefined);
 	const incrementalChainRef = useRef<Promise<void>>(Promise.resolve());
+	const clearPendingFlush = useCallback((): void => {
+		if (pendingFlushTimerRef.current !== undefined) {
+			window.clearTimeout(pendingFlushTimerRef.current);
+			pendingFlushTimerRef.current = undefined;
+		}
+	}, []);
 	const [duplexOn, setDuplexOn] = useState(false);
 	const [localRecording, setLocalRecording] = useState(false);
 	const [browserListening, setBrowserListening] = useState(false);
@@ -266,17 +290,34 @@ export function FarsightCapsule(): JSX.Element | null {
 		const companion = getFarsightRuntime()?.companion;
 		if (!companion?.getPermissionStatus) return;
 		const status = await companion.getPermissionStatus().catch(() => null);
-		setPermissions(status ? { ...status } : null);
+		setPermissions((current) => {
+			if (!status) return current === null ? current : null;
+			if (
+				current &&
+				current.supported === status.supported &&
+				current.microphone === status.microphone &&
+				current.accessibility === status.accessibility &&
+				current.screenRecording === status.screenRecording
+			)
+				return current;
+			return { ...status };
+		});
 	}, []);
 
 	useEffect(() => {
 		void refreshPermissions();
-		const onFocus = (): void => void refreshPermissions();
-		const timer = window.setInterval(onFocus, 3000);
+		const onFocus = (): void => {
+			if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+			void refreshPermissions();
+		};
+		// 权限只在打开页面/切回窗口或偶尔轮询时刷新，避免每 3 秒无效 IPC 与重渲染。
+		const timer = window.setInterval(onFocus, 15_000);
 		window.addEventListener("focus", onFocus);
+		window.addEventListener("visibilitychange", onFocus);
 		return () => {
 			window.clearInterval(timer);
 			window.removeEventListener("focus", onFocus);
+			window.removeEventListener("visibilitychange", onFocus);
 		};
 	}, [refreshPermissions, runtime, prefs.controlTarget]);
 
@@ -296,31 +337,37 @@ export function FarsightCapsule(): JSX.Element | null {
 		const rms = Math.sqrt(sum / Math.max(1, samples.length));
 		const level = Math.min(100, rms * 420);
 		setLevels((prev) => appendLevel(prev, level));
-		// 采样约 100ms 一块；持续 4 秒仍几乎无能量，说明系统把麦克风拒了或选到了静音设备。
+		if (hostSilenceRef.current.sessionId !== sessionId) {
+			hostSilenceRef.current = { sessionId, chunks: 0, maxRms: 0, warned: false };
+			utteranceChunksRef.current = [];
+			utteranceSamplesRef.current = 0;
+		}
+	}, []);
+
+	/** 用噪声门前的原始输入能量判断麦克风是否真的无声：只提示、不中断会话，避免开口前 4 秒误报。 */
+	const handleRawLevel = useCallback((sessionId: string, rawRms: number) => {
 		const silence = hostSilenceRef.current;
 		if (silence.sessionId !== sessionId) {
 			silence.sessionId = sessionId;
 			silence.chunks = 0;
 			silence.maxRms = 0;
 			silence.warned = false;
-			utteranceChunksRef.current = [];
-			utteranceSamplesRef.current = 0;
+		}
+		if (rawRms > 0.003 && silence.warned) {
+			silence.warned = false;
+			silence.chunks = 0;
+			silence.maxRms = rawRms;
+			setVoiceNotice(null);
+			return;
 		}
 		if (silence.warned) return;
 		silence.chunks += 1;
-		silence.maxRms = Math.max(silence.maxRms, rms);
-		if (silence.chunks >= 40 && silence.maxRms < 0.0008) {
+		silence.maxRms = Math.max(silence.maxRms, rawRms);
+		if (silence.chunks >= 80 && silence.maxRms < 0.0004) {
 			silence.warned = true;
 			const message = translateRef.current("capsule.speechError.micSilent");
 			setVoiceNotice(message);
 			getFarsightRuntime()?.store.pushEvent({ type: "service", text: message });
-			void hostCaptureRef.current?.stop().catch(() => undefined);
-			hostCaptureRef.current = null;
-			void speech.cancel(sessionId).catch(() => undefined);
-			setHostSession(null);
-			utteranceChunksRef.current = [];
-			utteranceSamplesRef.current = 0;
-			setLiveTranscript("");
 		}
 	}, []);
 
@@ -521,9 +568,12 @@ export function FarsightCapsule(): JSX.Element | null {
 			const started = await speech.start();
 			setHostSession(started.sessionId);
 			try {
-				hostCaptureRef.current = await startHostSpeechCapture((samples) => {
-					pushHostSamples(speech, started.sessionId, samples);
-				});
+				hostCaptureRef.current = await startHostSpeechCapture(
+					(samples) => {
+						pushHostSamples(speech, started.sessionId, samples);
+					},
+					(rawRms) => handleRawLevel(started.sessionId, rawRms),
+				);
 			} catch (error) {
 				await speech.cancel(started.sessionId).catch(() => undefined);
 				setHostSession(null);
@@ -533,7 +583,7 @@ export function FarsightCapsule(): JSX.Element | null {
 			setHostSession(null);
 			reportSpeechError(error);
 		}
-	}, [reportSpeechError, t]);
+	}, [handleRawLevel, reportSpeechError, t]);
 
 	/** 启动宿主流式语音；全双工/本地精修不可用时自动回退到这里，只要有一个语音识别就能继续工作。 */
 	const startHostStream = useCallback(async (): Promise<void> => {
@@ -548,6 +598,10 @@ export function FarsightCapsule(): JSX.Element | null {
 		currentSegmentRef.current = "";
 		visibleTranscriptRef.current = "";
 		consumedPartialRef.current = "";
+		if (pendingFlushTimerRef.current !== undefined) {
+			window.clearTimeout(pendingFlushTimerRef.current);
+			pendingFlushTimerRef.current = undefined;
+		}
 		micStartCancelRef.current = false;
 		micPendingRef.current = true;
 		setMicPending(true);
@@ -561,9 +615,12 @@ export function FarsightCapsule(): JSX.Element | null {
 			}
 			setHostSession(started.sessionId);
 			try {
-				const capture = await startHostSpeechCapture((samples) => {
-					pushHostSamples(speech, started.sessionId, samples);
-				});
+				const capture = await startHostSpeechCapture(
+					(samples) => {
+						pushHostSamples(speech, started.sessionId, samples);
+					},
+					(rawRms) => handleRawLevel(started.sessionId, rawRms),
+				);
 				if (micStartCancelRef.current) {
 					await capture.stop().catch(() => undefined);
 					await speech.cancel(started.sessionId).catch(() => undefined);
@@ -584,7 +641,7 @@ export function FarsightCapsule(): JSX.Element | null {
 			micPendingRef.current = false;
 			setMicPending(false);
 		}
-	}, [pushHostSamples, pushServiceEvent, reportSpeechError, t]);
+	}, [handleRawLevel, pushHostSamples, pushServiceEvent, reportSpeechError, t]);
 
 	useEffect(() => {
 		const speech = getHostSpeechInput();
@@ -617,10 +674,24 @@ export function FarsightCapsule(): JSX.Element | null {
 				}
 				return;
 			}
+			if (event.type === "error") {
+				if (!ownsSession) return;
+				if (event.sessionId && event.sessionId !== hostSessionIdRef.current) return;
+				void stopHostCapture();
+				setHostSession(null);
+				setLiveTranscript("");
+				getFarsightRuntime()?.store.setPartial("");
+				const message = translateRef.current("capsule.speechUnavailable", { reason: event.code });
+				setVoiceNotice(message);
+				getFarsightRuntime()?.store.pushEvent({ type: "service", text: message });
+				return;
+			}
 			if (event.type === "partial" || event.type === "final") {
 				if (!ownsSession || event.sessionId !== hostSessionIdRef.current) return;
 			}
 			if (event.type === "partial") {
+				// 新语音到达，取消上一段待定文本的超时提交。
+				clearPendingFlush();
 				// 宿主端点检测后会重置流并开启新分段；这里把尚未提交的上一段拼回显示，
 				// 停顿后继续说时文字保持连续，而不是突然回到新分段开头。
 				currentSegmentRef.current = event.text;
@@ -648,6 +719,7 @@ export function FarsightCapsule(): JSX.Element | null {
 				return;
 			}
 			if (event.type === "final") {
+				clearPendingFlush();
 				const consumed = consumedPartialRef.current;
 				consumedPartialRef.current = "";
 				const rawFinalText = consumed ? stripConsumedPrefix(event.text, consumed) : event.text;
@@ -682,6 +754,18 @@ export function FarsightCapsule(): JSX.Element | null {
 							setLiveTranscript(merged);
 							getFarsightRuntime()?.store.setPartial(merged);
 							window.dispatchEvent(new CustomEvent("astravia:farsight-partial", { detail: merged }));
+							// 用户说完后不再开口时也要提交，不能把待定文本无限期挂着等下一次 final。
+							clearPendingFlush();
+							pendingFlushTimerRef.current = window.setTimeout(() => {
+								pendingFlushTimerRef.current = undefined;
+								const pending = pendingTranscriptRef.current.trim();
+								if (!pending) return;
+								pendingTranscriptRef.current = "";
+								visibleTranscriptRef.current = "";
+								setLiveTranscript("");
+								getFarsightRuntime()?.store.setPartial("");
+								void getFarsightRuntime()?.companion.handleTranscript(pending, "stream");
+							}, PENDING_TRANSCRIPT_FLUSH_MS);
 							return;
 						}
 						pendingTranscriptRef.current = "";
@@ -696,6 +780,10 @@ export function FarsightCapsule(): JSX.Element | null {
 		const dispose = speech.onEvent(onEvent);
 		return () => {
 			dispose();
+			clearPendingFlush();
+			const ownedSession = hostSessionIdRef.current;
+			hostSessionIdRef.current = null;
+			if (ownedSession) void getHostSpeechInput()?.cancel(ownedSession).catch(() => undefined);
 			duplexRef.current?.stop();
 			duplexRef.current = null;
 			localCaptureRef.current?.cancel();
@@ -738,6 +826,7 @@ export function FarsightCapsule(): JSX.Element | null {
 		if (sessionId) {
 			const consumed = consumedPartialRef.current;
 			const flushText = stripConsumedPrefix(visibleTranscriptRef.current, consumed).trim();
+			clearPendingFlush();
 			// 先解除会话归属，避免 stop 触发的最后一条 final 再执行一次，造成重复提交。
 			setHostSession(null);
 			pendingTranscriptRef.current = "";
@@ -785,7 +874,17 @@ export function FarsightCapsule(): JSX.Element | null {
 						}
 					},
 					onDelegate: (text) => getDelegateQueue().enqueue(text),
-					onYield: () => undefined,
+					onYield: () => {
+						// barge-in：丢弃排队指令、打断当前执行并停掉正在播报的回复。
+						delegateQueueRef.current?.clear();
+						getFarsightRuntime()?.stopSpeaking?.();
+						const companion = getFarsightRuntime()?.companion;
+						if (companion?.pauseForHuman()) {
+							const message = t("capsule.duplexYielded");
+							setVoiceNotice(message);
+							pushServiceEvent(message);
+						}
+					},
 					onFallback: (reason) => {
 						duplexRef.current = null;
 						delegateQueueRef.current?.clear();
@@ -964,10 +1063,11 @@ export function FarsightCapsule(): JSX.Element | null {
 				avoidIds = currentIds;
 				seenSuggestionIdsRef.current = new Set();
 			}
-			const mode = readFarsightPrefs().mode;
-			const next = pickSuggestionDeck(FARSIGHT_SUGGESTION_CATALOG, Math.random, avoidIds, 6, mode);
+			const latest = readFarsightPrefs();
+			const next = pickSuggestionDeck(FARSIGHT_SUGGESTION_CATALOG, Math.random, avoidIds, 6, latest.mode);
 			rememberDeck(next);
 			setSuggestionDeck(next);
+			writeCachedSuggestionDeck(suggestionContextKey(latest.mode, latest.controlTarget, locale), next);
 		};
 		const companion = getFarsightRuntime()?.companion;
 		if (typeof companion?.generateSuggestions !== "function") {
@@ -985,21 +1085,22 @@ export function FarsightCapsule(): JSX.Element | null {
 			}),
 		)
 			.then((generated) => {
-				const mode = readFarsightPrefs().mode;
-				const compatible = generated ? filterSuggestionsForMode(generated, mode, translateRef.current) : [];
+				const latest = readFarsightPrefs();
+				const compatible = generated ? filterSuggestionsForMode(generated, latest.mode, translateRef.current) : [];
 				if (compatible.length === 0) {
 					fallback();
 					return;
 				}
 				rememberDeck(compatible);
 				setSuggestionDeck(compatible);
+				writeCachedSuggestionDeck(suggestionContextKey(latest.mode, latest.controlTarget, locale), compatible);
 			})
 			.catch(() => fallback())
 			.finally(() => {
 				suggestionsLoadingRef.current = false;
 				setSuggestionsLoading(false);
 			});
-	}, [suggestionDeck]);
+	}, [suggestionDeck, locale]);
 
 	const transcriptCopyText = (liveTranscript || activity.partial || activity.lastText || "").trim();
 	const copyTranscript = useCallback(async (): Promise<void> => {
@@ -1009,6 +1110,21 @@ export function FarsightCapsule(): JSX.Element | null {
 		setCopiedTranscript(true);
 		window.setTimeout(() => setCopiedTranscript(false), 1500);
 	}, [transcriptCopyText]);
+
+	const toggleTts = useCallback((): void => {
+		const next = !readFarsightPrefs().ttsOn;
+		writeFarsightPrefs({ ttsOn: next });
+		if (next) {
+			setVoiceNotice(null);
+			runtime?.speak?.(t("capsule.ttsEnabledSample"));
+			return;
+		}
+		// 关闭播报不只改偏好：正在念的回复（宿主 TTS 或浏览器语音）要立刻停。
+		getFarsightRuntime()?.stopSpeaking?.();
+		const message = t("capsule.ttsOffNotice");
+		setVoiceNotice(message);
+		getFarsightRuntime()?.store.pushEvent({ type: "service", text: message });
+	}, [runtime, t]);
 
 	const stopVoiceCapture = useCallback(async (): Promise<void> => {
 		if (duplexRef.current) {
@@ -1204,6 +1320,21 @@ export function FarsightCapsule(): JSX.Element | null {
 				<div className="flex shrink-0 items-center gap-1" data-farsight-no-drag="" ref={menuRef}>
 					<button
 						type="button"
+						data-farsight-tts-toggle=""
+						aria-pressed={prefs.ttsOn}
+						aria-label={t(prefs.ttsOn ? "capsule.ttsTurnOff" : "capsule.ttsTurnOn")}
+						title={t(prefs.ttsOn ? "capsule.ttsTurnOff" : "capsule.ttsTurnOn")}
+						onClick={toggleTts}
+						className="farsight-circle-btn"
+					>
+						<span
+							className={`${
+								prefs.ttsOn ? "icon-[solar--volume-loud-linear]" : "icon-[solar--volume-cross-linear]"
+							} h-4 w-4`}
+						/>
+					</button>
+					<button
+						type="button"
 						onClick={() => void toggleMic()}
 						aria-label={
 							micPending ? t("capsule.micCancelStarting") : voiceActive ? t("capsule.micStop") : t("capsule.micStart")
@@ -1359,16 +1490,29 @@ export function FarsightCapsule(): JSX.Element | null {
 				<div className="farsight-drawer farsight-popover max-h-[calc(100vh-120px)] w-[344px] max-w-[calc(100vw-24px)] overflow-y-auto p-3 text-[var(--foreground)]">
 					<div className="flex items-center justify-between gap-2">
 						<div className="min-w-0 flex-1">
-							<SegmentedControl
-								value={prefs.mode}
-								onChange={(mode) => writeFarsightPrefs({ mode: mode as FarsightPrefs["mode"] })}
-								className="rounded-full"
-								items={[
+							<div role="tablist" aria-label={t("capsule.mode.label")} className="flex items-center gap-1">
+								{([
 									{ key: "drive", label: t("capsule.mode.drive") },
 									{ key: "guide", label: t("capsule.mode.guide") },
 									{ key: "dry-run", label: t("capsule.mode.dryRun") },
-								]}
-							/>
+								] as const).map((item) => {
+									const active = prefs.mode === item.key;
+									return (
+										<button
+											key={item.key}
+											type="button"
+											role="tab"
+											aria-selected={active}
+											aria-pressed={active}
+											data-farsight-mode={item.key}
+											onClick={() => writeFarsightPrefs({ mode: item.key as FarsightPrefs["mode"] })}
+											className={`farsight-mode-pill inline-flex h-8 items-center justify-center rounded-full px-3 text-[12px] font-medium ${active ? "is-active" : ""}`}
+										>
+											{item.label}
+										</button>
+									);
+								})}
+							</div>
 						</div>
 						<div className="flex shrink-0 items-center gap-1">
 							<Button
@@ -1436,18 +1580,14 @@ export function FarsightCapsule(): JSX.Element | null {
 						<button
 							type="button"
 							aria-pressed={prefs.ttsOn}
-							onClick={() => {
-								const next = !prefs.ttsOn;
-								writeFarsightPrefs({ ttsOn: next });
-								if (next) runtime?.speak?.(t("capsule.ttsEnabledSample"));
-							}}
+							onClick={toggleTts}
 							className={`farsight-chip inline-flex h-7 items-center justify-center gap-1 rounded-full px-2.5 text-[12px] ${
 								prefs.ttsOn
 									? "bg-[var(--primary)]/15 text-[var(--primary)]"
 									: "bg-[var(--foreground)]/[0.06] text-[var(--muted-foreground)]"
 							}`}
 						>
-							<span className="icon-[solar--volume-loud-linear] h-3.5 w-3.5" />
+							<span className={`${prefs.ttsOn ? "icon-[solar--volume-loud-linear]" : "icon-[solar--volume-cross-linear]"} h-3.5 w-3.5`} />
 							{t("capsule.tts")}
 						</button>
 						<button
@@ -1532,30 +1672,36 @@ export function FarsightCapsule(): JSX.Element | null {
 							className="grid gap-1.5"
 							style={{ gridTemplateColumns: `repeat(${suggestionGridLayout(suggestionDeck.length).columns}, minmax(0, 1fr))` }}
 						>
-							{suggestionDeck.map((suggestion, index) => {
-								const layout = suggestionGridLayout(suggestionDeck.length);
-								const spanAll = layout.fullRow.has(index);
-								const label = suggestionLabel(suggestion, t);
-								return (
-									<button
-										key={suggestion.id}
-										type="button"
-										data-farsight-suggestion={suggestion.id}
-										onClick={() => {
-											draftSourceRef.current = "suggestion";
-											setDraft(label);
-											window.requestAnimationFrame(() => inputRef.current?.focus());
-											// 点击建议卡 = 回填到输入框并立即发送；执行中仅回填，避免打断当前任务。
-											if (!busy) runCommand(label, "suggestion");
-										}}
-										style={spanAll ? { gridColumn: "1 / -1" } : undefined}
-										className="farsight-chip flex items-start gap-1.5 rounded-lg bg-[var(--foreground)]/[0.06] px-2 py-1.5 text-left text-[11px] leading-snug text-[var(--foreground)]"
+							{groupSuggestionsByCategory(suggestionDeck).map((group) => (
+								<Fragment key={group.category}>
+									<div
+										style={{ gridColumn: "1 / -1" }}
+										className="mt-0.5 text-[10px] font-medium tracking-wide text-[var(--muted-foreground)]"
 									>
-										<span className={`${suggestion.icon} mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--primary)]`} />
-										<span className="min-w-0 flex-1">{label}</span>
-									</button>
-								);
-							})}
+										{t(`capsule.suggestionGroup.${group.category}`)}
+									</div>
+									{group.items.map((suggestion) => {
+										const label = suggestionLabel(suggestion, t);
+										return (
+											<button
+												key={suggestion.id}
+												type="button"
+												data-farsight-suggestion={suggestion.id}
+												onClick={() => {
+													draftSourceRef.current = "suggestion";
+													setDraft(label);
+													window.requestAnimationFrame(() => inputRef.current?.focus());
+													// 点击只回填输入框供编辑；由用户确认后按回车/执行提交。
+												}}
+												className="farsight-chip flex items-start gap-1.5 rounded-lg bg-[var(--foreground)]/[0.06] px-2 py-1.5 text-left text-[11px] leading-snug text-[var(--foreground)]"
+											>
+												<span className={`${suggestion.icon} mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--primary)]`} />
+												<span className="min-w-0 flex-1">{label}</span>
+											</button>
+										);
+									})}
+								</Fragment>
+							))}
 						</div>
 					</div>
 

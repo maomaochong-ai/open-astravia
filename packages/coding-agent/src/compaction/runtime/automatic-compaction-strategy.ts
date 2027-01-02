@@ -109,24 +109,31 @@ export class CodingAgentAutomaticCompactionStrategy {
 		const settings =
 			this.options.memoryRollover?.adjustCompactionSettings(baseSettings, contextWindow) ?? baseSettings;
 		// 保留段按窗口缩放，并把上一次压缩的实测结果反馈进来：压完仍贴着阈值时收紧。
-		const plannedKeepTokens = planCompactionKeepTokens({
-			contextWindow,
-			settings,
-			previousKeepTokens: this.lastKeepPlan?.keepTokens,
-			previousTokensAfterCompaction: this.lastKeepPlan?.tokensAfter,
-		});
-		/*
-		 * 计划值来自比例与下限推导，可能大于真实消息内容——此时切点只能退回整段历史，
-		 * 压缩一次也压不出去（阈值越过了却什么都没发生）。用户自己配置的保留量一旦
-		 * 超过全部内容，那是「整段都留着」的明确意图，保持原样。
-		 */
-		const contentTokens = input.messages.reduce((total, message) => total + estimateTokens(message), 0);
-		const keepTokens =
-			settings.keepRecentTokens < contentTokens
-				? Math.min(plannedKeepTokens, Math.max(1, Math.floor(contentTokens / 2)))
-				: plannedKeepTokens;
-		const compactionSettings: CompactionSettings =
-			keepTokens === settings.keepRecentTokens ? settings : { ...settings, keepRecentTokens: keepTokens };
+		// 逐条消息的 token 求和只在真的要压缩/预热时才算：每次模型调用都扫一遍全历史
+		// 在长会话里是持续的 CPU 开销，而大多数调用既不压缩也不预热。
+		let compactionSettingsCache: CompactionSettings | undefined;
+		const resolveCompactionSettings = (): CompactionSettings => {
+			if (compactionSettingsCache) return compactionSettingsCache;
+			const plannedKeepTokens = planCompactionKeepTokens({
+				contextWindow,
+				settings,
+				previousKeepTokens: this.lastKeepPlan?.keepTokens,
+				previousTokensAfterCompaction: this.lastKeepPlan?.tokensAfter,
+			});
+			/*
+			 * 计划值来自比例与下限推导，可能大于真实消息内容——此时切点只能退回整段历史，
+			 * 压缩一次也压不出去（阈值越过了却什么都没发生）。用户自己配置的保留量一旦
+			 * 超过全部内容，那是「整段都留着」的明确意图，保持原样。
+			 */
+			const contentTokens = input.messages.reduce((total, message) => total + estimateTokens(message), 0);
+			const keepTokens =
+				settings.keepRecentTokens < contentTokens
+					? Math.min(plannedKeepTokens, Math.max(1, Math.floor(contentTokens / 2)))
+					: plannedKeepTokens;
+			compactionSettingsCache =
+				keepTokens === settings.keepRecentTokens ? settings : { ...settings, keepRecentTokens: keepTokens };
+			return compactionSettingsCache;
+		};
 		if (reason === "assistant_error" && input.triggeringAssistantMessage) {
 			const recovery = await this.options.failureRecovery.recover(
 				{
@@ -197,12 +204,14 @@ export class CodingAgentAutomaticCompactionStrategy {
 					computePrefireLeadPercent(growthTokens, contextWindow),
 				)
 			) {
+				// 预热设置必须在启动异步解析前取快照：解析期间下一次 prepare 可能已更新 lastKeepPlan。
+				const prefireSettings = resolveCompactionSettings();
 				void resolveCompactionSummaryModel(model, this.options.resolveSummaryModel).then((resolved) => {
 					// 换绑后主模型 credential 不跨 provider；prefire 内部按需 resolveApiKey 兜底。
 					const credential = resolved.swapped ? undefined : input.modelBinding?.credential;
 					try {
-						this.options.prefire.start(entries(), compactionSettings, resolved.model, credential);
-						this.prefireKeepTokens = compactionSettings.keepRecentTokens;
+						this.options.prefire.start(entries(), prefireSettings, resolved.model, credential);
+						this.prefireKeepTokens = prefireSettings.keepRecentTokens;
 					} catch {
 						// 预热只是提前干活，失败不影响本轮结果；不接住会变成 unhandledRejection。
 					}
@@ -211,6 +220,8 @@ export class CodingAgentAutomaticCompactionStrategy {
 			return unchanged(callMessages, assembledTokens);
 		}
 		const compactionReason = overflow ? "overflow" : "threshold";
+		const compactionSettings = resolveCompactionSettings();
+		const keepTokens = compactionSettings.keepRecentTokens;
 		// 上一轮压缩没有把上下文压到阈值以下（保留段本身就很长）时，同轮内再压一次毫无收益。
 		// overflow 不参与抑制：那是 provider 报出的硬上限，必须走压缩 + 重试恢复。
 		if (

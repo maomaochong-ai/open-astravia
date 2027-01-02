@@ -46,5 +46,10 @@ export interface PluginSpeechApi {
 	 * Host-specific; old hosts may omit it, so callers should check before use.
 	 */
 	speak?(text: string): Promise<void>;
+	/**
+	 * Interrupt the current spoken reply (full-duplex barge-in). Plugin API `^2.32.0`;
+	 * old hosts omit it, so callers should check before use and fall back to their own TTS.
+	 */
+	cancelSpeak?(): Promise<void>;
 	onEvent(listener: (event: PluginSpeechEvent) => void): Disposable;
 }

@@ -57,6 +57,10 @@ export interface ConversationCapabilities {
 	readonly retryFailedTurn?: () => void;
 	/** Runtime whose subagent observations belong to this conversation. */
 	readonly subagentRuntimeId?: string;
+	/** Load one more page of older history (long sessions load on demand). */
+	readonly loadEarlierHistory?: () => void;
+	/** Whether older history exists beyond the loaded window. */
+	readonly hasEarlierHistory?: boolean;
 }
 
 /**
@@ -68,6 +72,8 @@ export interface ConversationFeed {
 	/** Scope of view state (scroll position, expansion, cards) and the list identity. */
 	readonly key: string | null;
 	readonly items: Atom<readonly ChatConversationItem[]>;
+	/** Virtuoso's index of the first loaded row; decreases as older pages are prepended. */
+	readonly firstItemIndex?: Atom<number>;
 	readonly streaming: Atom<boolean>;
 	/** The Runtime is predicting the next prompt after the newest reply. */
 	readonly predicting: Atom<boolean>;
@@ -87,6 +93,7 @@ const NEVER = atom(false);
 export interface ConversationFeedInput {
 	readonly key: string | null;
 	readonly items: Atom<readonly ChatConversationItem[]>;
+	readonly firstItemIndex?: Atom<number>;
 	readonly workspace: ActivityWorkspace;
 	readonly streaming?: Atom<boolean>;
 	readonly predicting?: Atom<boolean>;
@@ -100,6 +107,7 @@ export function createConversationFeed(input: ConversationFeedInput): Conversati
 	return {
 		key: input.key,
 		items: input.items,
+		...(input.firstItemIndex ? { firstItemIndex: input.firstItemIndex } : {}),
 		streaming: input.streaming ?? NEVER,
 		predicting: input.predicting ?? NEVER,
 		workspace: input.workspace,

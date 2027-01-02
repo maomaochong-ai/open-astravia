@@ -1,11 +1,9 @@
 import type { AssistantSessionEvent, SessionEvent } from "@astravia/runtime-core";
-import type { PluginConversationTurn } from "@astravia-org/plugin-sdk";
 import {
 	abortConversationAgentMessage,
 	type ConversationUserMessageViewModel,
 	createConversationAgentMessage,
 	createConversationUserMessage,
-	pluginTurnFeedItemId,
 	readConversationWakeReason,
 	reduceConversationMessageEvent,
 	settlePendingToolCalls,
@@ -82,6 +80,8 @@ export type ConversationFeedAction =
 	| { readonly type: "turn.pending"; readonly startedAt: number }
 	| (RuntimeScoped & { readonly type: "user.sent"; readonly message: ConversationUserMessageViewModel })
 	| (RuntimeScoped & { readonly type: "user.queued"; readonly message: ConversationUserMessageViewModel })
+	/** 队列条目被引导到当前回合：立即从隐藏队列移到对话区，落盘事件复用同一 messageId 合并。 */
+	| (RuntimeScoped & { readonly type: "user.guided"; readonly message: ConversationUserMessageViewModel })
 	/** The Runtime queued a send that was shown optimistically; it reappears when appended. */
 	| (RuntimeScoped & { readonly type: "user.deferred"; readonly id: string })
 	| (RuntimeScoped & { readonly type: "user.failed"; readonly id: string })
@@ -91,7 +91,6 @@ export type ConversationFeedAction =
 			readonly id: string;
 			readonly patch: Partial<ConversationUserMessageViewModel>;
 	  })
-	| (RuntimeScoped & { readonly type: "pluginTurn.upsert"; readonly turn: PluginConversationTurn })
 	| (RuntimeScoped & {
 			readonly type: "error.appended";
 			readonly message: string;
@@ -121,6 +120,7 @@ export function reduceConversationFeed(
 				items: action.items,
 				durableIds: new Set(action.items.map((item) => item.id)),
 				awaitingRetry: null,
+				prependedCount: 0,
 			};
 		case "feed.bound":
 			return bindFeed(state, action.runtimeId, action.outbox);
@@ -150,6 +150,12 @@ export function reduceConversationFeed(
 				...state,
 				queuedUsers: [...state.queuedUsers.filter((user) => user.id !== action.message.id), action.message],
 			};
+		case "user.guided":
+			return {
+				...state,
+				items: upsertItem(state.items, action.message),
+				queuedUsers: state.queuedUsers.filter((user) => user.id !== action.message.id),
+			};
 		case "user.deferred": {
 			const index = state.items.findIndex((item) => item.id === action.id && item.kind === "user");
 			const item = state.items[index];
@@ -171,8 +177,6 @@ export function reduceConversationFeed(
 		}
 		case "user.updated":
 			return updateUser(state, action.id, action.patch);
-		case "pluginTurn.upsert":
-			return withItems(state, upsertItem(state.items, pluginTurnFeedItem(action.turn)));
 		case "error.appended":
 			return appendFeedError(state, action);
 		case "items.truncated": {
@@ -404,6 +408,8 @@ function commitUserMessage(
 					entryId: event.entryId ?? existingUser.entryId,
 					turnId: event.turnId,
 					deliveryPhase: "completed",
+					// 真实消息已注入当前回合：撤下“已引导等待注入”的边界提示，保留用户气泡。
+					guidePending: undefined,
 					text,
 					timestamp: existingUser.timestamp ?? event.message.timestamp ?? event.timestamp,
 				}
@@ -521,6 +527,19 @@ function applyCompactionEvent(
 			const isSkipped = !event.success && (event.errorMessage?.startsWith("compaction.skipped.") ?? false);
 			const skipReason =
 				isSkipped && event.errorMessage ? event.errorMessage.replace("compaction.skipped.", "") : undefined;
+			const settledId = `${item.id}:compaction:${event.eventId}`;
+			// 同一结束事件被重放，或自动压缩同时从两个生产者各来一条成功结束（同一次压缩、
+			// 不同 eventId）：只能在对话流里留下一行，不能叠出两个「上下文已压缩」。
+			const alreadySettled = blocks.some(
+				(block) =>
+					block.type === "compaction" &&
+					(block.id === settledId ||
+						(event.success &&
+							event.tokensBefore !== undefined &&
+							block.status === "success" &&
+							block.tokensBefore === event.tokensBefore)),
+			);
+			if (alreadySettled) return withItems(resolved.state, resolved.items);
 			// 同一轮里没有进展时每次模型调用都会报一次 skipped；同因只留一条，不刷屏。
 			if (
 				isSkipped &&
@@ -535,7 +554,7 @@ function applyCompactionEvent(
 				event.success && event.summary !== undefined ? toCompactionDisplaySummary(event.summary) : undefined;
 			blocks.push({
 				type: "compaction",
-				id: `${item.id}:compaction:${event.eventId}`,
+				id: settledId,
 				status: event.success ? "success" : isSkipped ? "skipped" : "error",
 				...(settledSummary ? { summary: settledSummary } : {}),
 				...(event.tokensBefore === undefined ? {} : { tokensBefore: event.tokensBefore }),
@@ -848,6 +867,7 @@ function attachFeed(
 		...merged,
 		sequence: 0,
 		awaitingRetry: null,
+		prependedCount: 0,
 		queuedUsers: awaitingAppend.length > 0 ? [...merged.queuedUsers, ...awaitingAppend] : merged.queuedUsers,
 	};
 }
@@ -960,8 +980,13 @@ function prependHistory(
 	const existing = state.items.map((item) => {
 		const replacement = uniqueById.get(item.id);
 		if (!replacement || !state.durableIds.has(item.id)) return item;
-		// 尾部预览可能从某一回合中间开始，分页拿到完整回合后补齐完整回复块。
-		if (item.kind === "agent" && replacement.kind === "agent" && replacement.blocks.length > item.blocks.length) {
+		// 分页窗口重新投影后，同一回复会包含更早一页补上的内容（更多块，或原有块补全了工具结果）。
+		// 只在内容确实增长时替换，避免把随后增量同步到的更新版本退回旧投影。
+		if (
+			item.kind === "agent" &&
+			replacement.kind === "agent" &&
+			agentContentScore(replacement) > agentContentScore(item)
+		) {
 			changed = true;
 			return withStableRenderKey(item, replacement);
 		}
@@ -971,16 +996,17 @@ function prependHistory(
 	const durableIds = new Set(state.durableIds);
 	for (const item of uniqueById.values()) durableIds.add(item.id);
 	const items = additions.length > 0 ? [...additions, ...existing] : existing;
-	return { ...state, items, durableIds };
+	return { ...state, items, durableIds, prependedCount: state.prependedCount + additions.length };
 }
 
-export function pluginTurnFeedItem(turn: PluginConversationTurn): ChatConversationItem {
-	return {
-		kind: "event",
-		id: pluginTurnFeedItemId(turn),
-		timestamp: turn.startedAt,
-		event: { kind: "plugin-turn", turn },
-	};
+/** 粗略的内容体量：块数与正文/工具结果文本长度，只用于判断新旧投影谁更完整。 */
+function agentContentScore(item: AgentItem): number {
+	let score = item.blocks.length + (item.text?.length ?? 0);
+	for (const block of item.blocks) {
+		if (block.type === "text" || block.type === "thinking") score += block.text?.length ?? 0;
+		else if (block.type === "tool_call") score += (block.result?.length ?? 0) + (block.uiDetails?.diff?.length ?? 0);
+	}
+	return score;
 }
 
 function withItems(state: ConversationFeedState, items: readonly ChatConversationItem[]): ConversationFeedState {

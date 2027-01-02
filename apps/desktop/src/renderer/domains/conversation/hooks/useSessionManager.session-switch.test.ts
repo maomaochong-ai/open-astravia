@@ -1359,12 +1359,22 @@ it("截断预览的旧对话不再重复读取完整历史，发送气泡先上�
 		undefined,
 	);
 
-	// 空闲任务分页回填更早历史并合并时，已上屏的消息不能被覆盖掉。
+	// 空闲任务只取最新一页作为规范首屏；更早历史等用户滚到顶部再按需加载。
 	await act(async () => {
 		idleCallbacks.shift()?.();
 		await Promise.resolve();
 		await new Promise((resolve) => setTimeout(resolve, 0));
 		await new Promise((resolve) => setTimeout(resolve, 0));
+	});
+	expect(sessionApi.getHistoryPage).toHaveBeenCalledTimes(1);
+	expect(pageRequests).toEqual([{ limit: 160 }]);
+	expect(sessionApi.getFullHistory).not.toHaveBeenCalled();
+	expect(visibleTexts(store.get(chatMessagesAtom))).toEqual(["old tail", "new message"]);
+
+	// 向上加载更早一页并合并时，已上屏的消息和本地发送都不能被覆盖掉。
+	const { loadEarlierHistory } = await import("../services/session-history-pager");
+	await act(async () => {
+		await loadEarlierHistory("runtime-deferred");
 	});
 	expect(sessionApi.getHistoryPage).toHaveBeenCalledTimes(2);
 	expect(pageRequests).toEqual([{ limit: 160 }, { before: 1, limit: 160 }]);

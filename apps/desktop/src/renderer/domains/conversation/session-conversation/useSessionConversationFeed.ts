@@ -2,19 +2,28 @@ import type { ConversationParticipantViewModel } from "@shared/conversation";
 import {
 	activeSessionAtom,
 	chatMessagesAtom,
+	conversationFeedAtom,
 	isConversationBusyAtom,
 	pendingScrollToEntryAtom,
 	promptPredictingAtom,
 } from "@shared/store/atoms";
 import type { ActivityWorkspace } from "@shared/workspace/activity-workspace";
-import { useAtomValue, useSetAtom } from "jotai";
+import { atom, useAtomValue, useSetAtom } from "jotai";
 import { selectAtom } from "jotai/utils";
 import { useCallback, useMemo } from "react";
 import { type ConversationFeed, createConversationFeed } from "../conversation-view";
+import { FIRST_HISTORY_ITEM_INDEX, historyPagerAtom, loadEarlierHistory } from "../services/session-history-pager";
 import { sessionUserMessageCommands } from "./session-user-message-commands";
 
 const activeRuntimeIdAtom = selectAtom(activeSessionAtom, (session) => session?.runtimeId ?? null);
 const activeSessionPathAtom = selectAtom(activeSessionAtom, (session) => session?.sessionPath ?? null);
+// 虚拟列表对未知总数列表用递减的 firstItemIndex 锚定顶部插入；随 prependedCount 递减。
+const firstHistoryItemIndexAtom = selectAtom(
+	conversationFeedAtom,
+	(feed) => FIRST_HISTORY_ITEM_INDEX - feed.prependedCount,
+);
+// 非分页会话保持 0 基索引；只有按需分页窗口才使用可递减的大索引基准。
+const NO_FIRST_ITEM_INDEX = atom(0);
 
 interface SessionConversationFeedInput {
 	/** The session shown, by durable path (or a pending open's target path). */
@@ -39,8 +48,14 @@ export function useSessionConversationFeed({
 }: SessionConversationFeedInput): ConversationFeed {
 	const runtimeId = useAtomValue(activeRuntimeIdAtom);
 	const sessionPath = useAtomValue(activeSessionPathAtom);
+	const pager = useAtomValue(historyPagerAtom);
 	const scrollEntry = useAtomValue(pendingScrollToEntryAtom);
 	const setScrollEntry = useSetAtom(pendingScrollToEntryAtom);
+	const loadEarlier = useCallback(() => {
+		void loadEarlierHistory(runtimeId ?? undefined);
+	}, [runtimeId]);
+	const pagerForRuntime = runtimeId !== null && pager.runtimeId === runtimeId;
+	const hasEarlierHistory = pagerForRuntime && pager.hasEarlier;
 	const onScrollTargetReached = useCallback(() => setScrollEntry(null), [setScrollEntry]);
 	// 断网把回合停在半路时，重连后要能就地续写；只对当前展示的会话给这个动作，
 	// 避免在旧快照上误续一个别的会话。
@@ -64,6 +79,7 @@ export function useSessionConversationFeed({
 			createConversationFeed({
 				key,
 				items: chatMessagesAtom,
+				firstItemIndex: pagerForRuntime ? firstHistoryItemIndexAtom : NO_FIRST_ITEM_INDEX,
 				streaming: isConversationBusyAtom,
 				predicting,
 				workspace,
@@ -75,6 +91,7 @@ export function useSessionConversationFeed({
 					...(abort ? { abort } : {}),
 					...(canResume ? { resumeInterruptedTurn, retryFailedTurn } : {}),
 					...(subagentRuntimeId ? { subagentRuntimeId } : {}),
+					...(hasEarlierHistory ? { hasEarlierHistory, loadEarlierHistory: loadEarlier } : {}),
 				},
 			}),
 		[
@@ -90,6 +107,9 @@ export function useSessionConversationFeed({
 			canResume,
 			resumeInterruptedTurn,
 			retryFailedTurn,
+			pagerForRuntime,
+			hasEarlierHistory,
+			loadEarlier,
 		],
 	);
 }

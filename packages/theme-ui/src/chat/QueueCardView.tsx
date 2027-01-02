@@ -6,6 +6,10 @@ export interface QueueCardItem {
 	id: string;
 	displayText: string;
 	kind?: "message" | "context_compaction";
+	/** 队列中的投递语义：steer 已进入当前回合等待注入，followUp 等当前回合结束。 */
+	behavior?: "steer" | "followUp";
+	/** 与队列条目对应的用户消息身份。 */
+	messageId?: string;
 	/** 压缩屏障之前的普通消息才允许跳过等待立即发送。 */
 	canSendNow?: boolean;
 }
@@ -18,6 +22,8 @@ export interface QueueCardViewLabels {
 	delete: string;
 	/** 把这条排队消息立即注入当前回合（steer），不打断正在跑的回答。 */
 	guide: string;
+	/** 条目已提升为 steering，正在等待当前回合的下一个注入点。 */
+	guideActive: string;
 	/** 此刻不能立即发送 / 引导时的说明（压缩进行中、位于压缩屏障之后等）。 */
 	blocked: string;
 }
@@ -93,6 +99,7 @@ export function QueueCardView({
 						editTitle={labels.edit}
 						deleteTitle={labels.delete}
 						guideTitle={labels.guide}
+						guideActiveTitle={labels.guideActive}
 						blockedTitle={labels.blocked}
 						onSendNow={onSendNow}
 						onRemove={onRemove}
@@ -111,6 +118,7 @@ function QueueItemRow({
 	editTitle,
 	deleteTitle,
 	guideTitle,
+	guideActiveTitle,
 	blockedTitle,
 	onSendNow,
 	onRemove,
@@ -122,6 +130,7 @@ function QueueItemRow({
 	editTitle: string;
 	deleteTitle: string;
 	guideTitle: string;
+	guideActiveTitle: string;
 	blockedTitle: string;
 	onSendNow: (id: string) => void;
 	onRemove: (id: string) => void;
@@ -130,7 +139,10 @@ function QueueItemRow({
 }): JSX.Element {
 	const dragControls = useDragControls();
 	const isCompaction = item.kind === "context_compaction";
+	const isSteering = item.behavior === "steer";
 	const canSendNow = !isCompaction && item.canSendNow !== false;
+	const canGuide = canSendNow && !isSteering;
+	const guideLabel = !canSendNow ? blockedTitle : isSteering ? guideActiveTitle : guideTitle;
 
 	return (
 		<Reorder.Item
@@ -172,11 +184,11 @@ function QueueItemRow({
 					onClick={() => onSendNow(item.id)}
 				/>
 				<ButtonGroupItem
-					title={canSendNow ? guideTitle : blockedTitle}
-					aria-label={canSendNow ? guideTitle : blockedTitle}
-					disabled={!canSendNow}
+					title={guideLabel}
+					aria-label={guideLabel}
+					disabled={!canGuide}
 					icon={<span className="icon-[solar--routing-2-linear] size-3.5" aria-hidden="true" />}
-					className="size-6 hover:text-primary"
+					className={isSteering && canSendNow ? "size-6 text-primary" : "size-6 hover:text-primary"}
 					onClick={() => onGuide(item.id)}
 				/>
 				<ButtonGroupItem

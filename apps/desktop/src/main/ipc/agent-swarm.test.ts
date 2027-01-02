@@ -143,6 +143,9 @@ describe("agent-swarm IPC validation", () => {
 		});
 		expect(found.landings[0]).not.toHaveProperty("undoSnapshot");
 		expect(found.landings[0]).not.toHaveProperty("discardSnapshot");
+		// 同一份主进程文档被反复查询/推送时复用投影，避免重复遍历与分配。
+		const again = handler("astravia:agent-swarm:find-by-coordinator")({}, "coordinator-1");
+		expect(again).toBe(found);
 	});
 
 	it("registers coordinator subscriptions, forwards projected updates and cleans up on unsubscribe", () => {

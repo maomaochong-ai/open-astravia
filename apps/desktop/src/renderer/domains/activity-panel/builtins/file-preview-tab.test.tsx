@@ -10,8 +10,10 @@ import {
 import type { FileExplorerRevealRequest, FsEntry } from "@shared/store/atoms";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { createStore, Provider } from "jotai";
+import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ActivityTabActivationContextProvider } from "../registry/activation-context";
+import { ActivityPanelContextProvider } from "../registry/context";
 import { createFilePreviewTabDefinition } from "./file-preview-tab";
 
 vi.mock("@domains/file-explorer/components/FilesPanel", () => ({
@@ -104,6 +106,17 @@ vi.mock("@astravia-org/theme-ui/activity/FileTabContentView", () => ({
 
 afterEach(cleanup);
 
+function withPanelContext(workspaceId: string, cwd: string | null, children: ReactNode): JSX.Element {
+	return (
+		<ActivityPanelContextProvider
+			value={{ workspace: { id: workspaceId, cwd, runtimeIds: [] }, knowledgeHistory: false }}
+		>
+			{children}
+		</ActivityPanelContextProvider>
+	);
+}
+
+
 describe("file preview tab", () => {
 	it("shows its own file tree beside the preview, focuses the selected file, and can switch within the tab", () => {
 		const store = createStore();
@@ -111,17 +124,12 @@ describe("file preview tab", () => {
 		const path = "/repo/src/main.ts";
 		store.set(filePreviewTabsByWorkspaceAtom, new Map([[workspaceId, [{ path, name: "main.ts" }]]]));
 		store.set(activityPanelTabByProjectAtom, new Map([[workspaceId, `file-preview:${path}`]]));
-		const definition = createFilePreviewTabDefinition(
-			workspaceId,
-			{ path, name: "main.ts" },
-			0,
-			"/repo",
-		);
+		const definition = createFilePreviewTabDefinition(workspaceId, { path, name: "main.ts" }, 0);
 		const Component = definition.component;
 		render(
 			<Provider store={store}>
 				<ActivityTabActivationContextProvider value>
-					<Component />
+					{withPanelContext(workspaceId, "/repo", <Component />)}
 				</ActivityTabActivationContextProvider>
 			</Provider>,
 		);
@@ -178,11 +186,11 @@ describe("file preview tab", () => {
 		const path = "/repo/src/main.ts";
 		store.set(filePreviewTabsByWorkspaceAtom, new Map([[workspaceId, [{ path, name: "main.ts" }]]]));
 		store.set(activityPanelTabByProjectAtom, new Map([[workspaceId, `file-preview:${path}`]]));
-		const Component = createFilePreviewTabDefinition(workspaceId, { path, name: "main.ts" }, 0, "/repo").component;
+		const Component = createFilePreviewTabDefinition(workspaceId, { path, name: "main.ts" }, 0).component;
 		render(
 			<Provider store={store}>
 				<ActivityTabActivationContextProvider value>
-					<Component />
+					{withPanelContext(workspaceId, "/repo", <Component />)}
 				</ActivityTabActivationContextProvider>
 			</Provider>,
 		);
@@ -204,12 +212,12 @@ describe("file preview tab", () => {
 		const path = "/repo/src/main.ts";
 		store.set(filePreviewTabsByWorkspaceAtom, new Map([[workspaceId, [{ path, name: "main.ts" }]]]));
 		store.set(activityPanelTabByProjectAtom, new Map([[workspaceId, `file-preview:${path}`]]));
-		const definition = createFilePreviewTabDefinition(workspaceId, { path, name: "main.ts" }, 0, "/repo");
+		const definition = createFilePreviewTabDefinition(workspaceId, { path, name: "main.ts" }, 0);
 		const Component = definition.component;
 		render(
 			<Provider store={store}>
 				<ActivityTabActivationContextProvider value>
-					<Component />
+					{withPanelContext(workspaceId, "/repo", <Component />)}
 				</ActivityTabActivationContextProvider>
 			</Provider>,
 		);

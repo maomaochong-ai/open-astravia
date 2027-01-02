@@ -28,38 +28,48 @@ export interface FarsightTaskConversationDeps {
 export function createFarsightTaskSender(
 	deps: FarsightTaskConversationDeps,
 ): (prompt: string) => Promise<FarsightTaskSessionResult> {
-	return async (prompt) => {
-		const action = planFarsightSessionScope({
-			activeSessionId: deps.getActiveConversationId(),
-			cwd: deps.getWorkspaceCwd(),
-		});
-		if (action.kind === "unavailable") {
-			return { status: "failed", error: { message: deps.t("companion.error.noWorkspace") } };
-		}
-		let sessionPath: string | null | undefined;
-		if (action.kind === "create") {
+	// 语音/文字可能同时触发任务：串行化建会话与发送，后续调用必须等上一笔 task 完成
+	// 再重新读取 activeSessionId，避免并发请求各自 createSession 打开多个会话。
+	let chain: Promise<void> = Promise.resolve();
+	return (prompt) => {
+		const task = chain.then(async () => {
+			const action = planFarsightSessionScope({
+				activeSessionId: deps.getActiveConversationId(),
+				cwd: deps.getWorkspaceCwd(),
+			});
+			if (action.kind === "unavailable") {
+				return { status: "failed", error: { message: deps.t("companion.error.noWorkspace") } };
+			}
+			let sessionPath: string | null | undefined;
+			if (action.kind === "create") {
+				try {
+					const state = await deps.createSession(action.cwd, { navigate: true });
+					deps.onConversationState?.({ id: state.id, cwd: state.cwd ?? action.cwd });
+					sessionPath = state.sessionPath;
+				} catch (error) {
+					const message = error instanceof Error ? error.message : String(error);
+					deps.onSendFailed?.(message);
+					return { status: "failed", error: { message } };
+				}
+			}
 			try {
-				const state = await deps.createSession(action.cwd, { navigate: true });
-				deps.onConversationState?.({ id: state.id, cwd: state.cwd ?? action.cwd });
-				sessionPath = state.sessionPath;
+				const outcome = await deps.sendPrompt(prompt);
+				if (outcome.status === "failed") {
+					const message = outcome.error?.message ?? deps.t("companion.error.sendFailed");
+					deps.onSendFailed?.(message);
+					return { status: "failed", error: { message } };
+				}
+				return { status: outcome.status, ...(sessionPath ? { sessionPath } : {}) };
 			} catch (error) {
 				const message = error instanceof Error ? error.message : String(error);
 				deps.onSendFailed?.(message);
 				return { status: "failed", error: { message } };
 			}
-		}
-		try {
-			const outcome = await deps.sendPrompt(prompt);
-			if (outcome.status === "failed") {
-				const message = outcome.error?.message ?? deps.t("companion.error.sendFailed");
-				deps.onSendFailed?.(message);
-				return { status: "failed", error: { message } };
-			}
-			return { status: outcome.status, ...(sessionPath ? { sessionPath } : {}) };
-		} catch (error) {
-			const message = error instanceof Error ? error.message : String(error);
-			deps.onSendFailed?.(message);
-			return { status: "failed", error: { message } };
-		}
+		});
+		chain = task.then(
+			() => undefined,
+			() => undefined,
+		);
+		return task;
 	};
 }

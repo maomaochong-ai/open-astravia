@@ -328,4 +328,76 @@ describe("useLiveSwarmSessions", () => {
 		expect(shared.workers[1]?.state).toBe("completed");
 		expect(shared.board[0]).toBe(first.board[0]);
 	});
+
+	it("shares one load, poll and IPC subscription between hooks watching the same coordinator", async () => {
+		let push: ((next: SwarmSessionDocument) => void) | undefined;
+		const unsubscribeCoordinator = vi.fn();
+		const unsubscribeSession = vi.fn();
+		const subscribe = vi.fn(async (_id: string, handler: (next: SwarmSessionDocument) => void) => {
+			push = handler;
+			return unsubscribeSession;
+		});
+		const subscribeCoordinator = vi.fn(
+			async (_id: string, handler: (next: SwarmSessionDocument) => void) => {
+				push = handler;
+				return unsubscribeCoordinator;
+			},
+		);
+		Object.defineProperty(window, "astravia", {
+			configurable: true,
+			value: { agentSwarm: { subscribe, subscribeCoordinator } },
+		});
+		const load = vi.fn(async () => [document()]);
+		const first = renderHook(() => useLiveSwarmSessions(load, "runtime-1", ["runtime-1"]));
+		const second = renderHook(() => useLiveSwarmSessions(load, "runtime-1", ["runtime-1"]));
+		await waitFor(() => expect(first.result.current.sessions).toHaveLength(1));
+		await waitFor(() => expect(subscribe).toHaveBeenCalledTimes(1));
+		expect(second.result.current.sessions).toHaveLength(1);
+		expect(second.result.current.sessions[0]).toBe(first.result.current.sessions[0]);
+		expect(load).toHaveBeenCalledTimes(1);
+		expect(subscribeCoordinator).toHaveBeenCalledTimes(1);
+
+		act(() => push?.(document({ updatedAt: 2, status: "paused", pauseReason: "user-stop" })));
+		expect(first.result.current.sessions[0]?.status).toBe("paused");
+		expect(second.result.current.sessions[0]?.status).toBe("paused");
+
+		first.unmount();
+		expect(unsubscribeSession).not.toHaveBeenCalled();
+		expect(unsubscribeCoordinator).not.toHaveBeenCalled();
+		second.unmount();
+		await waitFor(() => expect(unsubscribeSession).toHaveBeenCalledTimes(1));
+		await waitFor(() => expect(unsubscribeCoordinator).toHaveBeenCalledTimes(1));
+	});
+
+	it("immediately isolates state when the coordinator session changes", async () => {
+		let resolveSecond: ((sessions: readonly SwarmSessionDocument[]) => void) | undefined;
+		const firstDoc = document({
+			id: "swarm-a",
+			coordinator: { id: "coordinator:a", sessionId: "a" },
+		});
+		const loadA = vi.fn(async () => [firstDoc]);
+		const loadB = vi.fn(
+			() =>
+				new Promise<readonly SwarmSessionDocument[]>((resolve) => {
+					resolveSecond = resolve;
+				}),
+		);
+		const subscribe = vi.fn(async () => vi.fn());
+		const subscribeCoordinator = vi.fn(async () => vi.fn());
+		Object.defineProperty(window, "astravia", {
+			configurable: true,
+			value: { agentSwarm: { subscribe, subscribeCoordinator } },
+		});
+		const view = renderHook(
+			({ id }: { id: string }) => useLiveSwarmSessions(id === "a" ? loadA : loadB, id, [id]),
+			{ initialProps: { id: "a" } },
+		);
+		await waitFor(() => expect(view.result.current.sessions.map((session) => session.id)).toEqual(["swarm-a"]));
+
+		view.rerender({ id: "b" });
+		expect(view.result.current.sessions).toEqual([]);
+
+		await act(async () => resolveSecond?.([document({ id: "swarm-b", updatedAt: 3 })]));
+		expect(view.result.current.sessions.map((session) => session.id)).toEqual(["swarm-b"]);
+	});
 });

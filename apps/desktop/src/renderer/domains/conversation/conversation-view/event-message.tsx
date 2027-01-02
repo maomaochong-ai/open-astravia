@@ -1,7 +1,6 @@
 import type { ChatTimelineEventViewModel } from "@shared/store/chat-atoms";
 import { createContext, type ReactNode, useContext } from "react";
 import { TeamMemberReplyCard } from "../components/message-list/TeamMemberReplyCard";
-import { PluginTurnCard } from "../components/message-list/PluginTurnCard";
 import { CompactionBoundary, DelegationNotice } from "../components/message-list/TimelineEventViews";
 import { useConversationCapability } from "./feed";
 import { useMessageRow } from "./message-scope";
@@ -42,12 +41,6 @@ function EventMessageTeamMemberReply() {
 	return event.kind === "team-member-summary" ? <TeamMemberReplyCard event={event} onOpen={openTeamMember} /> : null;
 }
 
-/** A UI-only turn presented by a plugin such as Farsight. */
-function EventMessagePluginTurn() {
-	const event = useEvent("EventMessage.PluginTurn");
-	return event.kind === "plugin-turn" ? <PluginTurnCard turn={event.turn} /> : null;
-}
-
 /** Every event kind with its standard presentation. */
 function EventMessageBody() {
 	return (
@@ -55,7 +48,6 @@ function EventMessageBody() {
 			<EventMessageCompaction />
 			<EventMessageDelegation />
 			<EventMessageTeamMemberReply />
-			<EventMessagePluginTurn />
 		</>
 	);
 }
@@ -66,6 +58,5 @@ export const EventMessage = {
 	Compaction: EventMessageCompaction,
 	Delegation: EventMessageDelegation,
 	TeamMemberReply: EventMessageTeamMemberReply,
-	PluginTurn: EventMessagePluginTurn,
 	Body: EventMessageBody,
 } as const;

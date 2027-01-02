@@ -3,6 +3,7 @@ import { createActivityWorkspace } from "@shared/workspace/activity-workspace";
 import type { ActivityWorkspace } from "@shared/workspace/activity-workspace";
 import type { WorkSurfaceScope } from "@shared/workspace/work-surface";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ConversationWinterComposerDecor } from "../../components/new-session/ornament/WinterComposerDecor";
 import { TeamComposerConnector } from "./TeamComposerConnector";
 import { TeamConversation } from "./TeamConversation";
 import type { AnnotationSessionRef } from "../../components/annotations/useAnnotationModel";
@@ -118,6 +119,7 @@ const TeamComposer = memo(function TeamComposer({
 			workSurface={workSurface}
 			contentWidth="message"
 			focusRequest={focusRequest}
+			cardDecor={ConversationWinterComposerDecor}
 		/>
 	);
 });
@@ -198,8 +200,10 @@ export function TeamChatView({
 			runtimeSessionIds: model.runtimeSessionIds,
 			status: model.status,
 			workspace,
+			...(model.queuedSends ? { queuedSends: model.queuedSends } : {}),
 			...(model.pendingEdit ? { pendingEdit: model.pendingEdit } : {}),
 			...(model.coordinationRuntimeId ? { coordinationRuntimeId: model.coordinationRuntimeId } : {}),
+			...(model.coordinationSessionPath ? { coordinationSessionPath: model.coordinationSessionPath } : {}),
 		}),
 		[
 			model.teamId,
@@ -220,8 +224,10 @@ export function TeamChatView({
 			model.memberRuntimeIds,
 			model.members,
 			model.modelKey,
+			model.queuedSends,
 			model.pendingEdit,
 			model.coordinationRuntimeId,
+			model.coordinationSessionPath,
 			model.projectCwd,
 			model.reasoning,
 			model.runtimeSessionIds,

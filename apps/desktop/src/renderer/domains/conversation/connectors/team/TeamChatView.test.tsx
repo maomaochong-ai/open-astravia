@@ -4,6 +4,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
 import type { TeamChatActions, TeamChatViewModel } from "./teamChatModel";
+import { ConversationWinterComposerDecor } from "../../components/new-session/ornament/WinterComposerDecor";
 import { TeamChatView } from "./TeamChatView";
 
 const captured = vi.hoisted(() => ({ view: vi.fn(), feed: vi.fn(), composer: vi.fn() }));
@@ -146,7 +147,38 @@ describe("TeamChatView shared conversation UI", () => {
 		);
 		expect(captured.feed.mock.calls[0]?.[0].messages).toBe(viewModel.feedItems);
 		expect(captured.composer).toHaveBeenCalledWith(
-			expect.objectContaining({ contentWidth: "message" }),
+			expect.objectContaining({
+				contentWidth: "message",
+				cardDecor: ConversationWinterComposerDecor,
+			}),
+		);
+	});
+
+	it("passes queued team sends through to the composer so the queue drawer stays reachable", () => {
+		const queued = [
+			{
+				requestId: "queued-1",
+				scope: "team-session",
+				text: "next question",
+				displayText: "next question",
+				attachments: [],
+				promptAttachments: [],
+				memberMentions: [],
+				targetMemberIds: [],
+			},
+		];
+		render(
+			<TeamChatView
+				model={{ ...model(), queuedSends: queued }}
+				actions={actions()}
+				workSurface={null}
+				onOpenMember={vi.fn()}
+				onBackToTeam={vi.fn()}
+				onOpenSettings={vi.fn()}
+			/>,
+		);
+		expect(captured.composer).toHaveBeenCalledWith(
+			expect.objectContaining({ model: expect.objectContaining({ queuedSends: queued }) }),
 		);
 	});
 

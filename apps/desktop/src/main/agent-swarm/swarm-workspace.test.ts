@@ -37,6 +37,20 @@ describe("swarm workspace filesystem adapter", () => {
 		expect(snapshot.files).toEqual({ "a.txt": "A", "sub/b.txt": "B" });
 	});
 
+	it("skips oversized text files in snapshots and leaves them untouched when applying", async () => {
+		const root = currentRoot();
+		await writeFile(join(root, "small.txt"), "S", "utf8");
+		const oversized = "x".repeat(1024 * 1024 + 1);
+		await writeFile(join(root, "huge.txt"), oversized, "utf8");
+
+		const snapshot = await snapshotTree(root);
+		expect(snapshot.files).toEqual({ "small.txt": "S" });
+
+		await applyTree(root, { files: { "small.txt": "S2" } });
+		expect(await readFile(join(root, "small.txt"), "utf8")).toBe("S2");
+		expect(await readFile(join(root, "huge.txt"), "utf8")).toBe(oversized);
+	});
+
 	it("uses git to leave ignored build output out of the snapshot", async () => {
 		const root = currentRoot();
 		const base = join(root, "repo");

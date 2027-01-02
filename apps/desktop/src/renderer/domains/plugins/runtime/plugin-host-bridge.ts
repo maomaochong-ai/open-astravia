@@ -19,7 +19,6 @@ import type {
 	PluginCodingAgentHookHandler,
 	PluginContinuationHandler,
 	PluginConversationApi,
-	PluginConversationTurn,
 	PluginDynamicSystemPromptOperation,
 	PluginHostBridge,
 	PluginMediaProviderJob,
@@ -27,12 +26,10 @@ import type {
 	PluginMediaProviderSubmitRequest,
 	PluginPromptAttachment,
 	PluginSystemPromptProviderHandler,
-	PresentPluginConversationTurnOptions,
 	SendPromptResult,
 } from "@astravia-org/plugin-sdk";
 import { __setPluginHostBridge, PluginAppActionError } from "@astravia-org/plugin-sdk";
 import { useSidebarState } from "@shared/app-shell/sidebar-state";
-import { PLUGIN_TURN_CUSTOM_TYPE } from "@shared/conversation/plugin-turn";
 import type { ChatConversationItem } from "@shared/store/atoms";
 import {
 	activeSessionAtom,
@@ -40,7 +37,6 @@ import {
 	activeSessionPathAtom,
 	activeSessionRuntimeIdAtom,
 	chatMessagesAtom,
-	conversationFeedAtom,
 	inputValueAtom,
 	isStreamingAtom,
 	languageAtom,
@@ -52,7 +48,6 @@ import {
 } from "@shared/store/atoms";
 import { getDefaultStore, useAtomValue } from "jotai";
 import { useMemo, useSyncExternalStore } from "react";
-import { reduceConversationFeed } from "../../conversation/services/conversation-feed";
 import { PluginModelPicker } from "./PluginModelPicker";
 import { GenerationMetricsHub } from "./plugin-generation-metrics.js";
 import { pluginHandlerGenerationKey as handlerKey } from "./plugin-handler-generation-key.js";
@@ -113,7 +108,6 @@ function createAgentActions(): {
 
 type Listener = (event: ConversationEvent) => void;
 const listeners = runtimeState.conversationListeners;
-const turnSessions = new Map<string, { runtimeId: string; sessionPath: string | null }>();
 
 // 生成指标与事件桥同源（同一个 session.subscribe），单独挂一个全局键，HMR 重新求值模块时不丢读数。
 const GENERATION_METRICS_KEY = "__astraviaPluginGenerationMetricsHub_v1";
@@ -763,44 +757,6 @@ export function registerPluginOcrProviderHandler(options: {
 
 export { pluginSendMessageRef };
 
-function pluginTurnFallbackTitle(turn: PluginConversationTurn): string {
-	const goal = turn.goal.replace(/\s+/g, " ").trim();
-	const source = goal || turn.reply.replace(/\s+/g, " ").trim();
-	if (!source) return "";
-	const chars = Array.from(source);
-	const clipped = chars.length <= 24 ? source : `${chars.slice(0, 24).join("")}…`;
-	return clipped.replace(/[，。！？、,.!?:：;；\s]+$/u, "").trim();
-}
-
-/**
- * 插件通过 presentTurn 自动打开的会话没有宿主用户消息，不会触发首条消息自动标题；
- * 这里先用任务目标兜底命名，再异步让宿主标题模型覆盖成更自然的短标题。
- */
-async function titlePluginOpenedSession(
-	runtimeId: string,
-	sessionPath: string | null,
-	turn: PluginConversationTurn,
-): Promise<void> {
-	const fallback = pluginTurnFallbackTitle(turn);
-	if (fallback) {
-		try {
-			if (sessionPath) await window.astravia.session.rename(sessionPath, fallback);
-		} catch {
-			// 标题生成失败不能影响结果卡片发布。
-		}
-	}
-	try {
-		const autoTitle = window.astravia.session?.autoTitle;
-		if (typeof autoTitle === "function") {
-			void Promise.resolve(autoTitle.call(window.astravia.session, runtimeId, turn.goal, turn.reply)).catch(
-				() => undefined,
-			);
-		}
-	} catch {
-		// 旧宿主没有标题模型接口时保留兜底标题。
-	}
-}
-
 const conversation: PluginConversationApi = {
 	sendPrompt: async (text: string): Promise<SendPromptResult> => {
 		const send = pluginSendMessageRef.current;
@@ -821,54 +777,6 @@ const conversation: PluginConversationApi = {
 	},
 	insertText: (text: string): void => {
 		store.set(inputValueAtom, text);
-	},
-	presentTurn: async (turn: PluginConversationTurn, options?: PresentPluginConversationTurnOptions): Promise<void> => {
-		let binding = turnSessions.get(turn.id);
-		if (!binding && options?.sessionId) {
-			binding = { runtimeId: options.sessionId, sessionPath: null };
-			turnSessions.set(turn.id, binding);
-		}
-		let openedHere = false;
-		if (!binding) {
-			let active = store.get(activeSessionAtom);
-			if (!active?.runtimeId && options?.workspaceCwd) {
-				const open = openSessionFnRef.current;
-				if (open) {
-					await open(options.workspaceCwd, undefined, store.get(sessionExecutionModeAtom), { navigate: true });
-					active = store.get(activeSessionAtom);
-					openedHere = Boolean(active?.runtimeId);
-				}
-			}
-			if (active?.runtimeId) {
-				binding = { runtimeId: active.runtimeId, sessionPath: active.sessionPath };
-				turnSessions.set(turn.id, binding);
-				if (turnSessions.size > 64) {
-					const oldest = turnSessions.keys().next().value;
-					if (oldest !== undefined) turnSessions.delete(oldest);
-				}
-				if (openedHere) {
-					await titlePluginOpenedSession(active.runtimeId, active.sessionPath ?? null, turn);
-				}
-			}
-		}
-		if (!binding) return;
-		const current = store.get(activeSessionAtom);
-		if (current?.runtimeId === binding.runtimeId) {
-			store.set(conversationFeedAtom, (previous) =>
-				reduceConversationFeed(previous, {
-					type: "pluginTurn.upsert",
-					runtimeId: binding.runtimeId,
-					turn,
-				}),
-			);
-		}
-		if (options?.persist) {
-			try {
-				await window.astravia.session.appendMetadata(binding.runtimeId, PLUGIN_TURN_CUSTOM_TYPE, turn);
-			} finally {
-				turnSessions.delete(turn.id);
-			}
-		}
 	},
 	abort: async (): Promise<void> => {
 		const active = store.get(activeSessionAtom);
