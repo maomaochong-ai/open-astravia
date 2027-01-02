@@ -84,7 +84,7 @@ export interface HiveLandingRecord {
 	readonly verdictOutdated?: boolean;
 }
 
-/** 新增中文 key 的集中表（待 en.ts 统一补齐）；组件把值交给 t()。 */
+/** 组件展示前把状态、任务、意图与系统事件标签交给 t() 翻译。 */
 export const HIVE_STATE_LABELS: Readonly<Record<HiveBeeState, string>> = {
 	working: "工作中",
 	waiting: "等待中",
@@ -465,13 +465,6 @@ export function hiveTotalCost(session: HostSession, paused: boolean, ended: bool
 
 export function hivePostWorker(post: HiveBoardPost): string {
 	return post.kind === "message" ? post.from : post.event.worker;
-}
-
-export function hivePostMentions(post: HiveBoardPost): readonly string[] {
-	if (post.kind === "message") return post.to;
-	const event = post.event;
-	if (event.kind === "conflict") return [event.worker];
-	return [];
 }
 
 export function hiveSystemText(event: HiveSystemEvent, tr: (key: string) => string): string {

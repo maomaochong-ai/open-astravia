@@ -291,7 +291,6 @@ export const EN_HOME_COVER: Record<string, string> = {
 	"继续": "Resume",
 	"结束蜂巢": "End swarm",
 	"已结束": "Ended",
-	"{n} 只工蜂 · {busy} 个在忙 · $0.66": "{n} workers · {busy} busy · $0.66",
 	"已暂停 · 改动都还在": "Paused · all changes kept",
 	"合并": "Land",
 	"丢弃": "Discard",

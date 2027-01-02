@@ -927,6 +927,14 @@ describe("蜂巢会话扩展与活动栏联动", () => {
 		expect(host.querySelector(".host-hive__notice")?.textContent).toContain(
 			"已结束被中断的蜂巢",
 		);
+		const keepRunning = [
+			...(host.querySelector(".host-swarm-stage")?.querySelectorAll<HTMLButtonElement>("button") ?? []),
+		].find((button) => button.textContent === "继续运行");
+		if (!keepRunning) throw new Error("缺少继续运行按钮");
+		click(keepRunning);
+		expect(host.querySelector(".host-swarm-stage")).toBeNull();
+		expect(host.querySelector(".host-hive__notice")).toBeNull();
+		expect(host.querySelector(".host-hive")?.className).not.toContain("is-ended");
 	});
 
 	it("结束舞台的全部落地会同步落地记录并结束蜂巢，逐个查看直接进入落地记录", () => {
@@ -934,6 +942,11 @@ describe("蜂巢会话扩展与活动栏联动", () => {
 		click(hiveControl("结束蜂巢"));
 		const stage = host.querySelector<HTMLElement>(".host-swarm-stage");
 		if (!stage) throw new Error("缺少结束蜂巢舞台");
+		expect(stage.textContent).toContain("还有 3 个工蜂的改动没落地");
+		expect(stage.querySelectorAll(".host-swarm-stage__rows > div")).toHaveLength(3);
+		expect(stage.textContent).toContain("@window");
+		expect(stage.textContent).not.toContain("@scout");
+		expect(stage.textContent).not.toContain("@cover");
 		const reviewEach = [...stage.querySelectorAll<HTMLButtonElement>("button")].find(
 			(button) => button.textContent === "逐个查看",
 		);

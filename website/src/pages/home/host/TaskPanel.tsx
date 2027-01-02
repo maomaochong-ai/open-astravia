@@ -280,10 +280,19 @@ function HiveView({ session }: { session: HostSession }) {
 		{ id: "landings", label: t("落地记录") },
 	];
 
-	const stageWorkers = owners.map((owner, index) => {
+	const stageWorkers = owners.flatMap((owner, index) => {
 		const own = session.tasks.filter((task) => task.owner === owner);
-		const unlanded = Math.max(1, own.filter((task) => task.status !== "done").length);
-		return { id: owner, name: owner, index, unlanded, task: own[0]?.label };
+		const unlanded = own.filter((task) => task.status !== "done");
+		if (unlanded.length === 0) return [];
+		return [
+			{
+				id: owner,
+				name: owner,
+				index,
+				unlanded: unlanded.length,
+				task: unlanded[0]?.label,
+			},
+		];
 	});
 	const totalUnlanded = stageWorkers.reduce((sum, worker) => sum + worker.unlanded, 0);
 	const restartWorkers: SwarmRestartWorker[] = owners
@@ -404,6 +413,12 @@ function HiveView({ session }: { session: HostSession }) {
 							aria-haspopup="dialog"
 							onClick={() => {
 								setNotice(null);
+								if (stageWorkers.length === 0) {
+									setEnded(true);
+									setPaused(false);
+									setNotice("蜂巢已结束");
+									return;
+								}
 								setEndStageOpen(true);
 							}}
 						>
@@ -413,7 +428,7 @@ function HiveView({ session }: { session: HostSession }) {
 				</div>
 			</div>
 
-			{endStageOpen ? (
+			{endStageOpen && stageWorkers.length > 0 ? (
 				<div className="host-swarm-stage" role="dialog" aria-modal="true" aria-label={t("结束蜂巢")}>
 					<div className="host-swarm-stage__backdrop" aria-hidden="true" />
 					<div className="host-swarm-stage__panel">
@@ -470,6 +485,7 @@ function HiveView({ session }: { session: HostSession }) {
 								type="button"
 								onClick={() => {
 									setEndStageOpen(false);
+									setNotice(null);
 									setMode("landings");
 								}}
 							>
@@ -491,7 +507,10 @@ function HiveView({ session }: { session: HostSession }) {
 							<button
 								className="host-swarm-stage__btn host-swarm-stage__btn--quiet"
 								type="button"
-								onClick={() => setEndStageOpen(false)}
+								onClick={() => {
+									setEndStageOpen(false);
+									setNotice(null);
+								}}
 							>
 								{t("继续运行")}
 							</button>
@@ -499,7 +518,10 @@ function HiveView({ session }: { session: HostSession }) {
 								className="host-swarm-stage__close"
 								type="button"
 								aria-label={t("关闭")}
-								onClick={() => setEndStageOpen(false)}
+								onClick={() => {
+									setEndStageOpen(false);
+									setNotice(null);
+								}}
 							>
 								×
 							</button>
