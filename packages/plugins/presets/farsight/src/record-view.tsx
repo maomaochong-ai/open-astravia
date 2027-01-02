@@ -1,7 +1,11 @@
 import type { PluginRecordMessage, PluginRecordViewProps } from "@astravia-org/plugin-sdk";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { JSX } from "react";
-import type { FarsightActiveExecution, FarsightActivityState } from "./activity-store";
+import type {
+	FarsightActiveExecution,
+	FarsightActivityState,
+	FarsightHostReplyStream,
+} from "./activity-store";
 import { getFarsightActivityStore, subscribeFarsightActivityStore } from "./activity-store";
 import { useFarsightTranslation } from "./i18n";
 import type {
@@ -14,6 +18,7 @@ import { getFarsightRepository } from "./repository";
 const EMPTY_ACTIVITY_STATE: FarsightActivityState = {
 	active: null,
 	events: [],
+	hostStreams: [],
 	annotations: [],
 	answer: null,
 	listening: false,
@@ -146,6 +151,7 @@ function buildLiveRecord(
 	events: readonly FarsightActivityEvent[],
 	now = Date.now(),
 ): FarsightExecutionRecord {
+	const baseline = new Set(active.eventBaseline ?? []);
 	return {
 		id: active.recordId ?? active.id,
 		goal: active.goal,
@@ -158,10 +164,36 @@ function buildLiveRecord(
 		steps: active.steps.map((step) => ({ ...step })),
 		...(active.agentReply !== undefined ? { agentReply: active.agentReply } : {}),
 		trace: (active.trace ?? []).map((entry) => ({ ...entry })),
-		events: events.map((event) => ({ ...event })),
+		events: events.filter((event) => !baseline.has(event.id)).map((event) => ({ ...event })),
 		...(active.sessionId !== undefined ? { sessionId: active.sessionId } : {}),
 		...(active.submissionKind ? { submissionKind: active.submissionKind } : {}),
 	};
+}
+
+/** 把宿主流式回复快照叠到已落盘/实时记录上，保证流式阶段与落盘瞬间都不闪回占位文本。 */
+function applyHostReplyStream(
+	record: FarsightExecutionRecord,
+	stream: FarsightHostReplyStream | undefined,
+	waitingText: string,
+): FarsightExecutionRecord {
+	if (!stream) return record;
+	const streaming = stream.status === "streaming";
+	const text = stream.text.trim() ? stream.text : streaming ? waitingText : record.agentReply ?? "";
+	const nextStatus = streaming ? "partial" : record.status === "partial" ? "done" : record.status;
+	const trace = (record.trace ?? []).map((entry) =>
+		entry.kind === "reply"
+			? { ...entry, text, status: streaming ? ("streaming" as const) : ("done" as const) }
+			: { ...entry },
+	);
+	if (!trace.some((entry) => entry.kind === "reply") && text.trim()) {
+		trace.push({
+			id: `trace-${trace.length + 1}-reply`,
+			kind: "reply",
+			text,
+			status: streaming ? "streaming" : "done",
+		});
+	}
+	return { ...record, agentReply: text, status: nextStatus, trace };
 }
 
 function FallbackMessages({ messages }: { messages: readonly PluginRecordMessage[] }): JSX.Element {
@@ -274,7 +306,11 @@ export function FarsightRecordView({ recordId, renderMessageList }: PluginRecord
 
 	const saved = loaded?.recordId === recordId ? loaded.record : null;
 	const loadedCurrent = loaded?.recordId === recordId;
-	const displayRecord = live ?? (liveSeen ? fallback : (saved ?? fallback));
+	const stream = snapshot.hostStreams.find((candidate) => candidate.recordId === recordId);
+	const baseRecord = live ?? (liveSeen ? fallback : (saved ?? fallback));
+	const displayRecord = baseRecord
+		? applyHostReplyStream(baseRecord, stream, t("record.waitingHost"))
+		: null;
 	const loading = !displayRecord && !live && !loadedCurrent;
 
 	if (loading) {

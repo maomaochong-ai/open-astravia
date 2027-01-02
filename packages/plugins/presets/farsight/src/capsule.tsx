@@ -247,6 +247,8 @@ export function FarsightCapsule(): JSX.Element | null {
 	const consumedPartialRef = useRef("");
 	const pendingFlushTimerRef = useRef<number | undefined>(undefined);
 	const incrementalChainRef = useRef<Promise<void>>(Promise.resolve());
+	// 每次开始/停止一轮聆听递增；已排队但尚未执行的增量子句发现 epoch 变化后自行丢弃。
+	const utteranceEpochRef = useRef(0);
 	const clearPendingFlush = useCallback((): void => {
 		if (pendingFlushTimerRef.current !== undefined) {
 			window.clearTimeout(pendingFlushTimerRef.current);
@@ -594,6 +596,8 @@ export function FarsightCapsule(): JSX.Element | null {
 			pushServiceEvent(message);
 			return;
 		}
+		utteranceEpochRef.current += 1;
+		incrementalChainRef.current = Promise.resolve();
 		pendingTranscriptRef.current = "";
 		currentSegmentRef.current = "";
 		visibleTranscriptRef.current = "";
@@ -707,9 +711,11 @@ export function FarsightCapsule(): JSX.Element | null {
 					const { clauses, consumed } = takeFinishedClauses(display, consumedPartialRef.current);
 					if (clauses.length > 0) {
 						consumedPartialRef.current = consumed;
+						const epoch = utteranceEpochRef.current;
 						for (const clause of clauses) {
 							incrementalChainRef.current = incrementalChainRef.current
 								.then(async () => {
+									if (utteranceEpochRef.current !== epoch) return;
 									await runtime?.companion.handleTranscript(clause, "stream");
 								})
 								.catch(() => undefined);
@@ -740,14 +746,18 @@ export function FarsightCapsule(): JSX.Element | null {
 					return;
 				}
 				// 与提前执行的子句及前一轮终稿串行：先精修，再判断是否整句完成并执行。
+				const finalEpoch = utteranceEpochRef.current;
 				incrementalChainRef.current = incrementalChainRef.current
 					.then(async () => {
+						if (utteranceEpochRef.current !== finalEpoch) return;
 						const finalText = consumed
 							? rawFinalText
 							: await polishHostFinalTranscript(rawFinalText, utterance);
+						if (utteranceEpochRef.current !== finalEpoch) return;
 						if (!finalText.trim()) return;
 						const merged = mergeTranscript(pendingTranscriptRef.current, finalText);
 						const complete = await decideTurnComplete(merged);
+						if (utteranceEpochRef.current !== finalEpoch) return;
 						if (!complete) {
 							pendingTranscriptRef.current = merged;
 							visibleTranscriptRef.current = merged;
@@ -756,8 +766,10 @@ export function FarsightCapsule(): JSX.Element | null {
 							window.dispatchEvent(new CustomEvent("astravia:farsight-partial", { detail: merged }));
 							// 用户说完后不再开口时也要提交，不能把待定文本无限期挂着等下一次 final。
 							clearPendingFlush();
+							const flushEpoch = utteranceEpochRef.current;
 							pendingFlushTimerRef.current = window.setTimeout(() => {
 								pendingFlushTimerRef.current = undefined;
+								if (utteranceEpochRef.current !== flushEpoch) return;
 								const pending = pendingTranscriptRef.current.trim();
 								if (!pending) return;
 								pendingTranscriptRef.current = "";
@@ -781,6 +793,8 @@ export function FarsightCapsule(): JSX.Element | null {
 		return () => {
 			dispose();
 			clearPendingFlush();
+			utteranceEpochRef.current += 1;
+			incrementalChainRef.current = Promise.resolve();
 			const ownedSession = hostSessionIdRef.current;
 			hostSessionIdRef.current = null;
 			if (ownedSession) void getHostSpeechInput()?.cancel(ownedSession).catch(() => undefined);
@@ -827,6 +841,9 @@ export function FarsightCapsule(): JSX.Element | null {
 			const consumed = consumedPartialRef.current;
 			const flushText = stripConsumedPrefix(visibleTranscriptRef.current, consumed).trim();
 			clearPendingFlush();
+			// 停止本轮聆听：作废尚未执行的排队子句，尾句由下面的 flushText 单独提交一次。
+			utteranceEpochRef.current += 1;
+			incrementalChainRef.current = Promise.resolve();
 			// 先解除会话归属，避免 stop 触发的最后一条 final 再执行一次，造成重复提交。
 			setHostSession(null);
 			pendingTranscriptRef.current = "";

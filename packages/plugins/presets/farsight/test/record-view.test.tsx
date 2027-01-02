@@ -268,6 +268,65 @@ describe("FarsightRecordView", () => {
 		expect(store.getState().active).toBeNull();
 	});
 
+	it("streams the host agent reply over the persisted placeholder until the final record loads", async () => {
+		const store = new FarsightActivityStore();
+		setFarsightActivityStore(store);
+		const placeholder: FarsightExecutionRecord = {
+			...record,
+			id: "exec-host-stream",
+			agentReply: "已发给 Agent 执行。",
+			status: "done",
+			trace: [],
+		};
+		setFarsightRepository({
+			list: vi.fn(async () => [placeholder]),
+			save: vi.fn(async () => undefined),
+			read: vi.fn(async (id: string) => (id === placeholder.id ? placeholder : null)),
+		});
+		setFarsightRuntime({} as never);
+		let received: readonly PluginRecordMessage[] = [];
+		const renderMessageList = vi.fn((messages: readonly PluginRecordMessage[]) => {
+			received = messages;
+			return (
+				<ul data-host-message-list>
+					{messages.map((message) => (
+						<li key={message.id} data-streaming={message.streaming ? "true" : undefined}>
+							{message.text}
+						</li>
+					))}
+				</ul>
+			);
+		});
+		render(
+			<FarsightRecordView
+				pluginId="farsight"
+				recordType="execution"
+				recordId="exec-host-stream"
+				renderMessageList={renderMessageList}
+			/>,
+		);
+		expect(await screen.findByText("打开新闻页面并总结")).toBeTruthy();
+
+		act(() => {
+			store.beginHostReplyStream("exec-host-stream", "session-host");
+			store.updateHostReplyText("exec-host-stream", "正在整理第一段");
+		});
+		await waitFor(() => {
+			const reply = received.find((message) => message.id === "exec-host-stream-reply");
+			expect(reply?.text).toBe("正在整理第一段");
+			expect(reply?.streaming).toBe(true);
+		});
+		expect(document.querySelector('[data-streaming="true"]')).not.toBeNull();
+
+		// 回复落盘但记录页还没刷新时，流式快照已标记完成，仍不能闪回占位文案。
+		act(() => store.finishHostReplyStream("exec-host-stream", "最终宿主回复"));
+		await waitFor(() => {
+			const reply = received.find((message) => message.id === "exec-host-stream-reply");
+			expect(reply?.text).toBe("最终宿主回复");
+			expect(reply?.streaming).toBe(false);
+		});
+	});
+
 	it("shows a missing state when the record no longer exists", async () => {
 		setFarsightRepository({
 			list: vi.fn(async () => []),

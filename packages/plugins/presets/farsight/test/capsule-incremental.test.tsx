@@ -632,6 +632,49 @@ describe("FarsightCapsule incremental clauses", () => {
 			]);
 		});
 	});
+	it("drops queued incremental clauses when the user stops listening mid-execution", async () => {
+		const calls: string[] = [];
+		let releaseFirst: (() => void) | undefined;
+		const store = new FarsightActivityStore();
+		setFarsightActivityStore(store);
+		setFarsightRuntime({
+			store,
+			companion: {
+				isBusy: () => false,
+				cancel: () => undefined,
+				handleTranscript: async (text: string) => {
+					calls.push(text);
+					if (calls.length === 1) {
+						await new Promise<void>((resolve) => {
+							releaseFirst = resolve;
+						});
+					}
+					return null;
+				},
+			} as unknown as FarsightCompanion,
+		});
+		writeFarsightPrefs({ sttEngine: "stream", mode: "drive", ttsOn: false, collapsed: false, hidden: false });
+		const speech = createSpeechApi();
+		setHostSpeechInput(speech.api);
+		render(<FarsightCapsule />);
+		fireEvent.click(screen.getByRole("button", { name: "capsule.micStart" }));
+		await act(async () => {
+			await new Promise((resolve) => setTimeout(resolve, 0));
+		});
+		await act(async () => {
+			speech.emit({ type: "partial", sessionId: "s1", text: "打开设置，然后发送消息。" });
+		});
+		await waitFor(() => expect(calls).toEqual(["打开设置，"]));
+
+		fireEvent.click(screen.getByRole("button", { name: "capsule.micStop" }));
+		await act(async () => {
+			releaseFirst?.();
+			await Promise.resolve();
+			await Promise.resolve();
+		});
+		expect(calls).toEqual(["打开设置，"]);
+	});
+
 	it("keeps unfinished text across endpoint resets and merges the next segment before executing", async () => {
 		const calls: Array<{ text: string; source?: string }> = [];
 		const store = new FarsightActivityStore();

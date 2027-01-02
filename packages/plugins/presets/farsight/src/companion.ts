@@ -27,6 +27,7 @@ import {
 	MUTATING_VERBS,
 	type FarsightCommand,
 } from "./commands";
+import { adviseFarsightDelegation } from "./delegation-policy";
 import { type DexterPointerInput, type DexterPointerResult, resolvePointerWithDexter } from "./dexter-client";
 import { translateFarsight } from "./i18n";
 import { matchInstantCommand } from "./instant-commands";
@@ -75,6 +76,18 @@ export interface FarsightHostReplyWatch {
 	dispose(): void;
 }
 
+/** 监听宿主下一轮回复时可选的流式回调与超时覆盖。 */
+export interface FarsightHostReplyWatchOptions {
+	/** 本次等待归属的执行记录 id，供流式快照与记录页关联。 */
+	readonly recordId?: string;
+	/** 长任务/并行调研给宿主 Agent 更长的完成时间。 */
+	readonly timeoutMs?: number;
+	/** 宿主开始新一轮回答时触发。 */
+	readonly onTurnStart?: () => void;
+	/** 宿主流式输出新的助手文本（累计全文 + 本次增量）。 */
+	readonly onText?: (text: string, delta: string) => void;
+}
+
 export interface FarsightCompanionDeps {
 	desktopControl: PluginDesktopControlApi;
 	browser?: PluginBrowserApi;
@@ -104,7 +117,7 @@ export interface FarsightCompanionDeps {
 	/** 把最终 Markdown 总结写入当前工作区（宿主只允许写入项目目录内）。 */
 	saveMarkdown?: (fileName: string, content: string) => Promise<{ path: string } | null>;
 	/** 监听当前宿主对话的下一轮结束并返回助手最终回复（用于把 Agent 结果回流到语音、记录与播报）。 */
-	watchHostReply?: (timeoutMs?: number) => FarsightHostReplyWatch;
+	watchHostReply?: (options?: FarsightHostReplyWatchOptions) => FarsightHostReplyWatch;
 	/** 当前工作区路径，用于无活跃会话时绑定任务落点。 */
 	getWorkspaceCwd?: () => string | null;
 	/** 当前已打开会话的 runtimeId；任务开始时捕获，最终卡片仍回到该会话。 */
@@ -328,6 +341,36 @@ export class FarsightCompanion {
 	private readonly browser: FarsightBrowserBridge;
 	private readonly builtinBrowser: FarsightBuiltinBrowserBridge;
 
+	/**
+	 * 为一次委派建立宿主回复监听：在发送前订阅，避免错过本轮 turn-start；
+	 * 同时把 token 级文本写入 store 的流式快照，供活动面板与记录页复用宿主渲染。
+	 */
+	private openHostReplyWatch(run?: ActiveRun): FarsightHostReplyWatch | undefined {
+		const watcher = this.deps.watchHostReply;
+		if (!watcher) return undefined;
+		const recordId = run?.recordId;
+		const advice = run ? adviseFarsightDelegation(run.goal) : null;
+		const watch = watcher({
+			...(recordId ? { recordId } : {}),
+			...(advice?.longRunning ? { timeoutMs: 600_000 } : {}),
+			...(recordId
+				? {
+						onTurnStart: () => {
+							this.deps.store.beginHostReplyStream(
+								recordId,
+								this.deps.getActiveConversationId?.() ?? run?.conversationSessionId ?? null,
+							);
+						},
+						onText: (text: string) => {
+							this.deps.store.updateHostReplyText(recordId, text);
+						},
+					}
+				: {}),
+		});
+		if (run && watch) run.hostReplyWatch = watch;
+		return watch;
+	}
+
 	constructor(private readonly deps: FarsightCompanionDeps) {
 		this.browser = new FarsightBrowserBridge(deps.browser, (key, params) => this.t(key, params));
 		this.builtinBrowser = new FarsightBuiltinBrowserBridge(deps.browser?.builtin, (key, params) => this.t(key, params));
@@ -373,8 +416,7 @@ export class FarsightCompanion {
 		} catch {
 			// 继续尝试直接发送到当前对话。
 		}
-		const watch = this.deps.watchHostReply?.();
-		if (run && watch) run.hostReplyWatch = watch;
+		const watch = this.openHostReplyWatch(run);
 		try {
 			const outcome = await conversation.sendPrompt(this.promptWithLocalSummary(goal, run));
 			if (outcome?.status === "failed") {
@@ -424,8 +466,7 @@ export class FarsightCompanion {
 		if (!conversation) throw new Error(this.t("companion.error.noConversation"));
 		const outgoing = this.promptWithLocalSummary(prompt, run);
 		// 在发送前开始监听，避免错过本轮 turn-start/turn-end。
-		const watch = this.deps.watchHostReply?.();
-		if (run && watch) run.hostReplyWatch = watch;
+		const watch = this.openHostReplyWatch(run);
 		try {
 			const outcome = conversation.createTaskSession
 				? await conversation.createTaskSession(outgoing)
@@ -760,6 +801,7 @@ export class FarsightCompanion {
 			trace: [],
 			sessionId: run.conversationSessionId,
 			recordId,
+			eventBaseline: [...eventBaseline],
 			...(submissionKind ? { submissionKind } : {}),
 		});
 
@@ -2191,7 +2233,10 @@ export class FarsightCompanion {
 		const awaited = await pending.catch(() => null);
 		const reply = awaited?.reply?.trim();
 		if (!reply) {
-			if (awaited?.stopReason === "aborted") return;
+			this.deps.store.clearHostReplyStream(record.id);
+			const stopReason = awaited?.stopReason;
+			// 主动中止或会话切换不是超时：不要记为超时事件，也不要播报占位内容。
+			if (stopReason === "aborted" || stopReason === "session-changed" || stopReason === "disposed") return;
 			const timeoutEvent = this.deps.store.pushEvent({
 				type: "service",
 				text: this.t("companion.service.hostReplyTimeout"),
@@ -2224,6 +2269,12 @@ export class FarsightCompanion {
 		record.trace = trace;
 		record.events = events;
 		await this.deps.repository.save({ ...base, agentReply: reply, trace, events }).catch(() => undefined);
+		this.deps.store.finishHostReplyStream(record.id, reply);
+		// 失败重试路径里 run 仍可能是当前活动执行：同步更新活动状态里的回复与 trace。
+		if (this.run && this.run.recordId === record.id) {
+			this.run.agentReply = reply;
+			this.deps.store.updateExecution({ agentReply: reply, trace });
+		}
 		if (this.lastContext === contextRef && contextRef) {
 			this.lastContext = { ...contextRef, reply, status: "done" };
 		}

@@ -9,12 +9,27 @@ import type {
 export type { FarsightSubmissionKind } from "./model";
 
 const MAX_EVENTS = 200;
+const MAX_HOST_STREAMS = 20;
 
 export type FarsightActiveExecution = ActiveExecution & { submissionKind?: FarsightSubmissionKind };
+
+/**
+ * 宿主 Agent 流式回复快照：执行收尾后 active 会被释放，但交给宿主会话的任务仍在流式生成回复。
+ * 按 recordId 保留到最后一次落盘可读，记录页与活动面板据此继续展示 token 级回复而不闪回占位文本。
+ */
+export interface FarsightHostReplyStream {
+	recordId: string;
+	conversationId: string | null;
+	text: string;
+	status: "streaming" | "done";
+	updatedAt: number;
+}
 
 export interface FarsightActivityState {
 	active: FarsightActiveExecution | null;
 	events: readonly FarsightActivityEvent[];
+	/** 等待宿主 Agent 回复的流式快照（按 recordId 索引），独立于 active，不能阻塞下一条语音指令。 */
+	hostStreams: readonly FarsightHostReplyStream[];
 	/** 当前保留在屏幕上的引导标注（新一轮指令或 clear 时清空）。 */
 	annotations: readonly OperationStep[];
 	/** Guide 模式下屏幕上保留的解答卡片文本。 */
@@ -42,6 +57,7 @@ export class FarsightActivityStore {
 	private state: FarsightActivityState = {
 		active: null,
 		events: [],
+		hostStreams: [],
 		annotations: [],
 		answer: null,
 		listening: false,
@@ -125,6 +141,82 @@ export class FarsightActivityStore {
 		this.set({ ...this.state, partial });
 	}
 
+	/** 宿主开始回答某个已委派记录时建立流式快照；同一记录重新开始一轮会清空上一轮文本。 */
+	beginHostReplyStream(recordId: string, conversationId?: string | null): void {
+		const resolvedConversationId = conversationId ?? this.state.conversationId;
+		const existing = this.state.hostStreams.find((stream) => stream.recordId === recordId);
+		if (
+			existing &&
+			existing.status === "streaming" &&
+			existing.text === "" &&
+			existing.conversationId === resolvedConversationId
+		) {
+			return;
+		}
+		const next: FarsightHostReplyStream = {
+			recordId,
+			conversationId: resolvedConversationId,
+			text: "",
+			status: "streaming",
+			updatedAt: Date.now(),
+		};
+		const hostStreams = [
+			...this.state.hostStreams.filter((stream) => stream.recordId !== recordId),
+			next,
+		].slice(-MAX_HOST_STREAMS);
+		this.set({ ...this.state, hostStreams });
+	}
+
+	updateHostReplyText(recordId: string, text: string): void {
+		const existing = this.state.hostStreams.find((stream) => stream.recordId === recordId);
+		if (!existing) {
+			// 兼容旧宿主没有 turn-start 回调：直接从第一个 delta 建立快照。
+			const next: FarsightHostReplyStream = {
+				recordId,
+				conversationId: this.state.conversationId,
+				text,
+				status: "streaming",
+				updatedAt: Date.now(),
+			};
+			this.set({
+				...this.state,
+				hostStreams: [...this.state.hostStreams, next].slice(-MAX_HOST_STREAMS),
+			});
+			return;
+		}
+		if (existing.text === text) return;
+		this.set({
+			...this.state,
+			hostStreams: this.state.hostStreams.map((stream) =>
+				stream.recordId === recordId ? { ...stream, text, updatedAt: Date.now() } : stream,
+			),
+		});
+	}
+
+	/** 宿主回复成功落盘后保留最终文本快照，避免落盘刷新完成前记录页闪回占位回复。 */
+	finishHostReplyStream(recordId: string, text?: string): void {
+		const existing = this.state.hostStreams.find((stream) => stream.recordId === recordId);
+		if (!existing) return;
+		const finalText = text ?? existing.text;
+		if (existing.status === "done" && existing.text === finalText) return;
+		this.set({
+			...this.state,
+			hostStreams: this.state.hostStreams.map((stream) =>
+				stream.recordId === recordId
+					? { ...stream, text: finalText, status: "done", updatedAt: Date.now() }
+					: stream,
+			),
+		});
+	}
+
+	clearHostReplyStream(recordId: string): void {
+		if (!this.state.hostStreams.some((stream) => stream.recordId === recordId)) return;
+		this.set({
+			...this.state,
+			hostStreams: this.state.hostStreams.filter((stream) => stream.recordId !== recordId),
+		});
+	}
+
 	setLevels(levels: readonly number[]): void {
 		if (
 			this.state.levels.length === levels.length &&
@@ -149,6 +241,9 @@ export class FarsightActivityStore {
 				...(this.state.active
 					? { active: { ...this.state.active, sessionId: conversationId } }
 					: {}),
+				hostStreams: this.state.hostStreams.map((stream) =>
+					stream.conversationId === null ? { ...stream, conversationId } : stream,
+				),
 			});
 			return;
 		}
@@ -157,6 +252,7 @@ export class FarsightActivityStore {
 			conversationId,
 			active: null,
 			events: [],
+			hostStreams: [],
 			annotations: [],
 			answer: null,
 		});

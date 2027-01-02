@@ -654,6 +654,28 @@ describe("FarsightActivityPanel", () => {
 		expect(screen.getByText("2 事件")).toBeTruthy();
 	});
 
+	it("shows the host agent streaming reply in overview and the execution board after the local run finalizes", async () => {
+		const repository = makeRepository([
+			{ ...record("exec-host-stream", "整理今天的会议记录"), agentReply: "已发给 Agent 执行。" },
+		]);
+		setFarsightRepository(repository);
+		const store = installRuntime();
+		store.beginHostReplyStream("exec-host-stream", "session-1");
+		store.updateHostReplyText("exec-host-stream", "正在汇总第一段会议纪要");
+		render(<FarsightActivityPanel />);
+
+		expect(await screen.findByText("正在汇总第一段会议纪要")).toBeTruthy();
+		expect(screen.getByText("等待宿主回复")).toBeTruthy();
+		expect(document.querySelector('[data-farsight-streaming-reply="exec-host-stream"]')).not.toBeNull();
+
+		fireEvent.click(screen.getByRole("button", { name: "执行对话" }));
+		expect(document.querySelector('[data-farsight-live-reply="exec-host-stream"]')).not.toBeNull();
+		expect(screen.getAllByText("整理今天的会议记录").length).toBeGreaterThan(0);
+
+		act(() => store.finishHostReplyStream("exec-host-stream", "会议纪要已汇总完成"));
+		await waitFor(() => expect(document.querySelector('[data-farsight-live-reply="exec-host-stream"]')).toBeNull());
+	});
+
 	it("does not steal the current tab when listening starts on a non-overview tab", () => {
 		setFarsightRepository(makeRepository([]));
 		const store = installRuntime();
