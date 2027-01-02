@@ -1,9 +1,10 @@
 import { existsSync } from "node:fs";
-import { appendFile, mkdtemp, readFile, rm, utimes, writeFile } from "node:fs/promises";
+import { appendFile, mkdtemp, readFile, rm, stat, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { MessageAppendedEvent, TurnCompletedEvent, TurnStartedEvent } from "@astravia/runtime-core/kernel";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { mapWithConcurrency } from "../../src/conversation/file-conversation-session-services.js";
 import {
 	ConversationOwnershipConflictError,
 	clearSessionHistoryCache,
@@ -380,6 +381,23 @@ describe("单会话摘要", () => {
 	});
 });
 
+describe("会话列表并发读取", () => {
+	it("按固定并发上限读取并保持结果顺序，避免整目录同时读入内存", async () => {
+		let active = 0;
+		let maxActive = 0;
+		const results = await mapWithConcurrency([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], 8, async (index) => {
+			active += 1;
+			maxActive = Math.max(maxActive, active);
+			await new Promise((resolveDelay) => setTimeout(resolveDelay, 2));
+			active -= 1;
+			return index * 2;
+		});
+
+		expect(maxActive).toBe(8);
+		expect(results).toEqual([0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22]);
+	});
+});
+
 describe("会话历史投影缓存", () => {
 	it("同一版本重复读取不再重新解析，但文件追加后立刻看到新消息", async () => {
 		const rootDir = await createTemporaryRoot();
@@ -413,6 +431,30 @@ describe("会话历史投影缓存", () => {
 
 		const third = reader.read(path);
 		expect(third.history.length).toBeGreaterThan(first.history.length);
+	});
+
+	it("超过常驻上限的单份大会话照常读取，但不再常驻主进程历史缓存", async () => {
+		const rootDir = await createTemporaryRoot();
+		const cwd = join(rootDir, "workspace");
+		const repository = new FileConversationRepository({ rootDir });
+		await repository.create({ sessionId: "cache-oversized", createdAt: 10, cwd });
+		await repository.append("cache-oversized", 0, [
+			started("cache-oversized", 100),
+			userMessage("cache-oversized", `超大消息 ${"长".repeat(3 * 1024 * 1024)}`, 110),
+			completed("cache-oversized", 130),
+		]);
+		const path = repository.resolveConversationPath("cache-oversized");
+		await repository.close();
+		expect((await stat(path)).size).toBeGreaterThan(8 * 1024 * 1024);
+
+		const reader = new FileConversationRuntimeSessionFileHistoryReader();
+		clearSessionHistoryCache();
+		const first = reader.read(path);
+		const second = reader.read(path);
+
+		// 两次都是重新解析：条目对象不是同一批，说明没有把几百 MB 级的投影常驻下来。
+		expect(second.history[0]).not.toBe(first.history[0]);
+		expect(second.history).toEqual(first.history);
 	});
 
 	it("正在追加的半行不影响上一次结果，文件复原后仍与首次一致", async () => {

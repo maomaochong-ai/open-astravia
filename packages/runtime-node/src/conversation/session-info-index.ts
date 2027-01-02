@@ -1,6 +1,6 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { mkdir, rename, writeFile } from "node:fs/promises";
-import { dirname } from "node:path";
+import { dirname, resolve } from "node:path";
 import type { SessionHistoryInfo } from "@astravia/runtime-core";
 
 /**
@@ -40,6 +40,13 @@ export interface SessionInfoIndexPort {
 	lookup(key: string, stats: SessionHistoryInfoFileStats): SessionHistoryInfo | undefined;
 	remember(key: string, path: string, stats: SessionHistoryInfoFileStats, info: SessionHistoryInfo): void;
 	forget(sessionPath: string): void;
+	/**
+	 * 列完目录后清掉该目录里磁盘上已不存在的记录。
+	 *
+	 * 会话被外部删除（不经宿主 deleteSessionArtifacts）时不会触发 forget；若不在下次
+	 * 列目录时收拾，旧摘要会一直占着索引条目直到被 LRU 挤掉。
+	 */
+	retainDirectory(directory: string, existingSessionPaths: ReadonlySet<string>): void;
 }
 
 export interface FileSessionInfoIndexOptions {
@@ -113,6 +120,19 @@ class SessionInfoIndexStore implements FileSessionInfoIndex {
 			}
 		}
 		this.scheduleFlush();
+	}
+
+	retainDirectory(directory: string, existingSessionPaths: ReadonlySet<string>): void {
+		const resolvedDirectory = resolve(directory);
+		const records = this.load();
+		let changed = false;
+		for (const [key, record] of records) {
+			if (dirname(record.path) !== resolvedDirectory) continue;
+			if (existingSessionPaths.has(record.path)) continue;
+			records.delete(key);
+			changed = true;
+		}
+		if (changed) this.scheduleFlush();
 	}
 
 	flush(): void {
