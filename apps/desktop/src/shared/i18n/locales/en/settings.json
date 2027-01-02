@@ -1131,6 +1131,7 @@
 	"syncCatalogDone": "Parameters synced from models.dev ({{provider}})",
 	"showMoreModels": "Show more ({{n}} left)",
 	"editProvider": "Edit provider",
+	"providerNameExists": "A provider named \"{{name}}\" already exists. Choose another name.",
 	"clearModels": "Clear models",
 	"clearModelsConfirmMessage": "This will remove the {{n}} models added under \"{{name}}\". This cannot be undone. Continue?",
 	"fetchModels": "Fetch from API",

@@ -45,13 +45,17 @@ function createDesktopControl(): PluginDesktopControlApi {
 
 function createWatchHarness() {
 	const resolvers: Array<(value: FarsightHostReply | null) => void> = [];
-	const watchHostReply = vi.fn(() => ({
-		promise: new Promise<FarsightHostReply | null>((resolve) => {
-			resolvers.push(resolve);
-		}),
-		dispose: () => undefined,
-	}));
-	return { resolvers, watchHostReply };
+	const options: Array<Parameters<NonNullable<FarsightCompanionDeps["watchHostReply"]>>[0]> = [];
+	const watchHostReply = vi.fn((next?: Parameters<NonNullable<FarsightCompanionDeps["watchHostReply"]>>[0]) => {
+		options.push(next);
+		return {
+			promise: new Promise<FarsightHostReply | null>((resolve) => {
+				resolvers.push(resolve);
+			}),
+			dispose: () => undefined,
+		};
+	});
+	return { resolvers, options, watchHostReply };
 }
 
 async function flushAsync(): Promise<void> {
@@ -343,6 +347,140 @@ describe("Farsight host conversation reply loop", () => {
 			expect(records[0]?.agentReply).toBe("当前窗口是设置页。");
 		});
 		expect(spoke).toHaveBeenCalledWith("当前窗口是设置页。");
+	});
+
+	it("streams host reply tokens into the activity store and keeps the host stream after run finalize", async () => {
+		const repository = createFarsightRepository(memoryStorage().api as never);
+		const store = new FarsightActivityStore();
+		const { resolvers, options, watchHostReply } = createWatchHarness();
+		const companion = new FarsightCompanion({
+			desktopControl: createDesktopControl(),
+			ai: {
+				async complete() {
+					throw new Error("local planner should not run when host agent accepts the message");
+				},
+			} as unknown as PluginAiApi,
+			conversation: {
+				async abort() {},
+				async sendPrompt() {
+					return { status: "sent" as const };
+				},
+			},
+			getActiveConversationId: () => "session-host",
+			watchHostReply,
+			repository,
+			store,
+			locale: () => "zh",
+			openExternal: () => undefined,
+		} as FarsightCompanionDeps);
+
+		const record = await companion.handleTranscript("让 Agent 并行调研三个项目并对比", "text");
+		expect(record?.id).toBeTruthy();
+		// 并行调研/对比类目标给宿主 Agent 更长的等待窗口。
+		expect(options[0]?.timeoutMs).toBe(600_000);
+		expect(options[0]?.recordId).toBe(record?.id);
+		expect(store.getState().active).toBeNull();
+
+		options[0]?.onTurnStart?.();
+		expect(store.getState().hostStreams).toEqual([
+			expect.objectContaining({ recordId: record?.id, status: "streaming", text: "" }),
+		]);
+		options[0]?.onText?.("正在整理", "正在整理");
+		options[0]?.onText?.("正在整理三个项目的许可证差异。", "三个项目的许可证差异。");
+		expect(store.getState().hostStreams[0]?.text).toBe("正在整理三个项目的许可证差异。");
+
+		resolvers[0]?.({ reply: "三个项目的许可证差异如下。", stopReason: "stop", sessionId: "session-host" });
+		await flushAsync();
+		await vi.waitFor(async () => {
+			const records = await repository.list();
+			expect(records[0]?.agentReply).toBe("三个项目的许可证差异如下。");
+		});
+		expect(store.getState().hostStreams[0]).toMatchObject({
+			recordId: record?.id,
+			status: "done",
+			text: "三个项目的许可证差异如下。",
+		});
+	});
+
+	it("clears the host stream and skips the timeout event when the conversation switches away", async () => {
+		const repository = createFarsightRepository(memoryStorage().api as never);
+		const store = new FarsightActivityStore();
+		const { resolvers, options, watchHostReply } = createWatchHarness();
+		const companion = new FarsightCompanion({
+			desktopControl: createDesktopControl(),
+			ai: {
+				async complete() {
+					throw new Error("local planner should not run");
+				},
+			} as unknown as PluginAiApi,
+			conversation: {
+				async abort() {},
+				async sendPrompt() {
+					return { status: "sent" as const };
+				},
+			},
+			getActiveConversationId: () => "session-host",
+			watchHostReply,
+			repository,
+			store,
+			locale: () => "zh",
+			openExternal: () => undefined,
+		} as FarsightCompanionDeps);
+
+		const record = await companion.handleTranscript("让 Agent 整理今天的记录", "text");
+		options[0]?.onTurnStart?.();
+		options[0]?.onText?.("写了一半", "写了一半");
+		resolvers[0]?.({ reply: "", stopReason: "session-changed", sessionId: "session-other" });
+		await flushAsync();
+		await vi.waitFor(() => {
+			expect(store.getState().hostStreams).toEqual([]);
+		});
+		expect(
+			store.getState().events.some((event) => event.type === "service" && event.text.includes("超时")),
+		).toBe(false);
+		const records = await repository.list();
+		expect(records.find((item) => item.id === record?.id)?.agentReply).not.toBe("写了一半");
+	});
+
+	it("skips the timeout event and clears the host stream when the wait is disposed during plugin cleanup", async () => {
+		const repository = createFarsightRepository(memoryStorage().api as never);
+		const store = new FarsightActivityStore();
+		const { resolvers, options, watchHostReply } = createWatchHarness();
+		const companion = new FarsightCompanion({
+			desktopControl: createDesktopControl(),
+			ai: {
+				async complete() {
+					throw new Error("local planner should not run");
+				},
+			} as unknown as PluginAiApi,
+			conversation: {
+				async abort() {},
+				async sendPrompt() {
+					return { status: "sent" as const };
+				},
+			},
+			getActiveConversationId: () => "session-host",
+			watchHostReply,
+			repository,
+			store,
+			locale: () => "zh",
+			openExternal: () => undefined,
+		} as FarsightCompanionDeps);
+
+		const record = await companion.handleTranscript("让 Agent 整理今天的记录", "text");
+		options[0]?.onTurnStart?.();
+		options[0]?.onText?.("写到一半", "写到一半");
+		resolvers[0]?.({ reply: "", stopReason: "disposed", sessionId: "session-host" });
+		await flushAsync();
+		await vi.waitFor(() => {
+			expect(store.getState().hostStreams).toEqual([]);
+		});
+		expect(
+			store.getState().events.some((event) => event.type === "service" && event.text.includes("超时")),
+		).toBe(false);
+		const records = await repository.list();
+		const saved = records.find((item) => item.id === record?.id);
+		expect(saved?.events?.some((event) => event.type === "service" && event.text.includes("超时"))).not.toBe(true);
 	});
 
 	it("routes natural language voice commands to the host agent as user messages before falling back to the local planner", async () => {

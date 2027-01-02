@@ -114,12 +114,14 @@ export function reconcileFailures(input: ReconcileInput): FailuresRecord {
 			continue;
 		}
 		const prev = entries[file.source_path];
-		const attempts = (prev?.attempts ?? 0) + 1;
+		// 内容变化视为重新可加工的文件：旧 hash 的连续失败次数不应带入新内容。
+		const continuing = prev !== undefined && prev.source_hash === file.source_hash;
+		const attempts = (continuing ? (prev?.attempts ?? 0) : 0) + 1;
 		entries[file.source_path] = {
 			source_hash: file.source_hash,
 			source_path: file.source_path,
 			attempts,
-			first_failed_at: prev?.first_failed_at ?? now,
+			first_failed_at: continuing ? (prev?.first_failed_at ?? now) : now,
 			last_failed_at: now,
 			quarantined: attempts >= threshold,
 		};

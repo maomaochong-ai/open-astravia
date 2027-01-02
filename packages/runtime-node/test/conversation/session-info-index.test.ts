@@ -85,6 +85,64 @@ describe("文件索引：会话摘要的跨进程复用", () => {
 		expect(createFileSessionInfoIndex({ filePath: futurePath }).lookup("a", fileStats)).toBeUndefined();
 	});
 
+	it("会话被外部删除后，下次列目录会把它从落盘索引里清掉", async () => {
+		const root = await createTemporaryRoot();
+		const cwd = join(root, "workspace");
+		const repository = new FileConversationRepository({ rootDir: root });
+		for (const sessionId of ["kept", "deleted"]) {
+			await repository.create({ sessionId, createdAt: 100, cwd });
+			await repository.append(sessionId, 0, [started(sessionId, 110), userMessage(sessionId, sessionId, 120)]);
+		}
+		const keptPath = repository.resolveConversationPath("kept");
+		const deletedPath = repository.resolveConversationPath("deleted");
+		await repository.close();
+
+		const indexPath = join(root, "cache", "session-info-index.v1.json");
+		const firstIndex = createFileSessionInfoIndex({ filePath: indexPath });
+		const first = new FileConversationRuntimeSessionCatalog({ sessionInfoIndex: firstIndex });
+		expect(await first.listSessions(cwd, root)).toHaveLength(2);
+		firstIndex.flush();
+		const deletedStats = await stat(deletedPath);
+
+		await rm(deletedPath);
+		clearSessionListSummaryCache();
+		const nextIndex = createFileSessionInfoIndex({ filePath: indexPath });
+		const next = new FileConversationRuntimeSessionCatalog({ sessionInfoIndex: nextIndex });
+		expect((await next.listSessions(cwd, root)).map((session) => session.id)).toEqual(["kept"]);
+		nextIndex.flush();
+
+		const reloaded = createFileSessionInfoIndex({ filePath: indexPath });
+		expect(reloaded.lookup(`${resolve(deletedPath)}\n${cwd}`, deletedStats)).toBeUndefined();
+		expect(reloaded.lookup(`${resolve(keptPath)}\n${cwd}`, await stat(keptPath))?.id).toBe("kept");
+	});
+
+	it("保持其他目录的索引记录不受当前目录清理影响", async () => {
+		const indexPath = join(await createTemporaryRoot(), "index.json");
+		const index = createFileSessionInfoIndex({ filePath: indexPath });
+		const first = join(resolve("/sessions/one"), "a.conversation.jsonl");
+		const second = join(resolve("/sessions/two"), "b.conversation.jsonl");
+		index.remember(`k1`, first, fileStats, info("一", first));
+		index.remember(`k2`, second, fileStats, info("二", second));
+
+		index.retainDirectory("/sessions/one", new Set());
+
+		expect(index.lookup("k1", fileStats)).toBeUndefined();
+		expect(index.lookup("k2", fileStats)?.firstMessage).toBe("二");
+	});
+
+	it("索引写盘失败时不影响已计算的摘要，后续仍可重试", async () => {
+		const root = await createTemporaryRoot();
+		const blockedPath = join(root, "not-a-directory");
+		await writeFile(blockedPath, "occupied", "utf8");
+		const index = createFileSessionInfoIndex({ filePath: join(blockedPath, "index.json") });
+
+		expect(() => {
+			index.remember("key-a", "/sessions/a.conversation.jsonl", fileStats, info("内存可用"));
+			index.flush();
+		}).not.toThrow();
+		expect(index.lookup("key-a", fileStats)?.firstMessage).toBe("内存可用");
+	});
+
 	it("重启后命中索引就不解析会话文件，文件变了才重新解析", async () => {
 		const root = await createTemporaryRoot();
 		const cwd = join(root, "workspace");

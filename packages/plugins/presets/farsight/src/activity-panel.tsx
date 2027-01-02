@@ -3,6 +3,7 @@ import { ButtonGroup, ButtonGroupItem } from "@astravia-org/ui";
 import { useFarsightTranslation } from "./i18n";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { JSX } from "react";
+import type { FarsightHostReplyStream } from "./activity-store";
 import { getFarsightActivityStore, subscribeFarsightActivityStore } from "./activity-store";
 import { FarsightListeningView } from "./listening-view";
 import { ModelLibraryView } from "./model-library-view";
@@ -86,6 +87,7 @@ function formatDuration(ms: number): string {
 const EMPTY_ACTIVITY_STATE: {
 	active: ActiveExecution | null;
 	events: readonly FarsightActivityEvent[];
+	hostStreams: readonly FarsightHostReplyStream[];
 	listening: boolean;
 	partial: string;
 	conversationId: string | null;
@@ -93,6 +95,7 @@ const EMPTY_ACTIVITY_STATE: {
 } = {
 	active: null,
 	events: [],
+	hostStreams: [],
 	listening: false,
 	partial: "",
 	conversationId: null,
@@ -102,6 +105,7 @@ const EMPTY_ACTIVITY_STATE: {
 function useActivitySnapshot(): {
 	active: ActiveExecution | null;
 	events: readonly FarsightActivityEvent[];
+	hostStreams: readonly FarsightHostReplyStream[];
 	listening: boolean;
 	partial: string;
 	conversationId: string | null;
@@ -294,9 +298,11 @@ function StepsMini({ steps }: { steps: readonly OperationStep[]; compact?: boole
 function OverviewView({
 	active,
 	latestRecord,
+	liveStream,
 }: {
 	active: ActiveExecution | null;
 	latestRecord: FarsightExecutionRecord | null;
+	liveStream?: FarsightHostReplyStream;
 }): JSX.Element {
 	const { t } = useFarsightTranslation();
 	const prefs = readFarsightPrefs();
@@ -383,7 +389,9 @@ function OverviewView({
 	const trace = active?.trace ?? latestRecord?.trace ?? [];
 	const liveModelText =
 		[...trace].reverse().find((entry) => entry.kind === "model" && entry.text.trim().length > 0)?.text ?? "";
-	const liveReply = active?.agentReply ?? "";
+	const streamText = liveStream?.text ?? "";
+	const liveReply = streamText.trim() ? streamText : (active?.agentReply ?? "");
+	const waitingHost = liveStream?.status === "streaming" && !streamText.trim();
 	return (
 		<div className="flex flex-col gap-6 px-[18px] py-4">
 			{goal ? (
@@ -434,12 +442,17 @@ function OverviewView({
 				</section>
 			) : null}
 
-			{active && liveReply ? (
-				<section>
+			{(active || liveStream) && liveReply ? (
+				<section data-farsight-streaming-reply={liveStream?.recordId}>
 					<Caption>{t("feed.entry.reply")}</Caption>
 					<div className="line-clamp-6">
 						<Markdown text={liveReply} className="farsight-markdown text-foreground" />
 					</div>
+				</section>
+			) : waitingHost ? (
+				<section data-farsight-streaming-reply={liveStream?.recordId}>
+					<Caption>{t("feed.entry.reply")}</Caption>
+					<div className="text-[12px] text-muted-foreground">{t("record.waitingHost")}</div>
 				</section>
 			) : liveModelText && (active || !latestRecord?.agentReply?.trim()) ? (
 				<section>
@@ -453,7 +466,7 @@ function OverviewView({
 				</section>
 			) : null}
 
-			{!active && latestRecord?.agentReply?.trim() ? (
+			{!active && !liveStream && latestRecord?.agentReply?.trim() ? (
 				<section data-farsight-latest-reply>
 					<Caption>{t("feed.entry.reply")}</Caption>
 					<div className="line-clamp-4">
@@ -547,15 +560,22 @@ function BoardView({
 	records,
 	active,
 	events,
+	streams,
 	onOpenRecord,
 }: {
 	records: FarsightExecutionRecord[];
 	active: ActiveExecution | null;
 	events: readonly FarsightActivityEvent[];
+	streams: readonly FarsightHostReplyStream[];
 	onOpenRecord: (id: string) => void;
 }): JSX.Element {
 	const { t } = useFarsightTranslation();
 	const [filter, setFilter] = useState<LandingFilter>("all");
+	const activeStream = active?.recordId
+		? streams.find((stream) => stream.recordId === active.recordId)
+		: undefined;
+	const activeReply = activeStream?.text.trim() ? activeStream.text : (active?.agentReply ?? "");
+	const pendingStreams = streams.filter((stream) => stream.recordId !== active?.recordId);
 	const serviceEvents = useMemo(
 		() => events.filter((event) => event.type === "service").slice(-5),
 		[events],
@@ -633,15 +653,50 @@ function BoardView({
 								))}
 						</div>
 					) : null}
-					{active.agentReply?.trim() ? (
-						<div className="min-w-0">
-							<Markdown text={active.agentReply} className="farsight-markdown text-foreground" />
+					{activeReply.trim() ? (
+						<div
+							data-farsight-streaming-reply={activeStream?.recordId}
+							className="min-w-0"
+						>
+							<Markdown text={activeReply} className="farsight-markdown text-foreground" />
+							{activeStream?.status === "streaming" ? (
+								<div className="mt-1 text-[11px] text-muted-foreground">{t("overview.agentStreaming")}</div>
+							) : null}
 						</div>
 					) : (
 						<div className="text-[12px] text-muted-foreground">{t("overview.agentThinking")}…</div>
 					)}
 				</section>
 			) : null}
+			{pendingStreams.map((stream) => {
+				const record = records.find((item) => item.id === stream.recordId);
+				const text = stream.text.trim();
+				return (
+					<section
+						key={stream.recordId}
+						data-farsight-live-reply={stream.recordId}
+						className="flex flex-col gap-2 rounded-xl bg-foreground/[0.03] px-3 py-3"
+					>
+						<div className="flex items-center gap-2">
+							<FarsightMark />
+							<span className="min-w-0 flex-1 truncate text-[13px] font-semibold text-foreground">
+								{record?.goal ?? stream.recordId}
+							</span>
+							<span className="shrink-0 text-[12px] font-medium text-[#2dd4bf]">
+								{t("capsule.executing")}
+							</span>
+						</div>
+						{text ? (
+							<div data-farsight-streaming-reply={stream.recordId} className="min-w-0">
+								<Markdown text={stream.text} className="farsight-markdown text-foreground" />
+								<div className="mt-1 text-[11px] text-muted-foreground">{t("overview.agentStreaming")}</div>
+							</div>
+						) : (
+							<div className="text-[12px] text-muted-foreground">{t("record.waitingHost")}</div>
+						)}
+					</section>
+				);
+			})}
 			{serviceEvents.length > 0 ? (
 				<section data-farsight-board-events className="flex flex-col gap-1">
 					<div className="flex items-center justify-between px-2">
@@ -921,7 +976,17 @@ export function FarsightActivityPanel(): JSX.Element {
 	};
 	const allRecords = useHistoryRecords();
 	const snapshot = useActivitySnapshot();
-	const { listening, partial, conversationId, levels, events } = snapshot;
+	const { listening, partial, conversationId, levels, events, hostStreams } = snapshot;
+	const liveStreams = useMemo(
+		() =>
+			hostStreams.filter(
+				(stream) =>
+					stream.status === "streaming" &&
+					(stream.conversationId === conversationId || stream.conversationId === null),
+			),
+		[hostStreams, conversationId],
+	);
+	const latestStream = liveStreams.at(-1);
 	const active =
 		snapshot.active &&
 		(snapshot.active.sessionId === undefined || snapshot.active.sessionId === conversationId)
@@ -1000,7 +1065,12 @@ export function FarsightActivityPanel(): JSX.Element {
 	const steps = active?.steps ?? latest?.steps ?? [];
 	const done = steps.filter((step) => step.status === "done").length;
 	const round = active?.round ?? latest?.rounds ?? 0;
-	const status: "running" | "done" | "partial" | "failed" = active ? "running" : (latest?.status ?? "done");
+	const streamingHost = liveStreams.length > 0;
+	const status: "running" | "done" | "partial" | "failed" =
+		active || streamingHost ? "running" : (latest?.status ?? "done");
+	const overviewStream = active?.recordId
+		? hostStreams.find((stream) => stream.recordId === active.recordId)
+		: (latestStream ?? (latest ? hostStreams.find((stream) => stream.recordId === latest.id) : undefined));
 	const footer = (
 		<div
 			data-farsight-footer
@@ -1035,10 +1105,18 @@ export function FarsightActivityPanel(): JSX.Element {
 			);
 		}
 		if (target === "board") {
-			return <BoardView records={records} active={active} events={events} onOpenRecord={openRecord} />;
+			return (
+				<BoardView
+					records={records}
+					active={active}
+					events={events}
+					streams={liveStreams}
+					onOpenRecord={openRecord}
+				/>
+			);
 		}
 		if (target === "landings") return <LandingsView records={records} />;
-		return <OverviewView active={active} latestRecord={latest} />;
+		return <OverviewView active={active} latestRecord={latest} liveStream={overviewStream} />;
 	};
 
 	const header = (
@@ -1059,15 +1137,31 @@ export function FarsightActivityPanel(): JSX.Element {
 				</button>
 				<span
 					className={`inline-flex items-center gap-1.5 text-[12px] font-medium ${
-						active ? "text-[#2dd4bf]" : listening ? "text-[#f5b82e]" : "text-[var(--muted-foreground)]"
+						active
+							? "text-[#2dd4bf]"
+							: streamingHost
+								? "text-[#2dd4bf]"
+								: listening
+									? "text-[#f5b82e]"
+									: "text-[var(--muted-foreground)]"
 					}`}
 				>
 					<span
 						className={`h-1.5 w-1.5 rounded-full ${
-							active ? "animate-pulse bg-[#2dd4bf]" : listening ? "bg-[#34d399]" : "bg-[var(--muted-foreground)]/60"
+							active || streamingHost
+								? "animate-pulse bg-[#2dd4bf]"
+								: listening
+									? "bg-[#34d399]"
+									: "bg-[var(--muted-foreground)]/60"
 						}`}
 					/>
-					{active ? t("panel.watching") : listening ? t("capsule.listening") : t("panel.idle")}
+					{active
+						? t("panel.watching")
+						: streamingHost
+							? t("panel.waitingHost")
+							: listening
+								? t("capsule.listening")
+								: t("panel.idle")}
 				</span>
 			</div>
 		</header>

@@ -1130,6 +1130,7 @@
 	"syncCatalogDone": "已从 models.dev 同步参数（{{provider}}）",
 	"showMoreModels": "查看更多（还有 {{n}} 个）",
 	"editProvider": "编辑服务商",
+	"providerNameExists": "已有名为「{{name}}」的服务商，请换一个名称",
 	"clearModels": "清空模型",
 	"clearModelsConfirmMessage": "将移除「{{name}}」下已添加的 {{n}} 个模型，该操作无法撤销。确定继续吗？",
 	"fetchModels": "从接口拉取",

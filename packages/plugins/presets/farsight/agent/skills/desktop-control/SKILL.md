@@ -29,6 +29,14 @@ Use this playbook whenever a task must be completed through a real desktop appli
 - Track progress by new observations and new distinct actions. Two rounds without either means the current path is stalled: change tactic or produce a clear partial answer.
 - Before publishing, submitting, sending, deleting, purchasing, changing access, or another irreversible external action, confirm with the user unless the current request already explicitly authorizes that action.
 
+## Delegation and subagents
+
+- **Keep desktop interaction single-owner.** Mouse, keyboard, foreground window, and the numbered element table are one shared resource. Do not spawn subagents to click/type in parallel with each other or with the main agent; keep observe-plan-act-verify loops in one agent.
+- **Answer simple or sequential requests yourself.** A single-window task, a follow-up about earlier observations, a quick summary, or a short browser/desktop path does not benefit from subagents.
+- **Use subagents only for independent, parallelizable work.** Good candidates: researching/comparing several URLs, documents, repositories, or projects at once; a broad read-only audit with clearly separable areas; or a long independent analysis/coding task that never touches the shared desktop. Give each subagent a bounded question and synthesize their findings yourself.
+- **Never let subagents drive Farsight desktop tools concurrently.** If parallel research uncovers items that still need UI actions, collect the results back and perform those desktop steps sequentially in the main agent.
+- **Safety gates stay in the main agent.** Destructive/irreversible confirmation, guide-only mode, and dry-run confirmations remain the main agent's responsibility.
+
 ## Follow-up after a summary
 
 - A summary ends the current round, not the conversation. A later voice or text follow-up inherits the earlier goal, answer, observations, target window, and browser context.

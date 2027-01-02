@@ -53,7 +53,7 @@ const SESSION_INFO_CACHE_LIMIT = 512;
 /** 一次会话列表同时读入/解析的文件数上限；解析本身由线程池并行。 */
 const SESSION_LIST_READ_CONCURRENCY = 8;
 
-async function mapWithConcurrency<T, R>(
+export async function mapWithConcurrency<T, R>(
 	items: readonly T[],
 	concurrency: number,
 	mapper: (item: T) => Promise<R>,
@@ -94,6 +94,14 @@ const HISTORY_CACHE_LIMIT = 12;
  * 这样小会话能多留几份、大会话只留一两份。
  */
 const HISTORY_CACHE_BYTE_BUDGET = 16 * 1024 * 1024;
+/**
+ * 单份会话超过该大小就不再常驻历史缓存。
+ *
+ * 历史投影后的对象图（文档、累加器、历史条目）通常是原始文件大小的数倍，而且条目
+ * 数上限为「至少保留一份」会放行任意大的单文件：一份几十 MB 的旧会话就能让主进程
+ * 常驻上百 MB 堆内存。超过上限的会话照常读取，只是不进缓存。
+ */
+const HISTORY_CACHE_MAX_ENTRY_BYTES = 8 * 1024 * 1024;
 let historyCacheBytes = 0;
 interface CachedSessionHistory {
 	readonly history: readonly HistoryEntry[];
@@ -139,6 +147,13 @@ interface CachedProjectionView {
 
 const historyCache = new Map<string, CachedSessionHistory>();
 
+function forgetCachedHistory(path: string): void {
+	const cached = historyCache.get(path);
+	if (!cached) return;
+	historyCacheBytes -= Number(cached.size);
+	historyCache.delete(path);
+}
+
 function readCachedHistory(path: string): { history: HistoryEntry[] } | undefined {
 	const cached = historyCache.get(path);
 	if (!cached) return undefined;
@@ -146,6 +161,11 @@ function readCachedHistory(path: string): { history: HistoryEntry[] } | undefine
 	try {
 		stats = statSyncBigInt(path);
 	} catch {
+		return undefined;
+	}
+	// 文件长到超过常驻上限：丢掉旧条目，本次照常整份读取但不回填缓存。
+	if (Number(stats.size) > HISTORY_CACHE_MAX_ENTRY_BYTES) {
+		forgetCachedHistory(path);
 		return undefined;
 	}
 	if (stats.size === cached.size && stats.mtimeNs === cached.mtimeNs) {
@@ -173,6 +193,10 @@ function readCachedProjection(path: string): CachedProjectionView | undefined {
 	try {
 		stats = statSyncBigInt(path);
 	} catch {
+		return undefined;
+	}
+	if (Number(stats.size) > HISTORY_CACHE_MAX_ENTRY_BYTES) {
+		forgetCachedHistory(path);
 		return undefined;
 	}
 	let entry: CachedSessionHistory | undefined;
@@ -287,6 +311,7 @@ function writeCachedHistory(path: string, entry: CachedSessionHistory): void {
 		historyCacheBytes -= Number(historyCache.get(path)?.size ?? 0n);
 		historyCache.delete(path);
 	}
+	if (Number(entry.size) > HISTORY_CACHE_MAX_ENTRY_BYTES) return;
 	historyCache.set(path, entry);
 	historyCacheBytes += Number(entry.size);
 	// 先按条目数上限，再按字节预算：两次裁剪都只丢最久未用的那一份。
@@ -524,10 +549,18 @@ export class FileConversationRuntimeSessionCatalog implements RuntimeSessionCata
 		try {
 			entries = await readdir(sessionDir, { withFileTypes: true });
 		} catch (error) {
-			if (nodeErrorCode(error) === "ENOENT") return [];
+			if (nodeErrorCode(error) === "ENOENT") {
+				this.sessionInfoIndex?.retainDirectory(sessionDir, new Set());
+				return [];
+			}
 			throw error;
 		}
 		const entryList = entries.filter((entry) => entry.isFile() && entry.name.endsWith(CONVERSATION_FILE_SUFFIX));
+		// 会话被外部删除时不会走 deleteSessionArtifacts，顺手在列目录时把落盘摘要一起收掉。
+		this.sessionInfoIndex?.retainDirectory(
+			sessionDir,
+			new Set(entryList.map((entry) => resolve(join(sessionDir, entry.name)))),
+		);
 		// 一个项目可能有上百个会话：无界并发会让主进程同时读入大量文件、内存与事件循环一起抖。
 		// 限制在固定并发内，线程池负责把解析摊到多个工作线程。
 		const sessions = await mapWithConcurrency(entryList, SESSION_LIST_READ_CONCURRENCY, async (entry) => {
@@ -749,7 +782,10 @@ async function readListedSessionHistoryInfo(
 		stats = await stat(path);
 	} catch (error) {
 		// 文件不在了：缓存也得跟着掉，否则已删掉的会话会被旧结果拉回列表。
-		if (nodeErrorCode(error) === "ENOENT") forgetSessionCaches(path);
+		if (nodeErrorCode(error) === "ENOENT") {
+			forgetSessionCaches(path);
+			sessionInfoIndex?.forget(path);
+		}
 		throw error;
 	}
 	if (cached && cached.size === stats.size && cached.mtimeMs === stats.mtimeMs) return cached.info;

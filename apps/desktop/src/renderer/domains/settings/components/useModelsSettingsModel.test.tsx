@@ -349,3 +349,44 @@ describe("useModelsSettingsModel form sanitization and diagnostics", () => {
 		await waitFor(() => expect(result.current.providerErrors).toEqual({}));
 	});
 });
+
+describe("useModelsSettingsModel provider name conflicts", () => {
+	async function setup() {
+		const { showToast } = await import("@shared/store/toast-atoms");
+		vi.mocked(showToast).mockClear();
+		getDefaultStore().set(localModelsConfigAtom, {
+			providers: {
+				local: { baseUrl: "http://localhost:11434/v1", models: [{ id: "qwen3" }] },
+				kimi: { source: "template", models: [{ id: "k2" }] },
+			},
+		});
+		const { set } = mockModelsApi();
+		return { set, showToast, ...renderHook(() => useModelsSettingsModel()) };
+	}
+
+	it.each(["local", " kimi "])("refuses to add a provider over the existing %j and keeps the form open", async (name) => {
+		const { result, set, showToast } = await setup();
+		act(() => result.current.onStartAddProvider());
+		act(() => result.current.setProviderForm((previous) => ({ ...previous, name })));
+		await act(() => result.current.onAddProvider());
+
+		expect(set).not.toHaveBeenCalled();
+		expect(showToast).toHaveBeenCalledWith({ variant: "error", message: "providerNameExists" });
+		expect(result.current.addingProvider).toBe(true);
+		expect(result.current.providerForm.name).toBe(name);
+	});
+
+	it("refuses to rename a provider onto another one, but still saves under its own name", async () => {
+		const { result, set } = await setup();
+		act(() => result.current.onStartEditProvider("local"));
+		act(() => result.current.setProviderForm((previous) => ({ ...previous, name: "kimi" })));
+		await act(() => result.current.onUpdateProvider("local"));
+		expect(set).not.toHaveBeenCalled();
+		expect(result.current.editingProvider).toBe("local");
+
+		act(() => result.current.setProviderForm((previous) => ({ ...previous, name: "local" })));
+		await act(() => result.current.onUpdateProvider("local"));
+		expect(set).toHaveBeenCalledTimes(1);
+		expect(result.current.editingProvider).toBeNull();
+	});
+});

@@ -46,6 +46,13 @@ describe("新会话页装饰件", () => {
 		},
 	);
 
+	it("设置页预览使用各造型自己的素材：冬季是戴圣诞帽的毛毛虫", () => {
+		const previewOf = (id: string) => ORNAMENT_CATALOG.find((entry) => entry.id === id)?.preview;
+
+		expect(previewOf("maomao")).toBe("./new-session/maomao.webp");
+		expect(previewOf("maomao-winter")).toBe("./new-session/maomao-winter.webp");
+	});
+
 	it.each(ORNAMENT_CATALOG)("保存并读回 $id", ({ id }) => {
 		setStoredOrnamentId(id);
 

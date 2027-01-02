@@ -140,4 +140,6 @@ export interface ActiveExecution {
 	sessionId?: string | null;
 	/** 本次执行对应的落盘记录 id，创建 run 时生成，供记录页识别实时执行。 */
 	recordId?: string;
+	/** run 开始前 store 中已有事件 id；实时记录页只展示本次运行产生的事件，避免混入上一条任务。 */
+	eventBaseline?: readonly string[];
 }

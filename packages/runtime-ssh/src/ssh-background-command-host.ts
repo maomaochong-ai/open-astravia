@@ -79,7 +79,25 @@ function superviseThroughHelper(
 	options: SpawnBackgroundCommandProcessOptions,
 ): BackgroundCommandProcess {
 	let stopped = false;
+	let settled = false;
 	let taskId: string | undefined;
+
+	const finishWithOutput = (exitCode: number | undefined): void => {
+		if (stopped || settled) return;
+		settled = true;
+		options.onExit(exitCode);
+	};
+
+	const finishWithError = (error: unknown): void => {
+		if (stopped || settled) return;
+		settled = true;
+		options.onError(error instanceof Error ? error : new Error(String(error)));
+	};
+
+	const removeRemoteTask = async (helper: SshHelperClient, id: string): Promise<void> => {
+		await helper.call("proc.kill", { id }).catch(() => {});
+		await helper.call("proc.remove", { id }).catch(() => {});
+	};
 
 	const acquire = async (): Promise<SshHelperClient | undefined> => {
 		while (!stopped) {
@@ -98,6 +116,11 @@ function superviseThroughHelper(
 				env: toStringRecord(options.env),
 			});
 			taskId = started.id;
+			if (stopped) {
+				// 停止发生在 spawn 往返期间：stop() 已经报告过结束，但远端任务刚创建出来，必须收掉。
+				await removeRemoteTask(initialHelper, started.id);
+				return;
+			}
 			let helper: SshHelperClient | undefined = initialHelper;
 			let offset = 0;
 			while (!stopped) {
@@ -115,17 +138,19 @@ function superviseThroughHelper(
 					if (error instanceof SshHelperClosedError) continue;
 					throw error;
 				}
+				// 等待期间已经被停止：停止路径已报告结束并负责杀掉远端任务，这里不能再回调。
+				if (stopped) return;
 				if (read.data) options.onOutput(read.data);
 				offset = read.nextOffset;
 				if (read.status.state === "live" || read.data) continue;
-				if (read.status.state === "exited") options.onExit(read.status.exitCode);
+				if (read.status.state === "exited") finishWithOutput(read.status.exitCode);
 				// 进程不见了又没留下退出码：主机重启或被外部杀掉，结局不可知。
-				else options.onError(new Error("The remote task ended without reporting an exit status."));
+				else finishWithError(new Error("The remote task ended without reporting an exit status."));
 				void helper.call("proc.remove", { id: taskId }).catch(() => {});
 				return;
 			}
 		} catch (error) {
-			if (!stopped) options.onError(error instanceof Error ? error : new Error(String(error)));
+			finishWithError(error);
 		}
 	})();
 
@@ -133,12 +158,14 @@ function superviseThroughHelper(
 		stop: () => {
 			if (stopped) return;
 			stopped = true;
+			if (settled) return;
+			settled = true;
 			const id = taskId;
 			void (async () => {
 				if (id === undefined) return;
 				const helper = await connection.helper().catch(() => undefined);
-				await helper?.call("proc.kill", { id }).catch(() => {});
-				await helper?.call("proc.remove", { id }).catch(() => {});
+				if (!helper) return;
+				await removeRemoteTask(helper, id);
 			})();
 			// 主动停止不是故障，不该在日志里冒出一条错误。
 			options.onExit(undefined);

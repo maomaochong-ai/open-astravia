@@ -105,6 +105,32 @@ describe("FarsightActivityStore", () => {
 		expect(store.getState().active).toMatchObject({ recordId: "exec-live", round: 2 });
 	});
 
+	it("tracks host reply stream snapshots per record and binds them when a new session is created", () => {
+		const store = new FarsightActivityStore();
+		store.beginHostReplyStream("exec-host", null);
+		store.updateHostReplyText("exec-host", "第一段");
+		store.setConversationId("session-created");
+		expect(store.getState().hostStreams[0]).toMatchObject({
+			recordId: "exec-host",
+			conversationId: "session-created",
+			text: "第一段",
+			status: "streaming",
+		});
+		store.finishHostReplyStream("exec-host", "最终回复");
+		expect(store.getState().hostStreams[0]).toMatchObject({ status: "done", text: "最终回复" });
+		store.clearHostReplyStream("exec-host");
+		expect(store.getState().hostStreams).toEqual([]);
+	});
+
+	it("drops host reply streams from the previous session when switching conversations", () => {
+		const store = new FarsightActivityStore();
+		store.setConversationId("session-a");
+		store.beginHostReplyStream("exec-a", "session-a");
+		store.updateHostReplyText("exec-a", "旧会话流");
+		store.setConversationId("session-b");
+		expect(store.getState().hostStreams).toEqual([]);
+	});
+
 	it("preserves submissionKind across execution updates and does not clear on the same conversation id", () => {
 		const store = new FarsightActivityStore();
 		store.setConversationId("session-1");

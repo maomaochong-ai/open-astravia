@@ -154,7 +154,8 @@ describe("Coding Agent RuntimeHost backend", () => {
 		const { sessionId } = await runtime.createSession(
 			createCodingAgentRuntimeHostSessionConfig(
 				composition.agentRuntime,
-				{ sessionId: "retry-session", cwd },
+				// 默认执行模式需要平台沙箱；显式 full-access 让用例在没有沙箱后端的平台（如 Windows）也能跑。
+				{ sessionId: "retry-session", cwd, executionMode: "full-access" },
 				{ sessionDir: conversationDir, scenario: "batch" },
 			),
 		);

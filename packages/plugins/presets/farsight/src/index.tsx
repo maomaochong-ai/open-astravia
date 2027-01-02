@@ -14,10 +14,11 @@ import { FarsightCapsule } from "./capsule";
 import { createFarsightTaskSender } from "./session-delegate";
 import {
 	FarsightCompanion,
-	type FarsightHostReply,
 	type FarsightHostReplyWatch,
+	type FarsightHostReplyWatchOptions,
 	type FarsightTranscriptRefineContext,
 } from "./companion";
+import { FarsightHostReplyTracker } from "./host-reply-tracker";
 import { FarsightGuideOverlay } from "./guide-overlay";
 import {
 	EOU_SERVICE_ID,
@@ -93,88 +94,16 @@ export default definePlugin({
 		let conversationId: string | null = null;
 		// 宿主对话轮次跟踪：只在 turn-start 之后结束的那一轮才会兑现等待者，
 		// 因此发送时主机正在流式输出（prompt 被排队）不会把上一轮的结果错认成本次答复。
-		let turnRunning = false;
-		let turnAssistantText = "";
-		let turnLiveText = "";
-		interface ReplySpot {
-			sawTurnStart: boolean;
-			expectedConversationId: string | null;
-			finish(value: FarsightHostReply | null): void;
-		}
-		const replySpots = new Set<ReplySpot>();
-		const conversationSubscription = ctx.conversation.on((event) => {
-			if (event.type === "conversation-changed") {
-				if (event.conversation.id !== conversationId) {
-					// 切换会话时放弃绑定在旧会话上的等待者，避免把新会话的轮次误当成旧任务回复。
-					for (const spot of [...replySpots]) {
-						if (spot.expectedConversationId && spot.expectedConversationId !== event.conversation.id) {
-							spot.finish(null);
-						}
-					}
-				}
-				conversationCwd = event.conversation.cwd;
-				conversationId = event.conversation.id;
-				store.setConversationId(event.conversation.id);
-				return;
-			}
-			if (event.type === "turn-start") {
-				turnRunning = true;
-				turnAssistantText = "";
-				turnLiveText = "";
-				for (const spot of replySpots) spot.sawTurnStart = true;
-				return;
-			}
-			if (event.type === "message-updated") {
-				if (turnRunning) turnLiveText += event.delta;
-				return;
-			}
-			if (event.type === "message-added") {
-				if (event.message.role === "assistant" && event.message.text.trim()) {
-					turnAssistantText = event.message.text;
-				}
-				return;
-			}
-			if (event.type === "turn-end") {
-				turnRunning = false;
-				const reply = (turnAssistantText || turnLiveText).trim();
-				const sessionId = conversationId;
-				// 多个等待者按创建顺序排队：一轮回复只兑现最早创建且看到本轮 turn-start 的一个，
-				// 其余重置标记等待下一次 turn-start，避免多个排队任务被同一轮回复同时兑现。
-				let fulfilled: ReplySpot | null = null;
-				for (const spot of replySpots) {
-					if (spot.sawTurnStart) {
-						fulfilled = spot;
-						break;
-					}
-				}
-				for (const spot of replySpots) spot.sawTurnStart = false;
-				if (fulfilled) fulfilled.finish({ reply, stopReason: event.stopReason, sessionId });
-				turnAssistantText = "";
-				turnLiveText = "";
-			}
+		const replyTracker = new FarsightHostReplyTracker({
+			onConversationChanged: (conversation) => {
+				conversationCwd = conversation.cwd;
+				conversationId = conversation.id;
+				store.setConversationId(conversation.id);
+			},
 		});
-		const watchHostReply = (timeoutMs = 180_000): FarsightHostReplyWatch => {
-			let resolveReply: (value: FarsightHostReply | null) => void = () => undefined;
-			const promise = new Promise<FarsightHostReply | null>((resolve) => {
-				resolveReply = resolve;
-			});
-			let timer: number | undefined;
-			let done = false;
-			const spot: ReplySpot = {
-				sawTurnStart: false,
-				expectedConversationId: conversationId,
-				finish(value) {
-					if (done) return;
-					done = true;
-					if (timer !== undefined) window.clearTimeout(timer);
-					replySpots.delete(spot);
-					resolveReply(value);
-				},
-			};
-			timer = window.setTimeout(() => spot.finish(null), Math.max(1000, timeoutMs));
-			replySpots.add(spot);
-			return { promise, dispose: () => spot.finish(null) };
-		};
+		const conversationSubscription = ctx.conversation.on((event) => replyTracker.handleEvent(event));
+		const watchHostReply = (options?: FarsightHostReplyWatchOptions): FarsightHostReplyWatch =>
+			replyTracker.watch(options);
 		const resolveWorkspaceCwd = (): string | null => {
 			// 只有确实存在活动会话时才沿用它的 cwd；新会话页由宿主按选中项目/普通会话给出。
 			if (conversationId && conversationCwd) return conversationCwd;
@@ -414,6 +343,7 @@ export default definePlugin({
 		return () => {
 			for (const disposable of agentToolDisposables) disposable.dispose();
 			companion.cancel();
+			replyTracker.dispose();
 			conversationSubscription.dispose();
 			serviceSubscription.dispose();
 			// 清理必须核对 owner：插件热重载/重新激活时旧实例的清理可能晚于新实例激活，
