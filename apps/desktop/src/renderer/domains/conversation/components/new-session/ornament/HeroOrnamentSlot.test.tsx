@@ -40,6 +40,7 @@ describe("HeroOrnamentSlot", () => {
 
 	it.each([
 		["maomao", "maomao"],
+		["maomao-winter", "maomao-winter"],
 		["mario", "mario"],
 	] satisfies readonly (readonly [OrnamentId, string])[])("选择 %s 时渲染对应装饰件", (ornamentId, testId) => {
 		renderSlot(ornamentId);

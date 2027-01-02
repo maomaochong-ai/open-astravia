@@ -36,8 +36,8 @@ export interface OrnamentCatalogEntry {
 
 /** MaoMao 静态图：与新会话页用的是同一张，走 public 相对路径。 */
 const MAOMAO_PREVIEW_URL = "./new-session/maomao.webp";
-/** 冬季与经典同图，区别在输入框上的积雪与结霜。 */
-const MAOMAO_WINTER_PREVIEW_URL = "./new-session/maomao.webp";
+/** 冬季 MaoMao：戴圣诞帽的白色毛毛虫，输入框上另画积雪与结霜。 */
+const MAOMAO_WINTER_PREVIEW_URL = "./new-session/maomao-winter.webp";
 
 /**
  * 装饰件目录：新增装饰件只要在这里加一项，再在 ornament-registry 里挂上组件。

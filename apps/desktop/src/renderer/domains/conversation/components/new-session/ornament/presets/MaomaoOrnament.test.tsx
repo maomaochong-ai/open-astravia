@@ -54,11 +54,20 @@ describe("MaomaoOrnament", () => {
 		expect(document.querySelector("video")).toBeNull();
 	});
 
-	it("冬季造型与经典同图，不再戴圣诞帽", () => {
-		render(<MaomaoWinterOrnament autoplay={false} mounted />);
+	it("经典造型使用经典素材并贴在输入框顶边", () => {
+		render(<MaomaoOrnament autoplay={false} mounted />);
 
 		const image = screen.getByTestId("maomao-ornament");
 		expect(image.getAttribute("src")).toBe("./new-session/maomao.webp");
+		expect(image.className).toContain("bottom-[14px]");
+	});
+
+	it("冬季造型使用戴圣诞帽的毛毛虫素材，并按素材底边留白抬高", () => {
+		render(<MaomaoWinterOrnament autoplay={false} mounted />);
+
+		const image = screen.getByTestId("maomao-ornament");
+		expect(image.getAttribute("src")).toBe("./new-session/maomao-winter.webp");
+		expect(image.className).toContain("bottom-[10px]");
 	});
 
 	it("插槽过窄时整块 MaoMao不渲染", () => {

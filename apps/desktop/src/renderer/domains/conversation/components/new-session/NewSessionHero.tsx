@@ -30,15 +30,22 @@ export function NewSessionHero({
 }: NewSessionHeroHostProps): JSX.Element {
 	const ThemedHero = useThemeComponent("chat.newSessionHero", DefaultNewSessionHero);
 
+	// 装饰件位由宿主挂在 hero 外层：主题覆盖 hero 时（如仙侠主题）也照样保留用户选的装饰件。
+	// 底部 mb-3 由宿主这层承担，并用 mb-0 抵掉 hero 自带的同档间距；否则包装层作为 flex 子项
+	// 会把 hero 的 margin 算进自身高度，装饰件槽的 -bottom-[75px] 锚点会整体下沉 12px。
 	return (
-		<ThemedHero
-			avatarAutoplay={avatarAutoplay}
-			greetingTitle={greetingTitle}
-			identity={identity}
-			mounted={mounted}
-			subtitle={subtitle}
-			subtitleTrailing={<GithubStarHeroLink />}
-		/>
+		<div className="relative mb-3 w-full max-w-2xl">
+			<ThemedHero
+				avatarAutoplay={avatarAutoplay}
+				className="mb-0"
+				greetingTitle={greetingTitle}
+				identity={identity}
+				mounted={mounted}
+				subtitle={subtitle}
+				subtitleTrailing={<GithubStarHeroLink />}
+			/>
+			<HeroOrnamentSlot autoplay={avatarAutoplay} mounted={mounted} />
+		</div>
 	);
 }
 
@@ -133,8 +140,6 @@ export function DefaultNewSessionHero({
 				</div>
 			</motion.div>
 
-			{/* 装饰件脱离文档流下移，视觉上趴在输入栏顶边上；挂谁由「设置 - 外观 - 装饰件」决定 */}
-			<HeroOrnamentSlot autoplay={avatarAutoplay} mounted={mounted} />
 		</div>
 	);
 }
